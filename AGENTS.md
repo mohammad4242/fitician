@@ -40,7 +40,7 @@ database used by the test suite.
 
 | Task | Command |
 |---|---|
-| Dev server | `uvicorn app.main:app --reload` |
+| Dev server | `uv run uvicorn app.main:app --reload --port 8001` |
 | Lint | `ruff check` |
 | Format | `ruff format` |
 | Typecheck | `mypy` |
@@ -79,9 +79,9 @@ database used by the test suite.
   between tasks. Create or switch branches only with the user's explicit permission. Do not
   develop directly on `main`.
 - Implement and verify changes locally first. Local commits are allowed. For hot reload, run
-  `npm run dev --workspace frontend` from the repository root and
-  `uv run uvicorn app.main:app --reload` from `backend/` with local services available.
-  Open the URL printed by Vite. Its default API proxy points to the local backend on port 8000.
+  `npm run dev --workspace frontend` from the repository root and open the URL printed by Vite.
+  Use the local Compose backend or run `uv run uvicorn app.main:app --reload --port 8001` from
+  `backend/` with local dependencies running. Both options serve Vite's default API proxy.
 - Push, create a pull request, merge, or deploy only with the user's explicit permission.
   This also applies to autonomous tasks. When the user says «Push کن و PR بساز», push the
   ready changes together from `dev/fitician-workbench` and open one pull request against
@@ -123,7 +123,7 @@ database used by the test suite.
 ### Frontend
 
 - **Vite proxy** (`vite.config.ts`): `/api` and `/media` are proxied to
-  `http://localhost:8000` during dev. No proxy needed in production (served by
+  `http://localhost:8001` during dev. No proxy needed in production (served by
   the same backend).
 - **Tests** (`vitest.config` in `vite.config.ts`): jsdom environment, globals
   enabled, setup file at `src/test/setup.ts`.
