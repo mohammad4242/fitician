@@ -34,6 +34,13 @@ const subscribe = () => () => {};
 const iosPwaSnapshot = () => document.documentElement.dataset.iosPwa === "true";
 const serverSnapshot = () => false;
 
+function subscribeToHeaderScroll(onScroll: () => void) {
+  window.addEventListener("scroll", onScroll, { passive: true });
+  return () => window.removeEventListener("scroll", onScroll);
+}
+
+const headerScrollSnapshot = () => window.scrollY > 24;
+
 export function PublicLandingPage() {
   const iosPwa = useSyncExternalStore(subscribe, iosPwaSnapshot, serverSnapshot);
   return iosPwa ? <IosPwaWelcome /> : <WebLandingPage />;
@@ -43,6 +50,7 @@ function WebLandingPage() {
   const { i18n, t } = useTranslation();
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const reducedMotion = useReducedMotion();
+  const headerScrolled = useSyncExternalStore(subscribeToHeaderScroll, headerScrollSnapshot, serverSnapshot);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -52,7 +60,7 @@ function WebLandingPage() {
       data-reduced-motion={String(reducedMotion)}
       dir={language === "fa" ? "rtl" : "ltr"}
     >
-      <header className="landing-header">
+      <header className="landing-header" data-scrolled={headerScrolled}>
         <Link
           className="landing-brand-logo"
           to="/"
