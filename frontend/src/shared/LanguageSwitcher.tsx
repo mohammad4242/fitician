@@ -1,6 +1,10 @@
 import { useTranslation } from "react-i18next";
 
-export function LanguageSwitcher() {
+type LanguageSwitcherProps = {
+  icon?: "globe";
+};
+
+export function LanguageSwitcher({ icon }: LanguageSwitcherProps) {
   const { i18n, t } = useTranslation();
   const isPersian = i18n.resolvedLanguage !== "en";
   const label = isPersian
@@ -14,7 +18,11 @@ export function LanguageSwitcher() {
       onClick={() => void i18n.changeLanguage(isPersian ? "en" : "fa")}
       aria-label={label}
     >
-      <span aria-hidden="true">◎</span>
+      {icon === "globe" ? (
+        <span className="language-switcher__globe" aria-hidden="true" />
+      ) : (
+        <span aria-hidden="true">◎</span>
+      )}
       {label}
     </button>
   );

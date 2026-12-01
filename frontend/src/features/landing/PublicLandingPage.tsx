@@ -59,6 +59,7 @@ function WebLandingPage() {
           aria-label={t("common.brand")}
         >
           <BrandLogo testId="landing-brand-logo" />
+          <span className="landing-brand-tagline" dir="ltr">Fit with Science</span>
         </Link>
         <nav className="landing-header__nav" aria-label={t("landing.menu.label")}>
           <a href="#how-it-works">{t("landing.menu.how")}</a>
@@ -66,7 +67,7 @@ function WebLandingPage() {
           <Link to="/login">{t("landing.menu.signIn")}</Link>
         </nav>
         <div className="landing-header__actions">
-          <LanguageSwitcher />
+          <LanguageSwitcher icon="globe" />
           <button
             className="landing-menu-button"
             type="button"
@@ -74,7 +75,7 @@ function WebLandingPage() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span /><span />
+            <span aria-hidden="true" /><span aria-hidden="true" />
           </button>
         </div>
       </header>
