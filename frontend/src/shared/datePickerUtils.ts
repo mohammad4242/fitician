@@ -6,8 +6,10 @@ import {
   type JalaliDateParts,
 } from "@fitician/core/iran-calendar";
 
+const persianNumber = new Intl.NumberFormat("fa-IR", { useGrouping: false });
+
 export function formatPersianNumber(value: number): string {
-  return new Intl.NumberFormat("fa-IR", { useGrouping: false }).format(value);
+  return persianNumber.format(value);
 }
 
 export function formatPersianJalaliDate(parts: JalaliDateParts): string {

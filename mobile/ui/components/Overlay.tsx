@@ -25,12 +25,14 @@ interface OverlayBaseProps {
 
 export interface SheetProps extends OverlayBaseProps {
   readonly children: ReactNode;
+  readonly contentScrollEnabled?: boolean;
   readonly style?: StyleProp<ViewStyle>;
 }
 
 export function Sheet({
   children,
   closeLabel = "بستن",
+  contentScrollEnabled = true,
   onClose,
   style,
   title,
@@ -66,7 +68,7 @@ export function Sheet({
               <Text style={styles.closeGlyph}>×</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={[styles.content, RTL_LAYOUT]} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.content, RTL_LAYOUT]} keyboardShouldPersistTaps="handled" scrollEnabled={contentScrollEnabled}>
             {children}
           </ScrollView>
         </SafeAreaView>

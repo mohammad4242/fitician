@@ -157,6 +157,7 @@ export function GuidedSharedProfileQuestions({
         <View style={styles.fieldStack}>
           <Text style={styles.questionDescription}>روز، ماه و سال تولد را انتخاب کن.</Text>
           <PersianDatePicker
+            variant="birth-date"
             accessibilityLabel="تاریخ تولد"
             error={birthError ?? undefined}
             label="تاریخ تولد"

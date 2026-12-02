@@ -76,9 +76,9 @@ function seedReadyTrainingDraft() {
 
 async function choosePersianBirthDate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - روز" }), "25");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - ماه" }), "2");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - سال" }), "1379");
+  await user.click(screen.getByRole("option", { name: "۲۵" }));
+  await user.click(screen.getByRole("option", { name: "اردیبهشت" }));
+  await user.click(screen.getByRole("option", { name: "۱۳۷۹" }));
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
 }
 
@@ -226,7 +226,7 @@ it("keeps an over-100 user on the birth-date question with an out-of-range error
   expect(screen.queryByRole("heading", { name: "جنسیتت چیست؟" })).not.toBeInTheDocument();
 });
 
-it("shows only bounded Jalali years for the birth-date question", async () => {
+it("shows the age-bounded years and today's year for a new birth date", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
@@ -234,8 +234,8 @@ it("shows only bounded Jalali years for the birth-date question", async () => {
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
 
   const options = Array.from(
-    screen.getByRole("combobox", { name: "تاریخ تولد - سال" }).querySelectorAll("option"),
-  ).map((option) => option.value);
+    screen.getByRole("listbox", { name: "تاریخ تولد - سال" }).querySelectorAll("[role=option]"),
+  ).map((option) => option.getAttribute("data-value"));
   expect(options).not.toContain("1300");
   expect(options).not.toContain("1500");
   expect(Number(options[0])).toBeGreaterThan(1300);

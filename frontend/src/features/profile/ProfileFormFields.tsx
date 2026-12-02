@@ -161,6 +161,7 @@ export function PersonalFields({
           minError={t("onboarding.validation.birthDateOutOfRange")}
           onChange={(value) => onChange("birth_date", value)}
           value={values.birth_date}
+          variant="birth-date"
         />
         <p className="profile-field__hint" id="birth_date-hint">
           {t("onboarding.hints.birthDate")}

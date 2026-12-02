@@ -185,6 +185,56 @@ export function daysInJalaliMonth(year: number, month: number): number {
     : jalaaliMonthLength(year, month);
 }
 
+export const BIRTH_DATE_WHEEL_COLUMNS = [
+  { part: "year", label: "سال" },
+  { part: "month", label: "ماه" },
+  { part: "day", label: "روز" },
+] as const;
+
+export type BirthDateWheelPart = typeof BIRTH_DATE_WHEEL_COLUMNS[number]["part"];
+
+function parsePickerDate(value?: string): JalaliDateParts | undefined {
+  try {
+    return value ? isoDateToJalaliParts(value) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function getBirthDateWheel(value: string, min?: string, max?: string, now = new Date()) {
+  const { year, month, day } = isoTimestampToTehranJalaliParts(now.toISOString());
+  const saved = parsePickerDate(value);
+  const date = saved ?? { year, month, day };
+  const firstYear = parsePickerDate(min)?.year ?? Math.min(1300, date.year);
+  const lastYear = parsePickerDate(max)?.year ?? Math.max(year, date.year);
+  const years = Array.from({ length: lastYear - firstYear + 1 }, (_, index) => firstYear + index);
+  // The initial date can fall outside the age window. Form confirmation enforces that window.
+  if (!years.includes(date.year)) {
+    years.push(date.year);
+    years.sort((left, right) => left - right);
+  }
+  return { date, years };
+}
+
+export function getBirthDateWheelValues(part: BirthDateWheelPart, date: JalaliDateParts, years: readonly number[]) {
+  if (part === "year") return years;
+  const count = part === "month" ? PERSIAN_MONTH_NAMES_FA.length : daysInJalaliMonth(date.year, date.month);
+  return Array.from({ length: count }, (_, index) => index + 1);
+}
+
+export function getBirthDateWheelRows(values: readonly number[]) {
+  const edgeCount = values.length < 5 ? 0 : 3;
+  const rows = edgeCount === 0
+    ? values
+    : [...values.slice(-edgeCount), ...values, ...values.slice(0, edgeCount)];
+  return { rows, edgeCount };
+}
+
+export function updateBirthDateWheel(date: JalaliDateParts, changes: Partial<JalaliDateParts>): JalaliDateParts {
+  const next = { ...date, ...changes };
+  return { ...next, day: Math.min(next.day, daysInJalaliMonth(next.year, next.month)) };
+}
+
 export function isoTimestampToTehranJalaliParts(isoTimestamp: string): JalaliDateTimeParts {
   const date = timestampAsDate(isoTimestamp);
   const gregorian = numericDateTimeParts(date);

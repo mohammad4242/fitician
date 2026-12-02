@@ -1398,6 +1398,7 @@ function ControlledPersianDatePicker<TFieldValues extends FieldValues>({
           max={birthDateBounds?.max}
           maxError={birthDateBounds === undefined ? undefined : birthDateCopy.birthDateUnder18}
           min={birthDateBounds?.min}
+          variant={name === "birth_date" ? "birth-date" : undefined}
           minError={birthDateBounds === undefined ? undefined : birthDateCopy.birthDateOutOfRange}
           onChange={field.onChange}
           testID={`onboarding-${String(name)}`}

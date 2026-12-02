@@ -157,9 +157,9 @@ async function completeSharedQuestions(
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - روز" }), "25");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - ماه" }), "2");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - سال" }), "1379");
+  await user.click(screen.getByRole("option", { name: "۲۵" }));
+  await user.click(screen.getByRole("option", { name: "اردیبهشت" }));
+  await user.click(screen.getByRole("option", { name: "۱۳۷۹" }));
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "زن" }));

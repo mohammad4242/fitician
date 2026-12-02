@@ -8,7 +8,7 @@ jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({}) }));
 
 import { emptyProfileFormValues, profileInputForOnboarding } from "../onboardingForms";
-import { isoDateToJalaliParts } from "@fitician/core/iran-calendar";
+import { isoDateToJalaliParts, isoTimestampToTehranJalaliParts } from "@fitician/core/iran-calendar";
 import type { ProfileFormValues } from "@fitician/core/profile";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
 import { GuidedSharedProfileQuestions } from "./GuidedSharedProfileQuestions";
@@ -183,18 +183,21 @@ test("keeps an over-100 user on the birth-date question with a range error", () 
   expect(screen.queryByRole("header", { name: "جنسیتت چیست؟" })).toBeNull();
 });
 
-test("shows only Core-bounded Jalali years for public birth dates", () => {
+test("shows age-bounded years and today's year on the public birth-date wheel", () => {
   renderWithSafeArea(<SharedHarness />);
 
   fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByTestId("public-birth-date-trigger"));
 
-  const bounds = getProfileBirthDateBounds(new Date());
+  const now = new Date();
+  const bounds = getProfileBirthDateBounds(now);
+  const currentYear = isoTimestampToTehranJalaliParts(now.toISOString()).year;
   const minYear = isoDateToJalaliParts(bounds.min).year;
   const maxYear = isoDateToJalaliParts(bounds.max).year;
   const years = screen.getAllByTestId(/public-birth-date-option-year-/);
-  expect(years).toHaveLength(maxYear - minYear + 1);
+  expect(years).toHaveLength(maxYear - minYear + 2);
+  expect(screen.getByTestId(`public-birth-date-option-year-${currentYear}`).props.accessibilityState.selected).toBe(true);
   expect(screen.getByTestId(`public-birth-date-option-year-${minYear}`)).toBeTruthy();
   expect(screen.getByTestId(`public-birth-date-option-year-${maxYear}`)).toBeTruthy();
   expect(screen.queryByTestId("public-birth-date-option-year-1300")).toBeNull();

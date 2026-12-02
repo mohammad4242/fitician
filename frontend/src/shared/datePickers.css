@@ -95,6 +95,143 @@
   display: none;
 }
 
+.fitician-date-picker__panel--birth {
+  position: fixed;
+  inset: auto 0 0;
+  box-sizing: border-box;
+  width: min(100%, 32.5rem);
+  max-width: 100%;
+  max-height: 92dvh;
+  margin: 0 auto;
+  gap: 1rem;
+  padding: clamp(0.75rem, 3vw, 1.125rem);
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--fitician-ink);
+}
+
+.fitician-date-picker__panel--birth::backdrop {
+  background: rgb(2 6 7 / 72%);
+}
+
+html:has(.fitician-date-picker__panel--birth[open]) {
+  overflow: hidden;
+}
+
+@media (min-width: 42rem) {
+  .fitician-date-picker__panel--birth {
+    inset: 0;
+    height: fit-content;
+    margin: auto;
+  }
+}
+
+.fitician-birth-wheel__header h2,
+.fitician-birth-wheel__header p {
+  margin: 0;
+  text-align: start;
+}
+
+.fitician-birth-wheel__header h2 {
+  color: var(--fitician-ink);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.fitician-birth-wheel__header p {
+  margin-top: 0.125rem;
+  color: var(--fitician-aqua);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.fitician-birth-wheel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: clamp(0.375rem, 2vw, 0.75rem);
+  min-width: 0;
+}
+
+.fitician-birth-wheel__column {
+  display: grid;
+  min-width: 0;
+  gap: 0.35rem;
+}
+
+.fitician-birth-wheel__label {
+  color: var(--fitician-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.fitician-birth-wheel__window {
+  position: relative;
+  min-width: 0;
+}
+
+.fitician-birth-wheel__selection {
+  position: absolute;
+  inset: calc(var(--birth-wheel-row) * 2 + 2px) 2px auto;
+  height: calc(var(--birth-wheel-row) - 4px);
+  box-sizing: border-box;
+  border: 1px solid var(--fitician-aqua);
+  border-radius: var(--fitician-radius-md);
+  background: color-mix(in srgb, var(--fitician-aqua) 8%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--fitician-aqua) 14%, transparent);
+  pointer-events: none;
+}
+
+.fitician-birth-wheel__rail {
+  position: relative;
+  box-sizing: border-box;
+  height: calc(var(--birth-wheel-row) * 5);
+  padding-block: calc(var(--birth-wheel-row) * 2);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: y mandatory;
+  touch-action: pan-y;
+  user-select: none;
+  mask-image: linear-gradient(transparent, rgb(0 0 0 / 65%) 28%, #000 41% 59%, rgb(0 0 0 / 65%) 72%, transparent);
+  cursor: grab;
+}
+
+.fitician-birth-wheel__rail[data-dragging] {
+  scroll-snap-type: none;
+  cursor: grabbing;
+}
+
+.fitician-birth-wheel__window:focus-within:has(:focus-visible) .fitician-birth-wheel__selection {
+  outline: 2px solid var(--fitician-aqua);
+  outline-offset: 3px;
+}
+
+.fitician-birth-wheel__option {
+  display: grid;
+  height: var(--birth-wheel-row);
+  padding-inline: 2px;
+  place-items: center;
+  scroll-snap-align: center;
+  color: var(--fitician-mist);
+  font-size: clamp(0.8rem, 3.5vw, 1rem);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.fitician-birth-wheel__option[data-centered] {
+  color: var(--fitician-aqua);
+  font-weight: 800;
+}
+
+.fitician-date-picker__panel--birth .fitician-date-picker__action {
+  flex: 1 1 0;
+  min-height: 2.75rem;
+  border-radius: var(--fitician-radius-md);
+  font-size: 0.86rem;
+}
+
 .fitician-date-picker__fields,
 .fitician-date-time-picker__fields {
   display: grid;

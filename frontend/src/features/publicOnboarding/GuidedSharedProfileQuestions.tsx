@@ -131,6 +131,7 @@ export function GuidedSharedProfileQuestions({ values, onChange, onBack, onCompl
         {question === 1 && (
           <div className="birth-date-picker">
             <PersianDatePicker
+              variant="birth-date"
               ariaLabel={t("onboarding.fields.birthDate")}
               label={t("onboarding.fields.birthDate")}
               max={birthDateBounds.max}

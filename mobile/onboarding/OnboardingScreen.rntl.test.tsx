@@ -105,7 +105,7 @@ test("uses all canonical session-duration choices in authenticated onboarding", 
     .toMatchObject({ selected: true });
 });
 
-test("bounds the authenticated onboarding birth-date picker with the Core policy", () => {
+test("centers the saved year within the age-bounded onboarding wheel", () => {
   const values = emptyProfileFormValues();
   values.birth_date = "1992-05-12";
   values.display_name = "سارا";
@@ -127,6 +127,7 @@ test("bounds the authenticated onboarding birth-date picker with the Core policy
   const years = screen.getAllByTestId(/onboarding-birth_date-option-year-/);
 
   expect(years).toHaveLength(maxYear - minYear + 1);
+  expect(screen.getByTestId("onboarding-birth_date-option-year-1371").props.accessibilityState.selected).toBe(true);
   expect(screen.getByTestId(`onboarding-birth_date-option-year-${minYear}`)).toBeTruthy();
   expect(screen.getByTestId(`onboarding-birth_date-option-year-${maxYear}`)).toBeTruthy();
   expect(screen.queryByTestId("onboarding-birth_date-option-year-1300")).toBeNull();

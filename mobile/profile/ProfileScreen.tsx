@@ -624,6 +624,7 @@ function PersonalSection({
           value={values.display_name}
         />
         <PersianDatePicker
+          variant="birth-date"
           accessibilityLabel="تاریخ تولد"
           error={errors.birth_date}
           label="تاریخ تولد"
