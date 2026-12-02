@@ -35,7 +35,6 @@ import {
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { useRefreshMobileProfileStatus } from "../ui/navigation/RouteGuards";
 import {
-  AppIcon,
   BrandMark,
   Button,
   Card,
@@ -54,6 +53,7 @@ import {
   type NutritionSafetyResult,
 } from "./onboardingController";
 import { createOnboardingApi } from "./onboardingApi";
+import { OnboardingModeHero } from "./OnboardingModeHero";
 import { createNutritionCatalogueApi, type NutritionCatalogueApi } from "../nutrition/nutritionCatalogueApi";
 import { CatalogueTargetPicker } from "../nutrition/CatalogueTargetPicker";
 import { NativeOnboardingDraftStore } from "./nativeOnboardingDraftStore";
@@ -215,33 +215,6 @@ const conditionOptions: readonly ChoiceOption[] = [
   { label: "دیابت با انسولین", value: "insulin_treated_diabetes" },
   { label: "مورد دیگر", value: "other" },
 ];
-
-const productModeOptions: readonly {
-  readonly description: string;
-  readonly icon: "bodyAnalysis" | "nutrition" | "target" | "training";
-  readonly label: string;
-  readonly mode: ProductMode;
-}[] = [
-  { description: "برنامه شخصی بر اساس بدن، هدف و امکاناتت", icon: "training", label: "تمرین", mode: "training" },
-  { description: "برنامه غذایی متناسب با هدف، بدن و بودجه", icon: "nutrition", label: "تغذیه", mode: "nutrition" },
-  { description: "یک مسیر هماهنگ برای تمرین و تغذیه", icon: "target", label: "تمرین و تغذیه", mode: "both" },
-];
-
-const authenticatedModeCopy = {
-  description: "مسیرت را انتخاب کن؛ فقط همان سؤال‌هایی را می‌پرسیم که برای برنامه‌ات لازم است.",
-  descriptions: {
-    both: "یک برنامه هماهنگ برای نتیجه بهتر",
-    nutrition: "برنامه غذایی متناسب با هدف، نیاز بدن، مواد در دسترس و بودجه",
-    training: "برنامه شخصی براساس بدن، هدف، سطح، زمان و تجهیزات",
-  },
-  eyebrow: "شروع با مربی فیتیشن",
-  labels: {
-    both: "تمرین و تغذیه",
-    nutrition: "تغذیه",
-    training: "تمرین",
-  },
-  title: "بیشتر در چه زمینه‌ای به کمک نیاز داری؟",
-} as const;
 
 type ChoiceOption = { readonly label: string; readonly value: string };
 
@@ -454,7 +427,7 @@ export function OnboardingScreen() {
       </View>
       {error ? <Notice message={error} variant="danger" /> : null}
       {state.step === "product_mode" ? (
-        <ModeStage busy={busy} copy={authenticatedModeCopy} onSelect={selectMode} />
+        <ModeStage busy={busy} onSelect={selectMode} />
       ) : null}
       {state.step === "shared_profile" ? (
         <SharedProfileStage
@@ -522,59 +495,20 @@ export function OnboardingScreen() {
   );
 }
 
-export interface ModeStageCopy {
-  readonly description?: string;
-  readonly descriptions?: Partial<Record<ProductMode, string>>;
-  readonly eyebrow?: string;
-  readonly labels?: Partial<Record<ProductMode, string>>;
-  readonly showDescriptions?: boolean;
-  readonly title?: string;
-}
-
 export function ModeStage({
   busy,
-  copy,
   onSelect,
 }: {
   readonly busy: boolean;
-  readonly copy?: ModeStageCopy;
   readonly onSelect: (mode: ProductMode) => void;
 }) {
   return (
     <StageFrame
-      description={copy?.description}
-      eyebrow={copy?.eyebrow ?? "شروع شخصی‌سازی"}
-      title={copy?.title ?? "در چه زمینه‌ای به کمک نیاز داری؟"}
+      description="قراره با هم یه برنامه مخصوص خودت بسازیم."
+      eyebrow="شروع با مربی فیتیشن"
+      title="سلام، خوش اومدی!"
     >
-      <View style={styles.modeList}>
-        {productModeOptions.map((option) => (
-          <Pressable
-            accessibilityLabel={copy?.labels?.[option.mode] ?? option.label}
-            accessibilityRole="button"
-            accessibilityState={{ disabled: busy }}
-            disabled={busy}
-            key={option.mode}
-            onPress={() => onSelect(option.mode)}
-            style={({ pressed }) => [styles.modeCard, option.mode === "both" && styles.recommendedCard, pressed && styles.pressed]}
-          >
-            <View style={styles.modeContent}>
-              {option.mode === "both" ? <Text style={styles.recommended}>پیشنهاد فیتیشن</Text> : null}
-              <Text style={styles.modeTitle}>{copy?.labels?.[option.mode] ?? option.label}</Text>
-              {copy?.showDescriptions === false ? null : (
-                <Text style={styles.modeDescription}>{copy?.descriptions?.[option.mode] ?? option.description}</Text>
-              )}
-            </View>
-            <View style={[styles.modeIcon, option.mode === "both" && styles.modeIconRecommended]}>
-              <AppIcon
-                color={option.mode === "both" ? fiticianTokens.colors.amber : fiticianTokens.colors.aqua}
-                name={option.icon}
-                size={fiticianTokens.iconSize.lg}
-              />
-            </View>
-            <View style={styles.modeAccent} />
-          </Pressable>
-        ))}
-      </View>
+      <OnboardingModeHero busy={busy} onSelect={onSelect} />
     </StageFrame>
   );
 }
@@ -1811,59 +1745,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  modeAccent: {
-    backgroundColor: fiticianTokens.colors.coral,
-    borderRadius: fiticianTokens.radii.pill,
-    height: 56,
-    width: 5,
-  },
-  modeCard: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surface,
-    borderColor: fiticianTokens.colors.line,
-    borderRadius: fiticianTokens.radii.card,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[4],
-    minHeight: 112,
-    padding: fiticianTokens.spacing[4],
-  },
-  modeContent: {
-    flex: 1,
-    gap: fiticianTokens.spacing[2],
-  },
-  modeIcon: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surfaceInteractive,
-    borderColor: fiticianTokens.colors.lineStrong,
-    borderRadius: fiticianTokens.radii.medium,
-    borderWidth: 1,
-    height: 52,
-    justifyContent: "center",
-    width: 52,
-  },
-  modeIconRecommended: {
-    backgroundColor: fiticianTokens.colors.warningSurface,
-    borderColor: fiticianTokens.colors.amber,
-  },
-  modeDescription: {
-    color: fiticianTokens.colors.muted,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.sm,
-    lineHeight: 22,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
-  modeList: {
-    gap: fiticianTokens.spacing[3],
-  },
-  modeTitle: {
-    color: fiticianTokens.colors.ink,
-    fontFamily: fiticianTokens.typography.fontFamily.displayPersian,
-    fontSize: fiticianTokens.typography.fontSize.h3,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
   nextButton: {
     flex: 1,
   },
@@ -1921,17 +1802,6 @@ const styles = StyleSheet.create({
     lineHeight: 30,
     textAlign: "auto",
     writingDirection: "rtl",
-  },
-  recommended: {
-    color: fiticianTokens.colors.amber,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.xs,
-    fontWeight: fiticianTokens.typography.fontWeight.bold,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
-  recommendedCard: {
-    borderColor: fiticianTokens.colors.lineStrong,
   },
   reviewLabel: {
     color: fiticianTokens.colors.muted,

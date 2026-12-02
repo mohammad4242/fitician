@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaFrame } from "react-native-safe-area-context";
 
@@ -10,11 +10,11 @@ import {
   type OnboardingState,
 } from "@fitician/core/onboarding";
 import { ApiError } from "@fitician/core";
-import type { ProductMode, ProfileFormValues } from "@fitician/core/profile";
+import type { ProfileFormValues } from "@fitician/core/profile";
 import { validateStep } from "@fitician/core/profile-validation";
 
 import { onboardingRoute, PUBLIC_ONBOARDING_SOURCE } from "../auth/authRoute";
-import { BrandMark, AppIcon, Notice, StateSkeleton } from "../ui/components";
+import { BrandMark, Notice, StateSkeleton } from "../ui/components";
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { Screen } from "../ui/layout";
 import { mobileRequestErrorMessage } from "../ui/requestState";
@@ -26,6 +26,7 @@ import {
   profileInputForOnboarding,
   sharedProfileInputForFormValues,
 } from "./onboardingForms";
+import { OnboardingModeHero } from "./OnboardingModeHero";
 import { SecurePublicOnboardingDraftStore } from "./publicOnboardingDraftStore";
 import { GuidedSharedProfileQuestions } from "./public/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "./public/GuidedTrainingQuestions";
@@ -38,12 +39,9 @@ import {
 const copy = {
   header: "اطلاعاتت تا زمان ساخت حساب فقط در همین تب نگه‌داری می‌شود.",
   mode: {
-    both: "تمرین و تغذیه",
     eyebrow: "شروع با مربی فیتیشن",
-    nutrition: "برنامه تغذیه",
-    recommended: "پیشنهاد فیتیشن",
-    title: "تو چه زمینه‌ای به کمک نیاز داری؟",
-    training: "برنامه تمرینی",
+    title: "سلام، خوش اومدی!",
+    subtitle: "قراره با هم یه برنامه مخصوص خودت بسازیم.",
   },
 } as const;
 
@@ -230,11 +228,12 @@ export function PublicOnboardingScreen() {
       </View>
       {error ? <Notice message={error} variant="danger" /> : null}
       {state.step === "product_mode" ? (
-        <ModeSelection
-          busy={busy}
-          compactLayout={compactLayout}
-          onSelect={(mode) => run({ mode, type: "select_product_mode" })}
-        />
+        <View style={styles.modeSelection} testID="public-mode-selection">
+          <Text style={styles.eyebrow}>{copy.mode.eyebrow}</Text>
+          <Text accessibilityRole="header" style={styles.modeTitle}>{copy.mode.title}</Text>
+          <Text style={styles.modeSubtitle}>{copy.mode.subtitle}</Text>
+          <OnboardingModeHero busy={busy} onSelect={(mode) => run({ mode, type: "select_product_mode" })} />
+        </View>
       ) : null}
       {state.step === "shared_profile" ? (
         <GuidedSharedProfileQuestions
@@ -276,58 +275,6 @@ export function PublicOnboardingScreen() {
       ) : null}
       {state.step === "complete" ? <Notice message="این مسیر قبلاً تکمیل شده است." variant="success" /> : null}
     </Screen>
-  );
-}
-
-function ModeSelection({
-  busy,
-  compactLayout,
-  onSelect,
-}: {
-  readonly busy: boolean;
-  readonly compactLayout: boolean;
-  readonly onSelect: (mode: ProductMode) => void;
-}) {
-  const modes = [
-    ["training", copy.mode.training, "training"],
-    ["nutrition", copy.mode.nutrition, "nutrition"],
-    ["both", copy.mode.both, "target"],
-  ] as const;
-  return (
-    <View style={styles.modeSelection} testID="public-mode-selection">
-      <Text style={styles.eyebrow}>{copy.mode.eyebrow}</Text>
-      <Text accessibilityRole="header" style={styles.modeTitle}>{copy.mode.title}</Text>
-      <View style={styles.modeCards}>
-        {modes.map(([mode, label, icon]) => (
-          <Pressable
-            accessibilityLabel={label}
-            accessibilityRole="button"
-            disabled={busy}
-            key={mode}
-            onPress={() => onSelect(mode)}
-            style={[
-              styles.modeCard,
-              compactLayout && styles.modeCardCompact,
-              mode === "both" && styles.modeCardRecommended,
-            ]}
-          >
-            <View
-              style={[
-                styles.modeIcon,
-                compactLayout && styles.modeIconCompact,
-                mode === "both" && styles.modeIconRecommended,
-              ]}
-            >
-              <AppIcon color={mode === "both" ? fiticianTokens.colors.canvas : fiticianTokens.colors.aqua} name={icon} size={24} />
-            </View>
-            <View style={styles.modeCopy}>
-              <Text style={styles.modeLabel}>{label}</Text>
-              {mode === "both" ? <Text style={styles.modeBadge}>{copy.mode.recommended}</Text> : null}
-            </View>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -391,81 +338,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  modeBadge: {
-    backgroundColor: fiticianTokens.colors.aqua,
-    borderRadius: fiticianTokens.radii.pill,
-    color: fiticianTokens.colors.canvas,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.xs,
-    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
-    overflow: "hidden",
-    paddingHorizontal: fiticianTokens.spacing[2],
-    paddingVertical: 3,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
-  modeCard: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surface,
-    borderColor: fiticianTokens.colors.line,
-    borderRadius: fiticianTokens.radii.large,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[3],
-    minHeight: 116,
-    paddingHorizontal: fiticianTokens.spacing[4],
-    paddingVertical: fiticianTokens.spacing[3],
-    width: "100%",
-  },
-  modeCardCompact: {
-    minHeight: 100,
-  },
-  modeCardRecommended: {
-    backgroundColor: fiticianTokens.colors.aquaAtmosphere,
-    borderColor: fiticianTokens.colors.aqua,
-  },
-  modeCards: {
-    gap: fiticianTokens.spacing[3],
-    width: "100%",
-  },
-  modeCopy: {
-    alignItems: "flex-start",
-    flex: 1,
-    gap: fiticianTokens.spacing[2],
-  },
-  modeIcon: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surfaceInteractive,
-    borderColor: fiticianTokens.colors.lineStrong,
-    borderRadius: fiticianTokens.radii.medium,
-    borderWidth: 1,
-    height: 60,
-    justifyContent: "center",
-    width: 60,
-  },
-  modeIconCompact: {
-    height: 52,
-    width: 52,
-  },
-  modeIconRecommended: {
-    backgroundColor: fiticianTokens.colors.aqua,
-    borderColor: fiticianTokens.colors.aqua,
-  },
-  modeLabel: {
-    color: fiticianTokens.colors.ink,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.lg,
-    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
   modeSelection: {
     alignSelf: "center",
     gap: fiticianTokens.spacing[4],
-    maxWidth: 520,
-    paddingBottom: fiticianTokens.spacing[7],
-    paddingTop: fiticianTokens.spacing[6],
+    maxWidth: 432,
+    paddingBottom: fiticianTokens.spacing[4],
+    paddingTop: fiticianTokens.spacing[2],
     width: "100%",
+  },
+  modeSubtitle: {
+    color: fiticianTokens.colors.muted,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    lineHeight: 20,
+    textAlign: "center",
+    writingDirection: "rtl",
   },
   modeTitle: {
     color: fiticianTokens.colors.ink,

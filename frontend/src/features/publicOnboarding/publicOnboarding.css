@@ -18,65 +18,158 @@
 .public-onboarding__brand { width: clamp(9.5rem, 18vw, 11.5rem); }
 .public-onboarding__header > span { color: rgb(255 255 255 / 54%); font-size: 0.78rem; }
 .public-onboarding__stage { width: min(100% - 2rem, 68rem); margin: 0 auto; padding: clamp(2rem, 7vw, 5rem) 0; }
-.public-mode-selection { text-align: center; }
-.public-mode-selection > h1,
-.public-question-card > h1 { margin: 0.35rem 0 1rem; color: #f4f1e9; font-size: clamp(2.6rem, 7vw, 5.5rem); line-height: 0.95; }
-.public-question-card > p:not(.eyebrow) { color: rgb(255 255 255 / 65%); line-height: 1.9; }
-.public-onboarding .product-mode-cards { width: min(100%, 48rem); grid-template-columns: minmax(0, 1fr); justify-items: stretch; gap: 1rem; margin: 2rem auto 0; }
-.public-onboarding .product-mode-card {
-  width: 100%;
-  min-height: 7.25rem;
-  display: flex;
-  align-items: center;
-  gap: 1.15rem;
-  justify-content: initial;
-  overflow: hidden;
-  padding: 1.15rem 1.3rem;
-  border-color: rgb(255 255 255 / 12%);
-  border-radius: 1.25rem;
-  color: #f4f1e9;
-  background: rgb(255 255 255 / 5%);
+.public-onboarding__stage:has(> .public-mode-selection) {
+  padding-block: clamp(1.3rem, 3vh, 2rem);
 }
-.public-onboarding .product-mode-card strong { color: #f4f1e9; font-size: clamp(1.45rem, 3vw, 2rem); line-height: 1.2; text-shadow: 0 0.2rem 1.2rem rgb(0 0 0 / 36%); }
-.public-onboarding .product-mode-card .product-mode-card__icon {
-  flex: 0 0 3.75rem;
-  width: 3.75rem;
-  aspect-ratio: 1;
+
+.public-mode-selection {
+  width: min(100%, 27rem);
+  margin-inline: auto;
+  text-align: center;
+}
+
+.public-mode-selection > h1 {
+  margin: 0.25rem 0 0.5rem;
+  font-size: clamp(2rem, 6vw, 3.6rem);
+  line-height: 1.15;
+}
+
+.public-mode-selection > p:not(.eyebrow) {
+  margin: 0;
+  color: var(--fitician-muted);
+  font-size: clamp(0.83rem, 2vw, 1rem);
+}
+
+.onboarding-mode-hero {
+  position: relative;
+  aspect-ratio: 557 / 697;
+  isolation: isolate;
+  overflow: hidden;
+  margin-block: 1rem;
+  border-radius: var(--fitician-radius-lg);
+  background: linear-gradient(140deg, #11252c, #09100f 58%, #302014);
+  box-shadow: 0 0 0 1px var(--fitician-line);
+}
+
+.onboarding-mode-hero__art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  object-fit: contain;
+}
+
+/* Place the touch targets over the neon panels in the supplied artwork. */
+.onboarding-mode-choice {
+  position: absolute;
+  top: var(--mode-panel-top);
+  right: 5.8%;
+  left: 59.6%;
   display: grid;
   place-items: center;
-  justify-self: stretch;
+  height: 15%;
+  min-height: 44px;
   padding: 0;
-  border: 1px solid rgb(80 223 206 / 24%);
-  border-radius: 1rem;
-  color: var(--fitician-aqua);
-  background: rgb(80 223 206 / 8%);
-}
-.public-onboarding .product-mode-card__icon svg { width: 1.75rem; height: 1.75rem; }
-.public-onboarding .product-mode-card .product-mode-card__content {
-  min-width: 0;
-  flex: 1;
-  display: grid;
-  justify-items: start;
-  gap: 0.5rem;
-  padding: 0;
-  border-radius: 0;
-  color: inherit;
+  border: 1px solid transparent;
+  border-radius: clamp(0.65rem, 3.5vw, 1.15rem);
+  color: var(--mode-accent);
   background: transparent;
+  font: inherit;
+  cursor: pointer;
 }
-.public-onboarding .product-mode-card .product-mode-card__badge {
+
+.onboarding-mode-choice--training { --mode-panel-top: 14.15%; --mode-accent: #65dcff; }
+.onboarding-mode-choice--nutrition { --mode-panel-top: 31.7%; --mode-accent: #90f696; }
+.onboarding-mode-choice--both { --mode-panel-top: 49.2%; --mode-accent: #ffb774; }
+
+.onboarding-mode-choice[data-artwork-unavailable] {
+  border-color: currentColor;
+  background: #101c20;
+}
+
+.onboarding-mode-choice:focus-visible,
+.onboarding-mode-choice[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+  box-shadow: 0 0 1rem currentColor, inset 0 0 0.75rem color-mix(in srgb, currentColor 32%, transparent);
+}
+
+@media (hover: hover) {
+  .onboarding-mode-choice:hover:not(:disabled) {
+    border-color: currentColor;
+    background: rgb(255 255 255 / 5%);
+  }
+}
+
+.onboarding-mode-choice:disabled { cursor: default; }
+.onboarding-mode-choice__icon { width: 1.45rem; height: 1.45rem; }
+.onboarding-mode-choice__label,
+.onboarding-mode-choice__badge {
+  position: absolute;
+  inset-inline: 1px;
   width: fit-content;
-  padding: 0.22rem 0.55rem;
-  border-radius: 999px;
-  color: #071313;
-  background: var(--fitician-aqua);
-  font-size: 0.7rem;
-  font-weight: 850;
+  max-width: 100%;
+  margin-inline: auto;
+  padding: 0.08em 0.55em;
+  border-radius: var(--fitician-radius-pill);
+  line-height: 1.45;
 }
-.public-onboarding .product-mode-card.mode-training,
-.public-onboarding .product-mode-card.mode-nutrition { background: var(--fitician-surface); }
-.public-onboarding .product-mode-card.mode-both { border-color: rgb(80 223 206 / 60%); background: rgb(80 223 206 / 10%); }
-.public-onboarding .product-mode-card.mode-both .product-mode-card__icon { color: #071313; background: var(--fitician-aqua); }
-.public-onboarding .product-mode-card:hover, .public-onboarding .product-mode-card:focus-visible { border-color: #f4f1e9; background: rgb(255 255 255 / 13%); }
+
+.onboarding-mode-choice__label {
+  bottom: 0;
+  transform: translateY(36%);
+  color: #f0fbf8;
+  background: #0a1619;
+  font-size: clamp(0.69rem, 3.6vw, 0.93rem);
+  font-weight: 850;
+  text-wrap: balance;
+}
+
+.onboarding-mode-choice__badge {
+  top: calc(100% + 0.85rem);
+  color: #ffe1b9;
+  background: #342516;
+  font-size: clamp(0.55rem, 2.7vw, 0.69rem);
+  font-weight: 750;
+}
+
+.onboarding-mode-choice__check {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.35rem;
+  display: grid;
+  place-items: center;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 2px solid #101818;
+  border-radius: 50%;
+  color: #081211;
+  background: var(--mode-accent);
+  font-size: 0.78rem;
+  font-weight: 900;
+}
+
+.public-mode-selection .onboarding-mode-continue {
+  justify-content: center;
+  width: 100%;
+  min-height: 3.25rem;
+  margin: 0;
+  border-radius: var(--fitician-radius-pill);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
+}
+
+.public-mode-selection .onboarding-mode-continue:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--fitician-aqua) 84%, white);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .public-mode-selection .onboarding-mode-continue { transition: none; }
+}
+
+.public-question-card > h1 { margin: 0.35rem 0 1rem; color: #f4f1e9; font-size: clamp(2.6rem, 7vw, 5.5rem); line-height: 0.95; }
+.public-question-card > p:not(.eyebrow) { color: rgb(255 255 255 / 65%); line-height: 1.9; }
 .public-question-card { width: min(100%, 48rem); margin: 0 auto; }
 .public-question-card--fullscreen {
   min-height: calc(100svh - 5rem);
@@ -476,11 +569,6 @@
   .public-onboarding__brand { width: clamp(9rem, 44vw, 10.25rem); }
   .public-onboarding__stage { width: min(100% - 1.25rem, 68rem); }
   .public-onboarding__header > span { display: none; }
-  .public-onboarding .product-mode-cards { gap: 0.75rem; margin-top: 1.5rem; }
-  .public-onboarding .product-mode-card { min-height: 6.25rem; gap: 0.85rem; padding: 0.9rem; border-radius: 1.1rem; }
-  .public-onboarding .product-mode-card strong { font-size: clamp(1.15rem, 6vw, 1.45rem); }
-  .public-onboarding .product-mode-card .product-mode-card__icon { width: 3.25rem; flex-basis: 3.25rem; border-radius: 0.9rem; }
-  .public-onboarding .product-mode-card__icon svg { width: 1.5rem; height: 1.5rem; }
   .public-account-step { align-items: start; padding: 0.75rem; }
   .public-account-step__card { width: 100%; min-height: calc(100svh - 1.5rem); align-content: start; padding: 1.1rem; border-radius: var(--fitician-radius-lg); }
   .public-account-step__header { flex-direction: column; gap: 0.8rem; }

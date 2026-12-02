@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -82,8 +82,13 @@ async function choosePersianBirthDate(user: ReturnType<typeof userEvent.setup>) 
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
 }
 
+async function chooseTrainingMode(user: ReturnType<typeof userEvent.setup>, language: "fa" | "en" = "fa") {
+  await user.click(screen.getByRole("button", { name: language === "fa" ? "برنامه تمرینی" : "Training plan" }));
+  await user.click(screen.getByRole("button", { name: language === "fa" ? "ادامه" : "Continue" }));
+}
+
 async function goToBirthDateQuestion(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 }
@@ -122,7 +127,7 @@ it("keeps English and asks one shared-profile question per screen", async () => 
   await i18n.changeLanguage("en");
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "Training plan" }));
+  await chooseTrainingMode(user, "en");
   expect(screen.getByRole("heading", { name: "What should we call you?" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Birth date")).not.toBeInTheDocument();
   await user.type(screen.getByLabelText("Display name"), "Alex");
@@ -135,7 +140,7 @@ it("groups height and weight with the selected valid ranges and auto-advances se
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
@@ -246,7 +251,7 @@ it("auto-advances on fitness goal and completes shared profile flow", async () =
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
@@ -268,7 +273,7 @@ it("preserves previously selected value on back navigation without auto-advancin
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
@@ -289,7 +294,7 @@ it("prevents double-tap from skipping questions on single-choice options", async
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
@@ -309,28 +314,27 @@ it("prevents double-tap from skipping questions on single-choice options", async
 it("starts with product mode and marks the combined path as recommended", () => {
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  expect(screen.getByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" })).toBeInTheDocument();
-  expect(screen.getByText("پیشنهاد فیتیشن")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+  expect(screen.getByText("قراره با هم یه برنامه مخصوص خودت بسازیم.")).toBeInTheDocument();
+  expect(screen.getByText("پیشنهاد فیتیشن برای تو")).toBeInTheDocument();
   expect(screen.queryByLabelText("ایمیل")).not.toBeInTheDocument();
 });
 
-it("shows only the three prominent product paths without explanatory copy", () => {
+it("offers the three product paths inside the hero", () => {
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  expect(hero.getAllByRole("button")).toHaveLength(3);
   for (const name of ["برنامه تمرینی", "برنامه تغذیه", "تمرین و تغذیه"]) {
-    const option = screen.getByRole("button", { name });
-    expect(option.querySelector(".product-mode-card__icon")).toBeInTheDocument();
-    expect(option.querySelector(".product-mode-card__content")).toBeInTheDocument();
+    expect(hero.getByRole("button", { name })).toBeVisible();
   }
-  expect(screen.queryByText("یکی را انتخاب کن؛ فقط سؤال‌های مرتبط با همان مسیر را از تو می‌پرسیم.")).not.toBeInTheDocument();
-  expect(screen.queryByText("برنامه ورزشی براساس بدن، هدف، زمان و تجهیزات")).not.toBeInTheDocument();
 });
 
 it("offers only balanced female and male choices on the gender step", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
@@ -348,10 +352,10 @@ it("lets the user go back from the first question to mode selection", async () =
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await chooseTrainingMode(user);
   expect(screen.getByLabelText("نام نمایشی")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "بازگشت" }));
-  expect(screen.getByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
 });
 
 it("offers email, phone, and Google while keeping Apple upcoming", () => {

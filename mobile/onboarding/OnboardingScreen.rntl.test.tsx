@@ -13,11 +13,32 @@ jest.mock("../ui/navigation/RouteGuards", () => ({
   useRefreshMobileProfileStatus: jest.fn(),
 }));
 
-import { TrainingProfileStage } from "./OnboardingScreen";
+import { ModeStage, TrainingProfileStage } from "./OnboardingScreen";
 import { SharedProfileStage } from "./OnboardingScreen";
 import { emptyProfileFormValues } from "./onboardingForms";
 import { isoDateToJalaliParts } from "@fitician/core/iran-calendar";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
+
+test("selects a program inside the hero and commits it with Continue", () => {
+  const onSelect = jest.fn();
+  render(<ModeStage busy={false} onSelect={onSelect} />);
+
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  const training = hero.getByRole("button", { name: "برنامه تمرینی" });
+  const nutrition = hero.getByRole("button", { name: "برنامه تغذیه" });
+  const next = screen.getByRole("button", { name: "ادامه" });
+  expect(next.props.accessibilityState.disabled).toBe(true);
+
+  fireEvent.press(training);
+  expect(training.props.accessibilityState.selected).toBe(true);
+  fireEvent.press(nutrition);
+  expect(training.props.accessibilityState.selected).toBe(false);
+  expect(nutrition.props.accessibilityState.selected).toBe(true);
+  expect(onSelect).not.toHaveBeenCalled();
+
+  fireEvent.press(next);
+  expect(onSelect).toHaveBeenCalledWith("nutrition");
+});
 
 test("sets the primary preset after training-day selection and supports custom Friday", () => {
   const values = emptyProfileFormValues();

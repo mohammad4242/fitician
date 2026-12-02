@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   MemoryRouter,
@@ -178,7 +178,7 @@ it("renders authenticated onboarding in the public presentation shell", () => {
   );
 });
 
-it("uses the public mode cards and keeps product selection behavior", async () => {
+it("submits the selected hero option through the existing profile action", async () => {
   profileContext.status = "missing";
   profileContext.productMode = null;
   profileContext.selectProductMode.mockResolvedValue({
@@ -194,21 +194,14 @@ it("uses the public mode cards and keeps product selection behavior", async () =
     ["برنامه تغذیه", "nutrition"],
     ["تمرین و تغذیه", "both"],
   ] as const;
-  for (const [label, mode] of expectedModes) {
-    const card = screen.getByRole("button", { name: label });
-    expect(card).toHaveClass("product-mode-card", "mode-" + mode);
-    expect(card.querySelector(".product-mode-card__icon")).toBeInTheDocument();
-    expect(card.querySelector(".product-mode-card__content")).toBeInTheDocument();
-  }
-  const bothCard = screen.getByRole("button", { name: "تمرین و تغذیه" });
-  expect(bothCard).toHaveClass("is-recommended");
-  expect(bothCard.querySelector(".product-mode-card__badge")).toHaveTextContent(
-    "پیشنهاد فیتیشن",
-  );
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  const next = screen.getByRole("button", { name: "ادامه" });
+  expect(hero.getByText("پیشنهاد فیتیشن برای تو")).toBeInTheDocument();
   expect(container.querySelector(".auth-shell")).not.toBeInTheDocument();
 
   for (const [label, mode] of expectedModes) {
-    await user.click(screen.getByRole("button", { name: label }));
+    await user.click(hero.getByRole("button", { name: label }));
+    await user.click(next);
     await waitFor(() =>
       expect(profileContext.selectProductMode).toHaveBeenLastCalledWith(mode),
     );
@@ -227,6 +220,7 @@ it("preserves safe error presentation when selecting a product mode fails", asyn
   renderOnboarding();
 
   await user.click(screen.getByRole("button", { name: "تمرین و تغذیه" }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("سرویس موقتاً در دسترس نیست");
