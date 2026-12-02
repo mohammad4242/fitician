@@ -14,6 +14,7 @@ import {
 
 import { Button, TextField } from "../../ui/components";
 import { PublicChoiceCard, PublicQuestionFrame } from "./PublicQuestionFrame";
+import { TrainingDaysChoices } from "./TrainingDaysChoices";
 import { publicOnboardingStyles as styles } from "./publicOnboardingStyles";
 import { usePublicAutoAdvance } from "./usePublicAutoAdvance";
 
@@ -189,6 +190,7 @@ export function GuidedTrainingQuestions({
   return (
     <PublicQuestionFrame
       activeStage={activeStage}
+      compact={question === "days"}
       footer={question === "trainingAge" || question === "cautions" ? (
         <>
           {question === "cautions" ? (
@@ -201,13 +203,16 @@ export function GuidedTrainingQuestions({
       ) : undefined}
       onBack={handleBack}
       onRegisterBack={onRegisterBack}
-      progressLabel={`تمرین ${safeIndex + 1} از ${questions.length}`}
+      progressLabel={question === "days"
+        ? `تمرین ${faNumber(safeIndex + 1)} از ${faNumber(questions.length)}`
+        : `تمرین ${safeIndex + 1} از ${questions.length}`}
       question={safeIndex}
       stageLabel="بخش‌های تمرین"
       stages={stages}
       testID="public-training-questions"
       title={questionTitle(question)}
       totalQuestions={questions.length}
+      variant={question === "days" ? "trainingDays" : "default"}
     >
       {question === "experience" ? (
         <View style={styles.choiceGrid}>
@@ -242,20 +247,13 @@ export function GuidedTrainingQuestions({
         />
       ) : null}
       {question === "days" ? (
-        <View style={styles.choiceGrid}>
-          {[2, 3, 4, 5, 6].map((value) => (
-            <PublicChoiceCard
-              label={`${faNumber(value)} روز در هفته`}
-              key={value}
-              onPress={() => selectAndAdvance(
-                () => onChange("training_days_per_week", String(value)),
-                () => setIndex((current) => current + 1),
-              )}
-              selected={values.training_days_per_week === String(value)}
-              value={String(value)}
-            />
-          ))}
-        </View>
+        <TrainingDaysChoices
+          selected={values.training_days_per_week}
+          onSelect={(value) => selectAndAdvance(
+            () => onChange("training_days_per_week", value),
+            () => setIndex((current) => current + 1),
+          )}
+        />
       ) : null}
       {question === "location" ? (
         <View style={styles.choiceGrid}>

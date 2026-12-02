@@ -278,6 +278,28 @@ function TrainingHarness({
   );
 }
 
+test.each([2, 3, 4, 5, 6])("shows the days artwork and saves and restores %i training days", (day) => {
+  const onChange = jest.fn();
+  renderWithSafeArea(<TrainingHarness onChange={onChange} />);
+  fireEvent.press(screen.getByRole("radio", { name: "ماه اولمه" }));
+  advance();
+  fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
+
+  const label = `${day.toLocaleString("fa-IR")} روز در هفته`;
+  expect(screen.getByText("تمرین ۳ از ۹")).toBeTruthy();
+  expect(screen.getByTestId("training-days-artwork").props.resizeMode).toBe("contain");
+  const options = screen.getAllByRole("radio", { name: /روز در هفته$/u });
+  expect(options).toHaveLength(5);
+  expect(options.every((option) => option.props.accessibilityState.selected === false)).toBe(true);
+
+  fireEvent.press(screen.getByRole("radio", { name: label }));
+  expect(onChange).toHaveBeenLastCalledWith("training_days_per_week", String(day));
+  advance();
+  expect(screen.getByRole("header", { name: /کجا تمرین می‌کنی؟/u })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: /^(?:برگشت|بازگشت)$/u }));
+  expect(screen.getByRole("radio", { name: label }).props.accessibilityState.selected).toBe(true);
+});
+
 test("training follows the exact conditional Web order and progress count", () => {
   renderWithSafeArea(<TrainingHarness />);
 
@@ -437,5 +459,5 @@ test("maps home equipment before the final public training submission", () => {
   expect(onComplete).toHaveBeenCalledTimes(1);
   const completedValues = onComplete.mock.calls[0]?.[0];
   expect(completedValues).toBeDefined();
-  expect(() => profileInputForOnboarding(completedValues!, new Date("2026-09-11T00:00:00Z"))).not.toThrow();
+  expect(profileInputForOnboarding(completedValues!, new Date("2026-09-11T00:00:00Z")).training_days_per_week).toBe(3);
 });

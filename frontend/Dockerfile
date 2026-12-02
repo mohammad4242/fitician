@@ -29,6 +29,7 @@ RUN npm ci
 COPY frontend frontend
 COPY packages packages
 COPY mobile/assets/landing/pic_land.jpg mobile/assets/landing/pic_land.jpg
+COPY onboarding/F-first.gif onboarding/F-first-poster.webp onboarding/F-days.webp onboarding/trainingDaysPresentation.ts onboarding/
 COPY --from=public-exercises /workspace/frontend/src/seo/exercise-data.json frontend/src/seo/exercise-data.json
 COPY --from=public-exercises /workspace/frontend/src/seo/exercise-categories.json frontend/src/seo/exercise-categories.json
 ARG SENTRY_ORG=

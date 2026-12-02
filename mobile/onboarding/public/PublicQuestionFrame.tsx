@@ -10,6 +10,7 @@ import { publicOnboardingStyles as styles } from "./publicOnboardingStyles";
 export interface PublicQuestionFrameProps {
   readonly activeStage: number;
   readonly children: ReactNode;
+  readonly compact?: boolean;
   readonly description?: string;
   readonly onBack: () => void;
   readonly onRegisterBack?: (handler: () => void) => () => void;
@@ -22,11 +23,13 @@ export interface PublicQuestionFrameProps {
   readonly footer?: ReactNode;
   readonly hideStageTrack?: boolean;
   readonly testID?: string;
+  readonly variant?: "default" | "trainingDays";
 }
 
 export function PublicQuestionFrame({
   activeStage,
   children,
+  compact = false,
   description,
   footer,
   hideStageTrack = false,
@@ -39,73 +42,120 @@ export function PublicQuestionFrame({
   testID,
   title,
   totalQuestions,
+  variant = "default",
 }: PublicQuestionFrameProps) {
   const { height } = useSafeAreaFrame();
   const percentage = `${Math.max(0, Math.min(100, ((question + 1) / totalQuestions) * 100))}%`;
+  const isTrainingDays = variant === "trainingDays";
 
   useEffect(() => onRegisterBack?.(onBack), [onBack, onRegisterBack]);
 
   return (
-    <View accessibilityLabel={stageLabel} style={[styles.question, { minHeight: Math.max(0, height - 160) }]} testID={testID}>
-      <Pressable
-        accessibilityLabel="بازگشت"
-        accessibilityRole="button"
-        onPress={onBack}
-        style={styles.backButton}
-      >
-        <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={20} />
-      </Pressable>
-      {!hideStageTrack ? (
-        <View accessibilityLabel={stageLabel} style={styles.stageRow}>
-          {stages.map((stage, index) => {
-            const complete = index < activeStage;
-            const active = index === activeStage;
-            return (
-              <View key={stage} style={styles.stageItem}>
-                <View
-                  style={[
-                    styles.stageMarker,
-                    active && styles.stageMarkerActive,
-                    complete && styles.stageMarkerComplete,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.stageMarkerText,
-                      active && styles.stageMarkerTextActive,
-                      complete && styles.stageMarkerTextComplete,
-                    ]}
-                  >
-                    {complete ? "✓" : index + 1}
-                  </Text>
-                </View>
-                <Text
-                  numberOfLines={1}
-                  style={[
-                    styles.stageLabel,
-                    active && styles.stageLabelActive,
-                    complete && styles.stageLabelComplete,
-                  ]}
-                >
-                  {stage}
-                </Text>
-              </View>
-            );
-          })}
+    <View
+      accessibilityLabel={stageLabel}
+      style={[
+        styles.question,
+        { minHeight: Math.max(0, height - 160) },
+        compact && styles.compactQuestion,
+        isTrainingDays && styles.trainingDaysQuestion,
+      ]}
+      testID={testID}
+    >
+      {isTrainingDays ? (
+        <View
+          accessibilityLabel={progressLabel}
+          accessibilityRole="progressbar"
+          accessibilityValue={{ max: totalQuestions, min: 1, now: question + 1 }}
+          style={styles.trainingDaysProgressBlock}
+        >
+          <View style={styles.trainingDaysTopRow}>
+            <Text style={styles.trainingDaysProgressLabel}>{progressLabel}</Text>
+            <Pressable
+              accessibilityLabel="برگشت"
+              accessibilityRole="button"
+              onPress={onBack}
+              style={styles.trainingDaysBackButton}
+            >
+              <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={18} />
+            </Pressable>
+          </View>
+          <View style={styles.trainingDaysProgressBar}>
+            <View style={[styles.trainingDaysProgressFill, { width: percentage as `${number}%` }]} />
+          </View>
         </View>
-      ) : null}
-      <View
-        accessibilityLabel={progressLabel}
-        accessibilityRole="progressbar"
-        accessibilityValue={{ max: totalQuestions, min: 1, now: question + 1 }}
-        style={styles.progressStack}
+      ) : (
+        <>
+          <Pressable
+            accessibilityLabel="بازگشت"
+            accessibilityRole="button"
+            onPress={onBack}
+            style={styles.backButton}
+          >
+            <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={20} />
+          </Pressable>
+          {!hideStageTrack ? (
+            <View accessibilityLabel={stageLabel} style={styles.stageRow}>
+              {stages.map((stage, index) => {
+                const complete = index < activeStage;
+                const active = index === activeStage;
+                return (
+                  <View key={stage} style={styles.stageItem}>
+                    <View
+                      style={[
+                        styles.stageMarker,
+                        active && styles.stageMarkerActive,
+                        complete && styles.stageMarkerComplete,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.stageMarkerText,
+                          active && styles.stageMarkerTextActive,
+                          complete && styles.stageMarkerTextComplete,
+                        ]}
+                      >
+                        {complete ? "✓" : index + 1}
+                      </Text>
+                    </View>
+                    <Text
+                      numberOfLines={1}
+                      style={[
+                        styles.stageLabel,
+                        active && styles.stageLabelActive,
+                        complete && styles.stageLabelComplete,
+                      ]}
+                    >
+                      {stage}
+                    </Text>
+                  </View>
+                );
+              })}
+            </View>
+          ) : null}
+          <View
+            accessibilityLabel={progressLabel}
+            accessibilityRole="progressbar"
+            accessibilityValue={{ max: totalQuestions, min: 1, now: question + 1 }}
+            style={styles.progressStack}
+          >
+            <Text style={styles.progressLabel}>{progressLabel}</Text>
+            <View style={styles.progressBar}>
+              <View style={[styles.progressFill, { width: percentage as `${number}%` }]} />
+            </View>
+          </View>
+        </>
+      )}
+      <Text
+        accessibilityRole="header"
+        style={[
+          styles.questionTitle,
+          compact && styles.compactQuestionTitle,
+          isTrainingDays && styles.trainingDaysTitle,
+          isTrainingDays && height < 760 && styles.trainingDaysTitleShort,
+        ]}
       >
-        <Text style={styles.progressLabel}>{progressLabel}</Text>
-        <View style={styles.progressBar}>
-          <View style={[styles.progressFill, { width: percentage as `${number}%` }]} />
-        </View>
-      </View>
-      <Text accessibilityRole="header" style={styles.questionTitle}>{title}</Text>
+        {title}
+      </Text>
       {description ? <Text style={styles.questionDescription}>{description}</Text> : null}
       <View style={styles.questionForm}>
         {children}

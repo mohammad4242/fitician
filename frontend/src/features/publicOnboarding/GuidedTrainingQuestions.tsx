@@ -15,6 +15,7 @@ import {
   type UserSelectablePriorityMuscle,
 } from "../profile/types";
 import { useAutoAdvance } from "./useAutoAdvance";
+import { TrainingDaysChoices } from "./TrainingDaysChoices";
 
 type Props = {
   values: ProfileFormValues;
@@ -98,7 +99,7 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
   const showContinue = question === "trainingAge" || question === "cautions";
 
   return (
-    <section className="guided-question" aria-labelledby="guided-training-title">
+    <section className={question === "days" ? "guided-question guided-question--training-days" : "guided-question"} aria-labelledby="guided-training-title">
       <div className="guided-question__nav">
         <button
           type="button"
@@ -110,7 +111,18 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
         </button>
       </div>
       <ol className="guided-stage-track" aria-label={language === "en" ? "Training sections" : "بخش‌های تمرین"}>{stages.map((stage, stageIndex) => <li className={stageIndex < activeStage ? "is-complete" : stageIndex === activeStage ? "is-active" : ""} key={stage}><span aria-hidden="true">{stageIndex < activeStage ? "✓" : stageIndex + 1}</span>{stage}</li>)}</ol>
-      <div className="public-onboarding-progress"><span>{language === "en" ? `Training ${index + 1} of ${questions.length}` : `تمرین ${index + 1} از ${questions.length}`}</span><progress value={index + 1} max={questions.length} /></div>
+      <div className="public-onboarding-progress">
+        <span>{language === "en" ? `Training ${index + 1} of ${questions.length}` : `تمرین ${(index + 1).toLocaleString("fa-IR")} از ${questions.length.toLocaleString("fa-IR")}`}</span>
+        <progress className={question === "days" ? "training-days__native-progress" : undefined} value={index + 1} max={questions.length} />
+        {question === "days" && (
+          <div className="training-days__progress-track" aria-hidden="true">
+            <span
+              className="training-days__progress-fill"
+              style={{ width: `${Math.max(0, Math.min(100, ((index + 1) / questions.length) * 100))}%` }}
+            />
+          </div>
+        )}
+      </div>
       <h1 className="fitician-display" id="guided-training-title">{title}</h1>
       <form className="guided-question__form" onSubmit={submit}>
         {question === "experience" && (
@@ -162,21 +174,14 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
           </div>
         )}
         {question === "days" && (
-          <div className="guided-choice-grid">
-            {[2, 3, 4, 5, 6].map((value) => (
-              <button
-                className={values.training_days_per_week === String(value) ? "is-selected" : ""}
-                key={value}
-                type="button"
-                onClick={() => selectAndAdvance(
-                  () => onChange("training_days_per_week", String(value)),
-                  () => setIndex((current) => current + 1),
-                )}
-              >
-                {language === "en" ? `${value} days per week` : `${new Intl.NumberFormat("fa-IR").format(value)} روز در هفته`}
-              </button>
-            ))}
-          </div>
+          <TrainingDaysChoices
+            language={language}
+            selected={values.training_days_per_week}
+            onSelect={(value) => selectAndAdvance(
+              () => onChange("training_days_per_week", value),
+              () => setIndex((current) => current + 1),
+            )}
+          />
         )}
         {question === "location" && (
           <div className="guided-choice-grid">

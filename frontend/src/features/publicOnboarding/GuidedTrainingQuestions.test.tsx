@@ -40,6 +40,29 @@ function TrainingHarness({ allowNoTraining = false, onNoTraining = vi.fn() }: { 
   </>;
 }
 
+it.each([2, 3, 4, 5, 6])("shows the training-days artwork and restores the selected %i days", async (day) => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup();
+  render(<TrainingHarness />);
+  await user.click(screen.getByRole("button", { name: "ماه اولمه" }));
+  await screen.findByLabelText("سابقه تمرین به ماه");
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+
+  const label = `${day.toLocaleString("fa-IR")} روز در هفته`;
+  expect(screen.getByText("تمرین ۳ از ۹")).toBeInTheDocument();
+  expect(screen.getByTestId("training-days-artwork")).toHaveAttribute("src", expect.stringContaining("F-days.webp"));
+  const options = screen.getAllByRole("button", { name: /روز در هفته$/u });
+  expect(options).toHaveLength(5);
+  expect(options.every((option) => option.getAttribute("aria-pressed") === "false")).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: label }));
+  await screen.findByRole("heading", { name: /کجا تمرین می‌کنی؟/u });
+  await user.click(screen.getByRole("button", { name: /^(?:برگشت|بازگشت)$/u }));
+  expect(screen.getAllByRole("button", { name: /روز در هفته$/u, pressed: true })).toEqual([
+    screen.getByRole("button", { name: label }),
+  ]);
+});
+
 it("uses fixed experience, weekly-day, and workout-time choices with auto-advancing", async () => {
   await i18n.changeLanguage("fa");
   const user = userEvent.setup();
