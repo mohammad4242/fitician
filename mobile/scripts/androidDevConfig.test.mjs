@@ -38,3 +38,15 @@ test("the Android DEV build uses its own identity and local services", () => {
   assert.notEqual(typeof config.extra.publicMediaBaseUrl, "string");
   assert.equal(config.extra.eas, undefined);
 });
+
+test("Metro watches the shared onboarding modules used by Android DEV", () => {
+  const watchFolders = JSON.parse(execFileSync(process.execPath, [
+    "-p", "JSON.stringify(require('./metro.config.cjs').watchFolders)",
+  ], {
+    cwd: mobileRoot,
+    env: { ...process.env, FITICIAN_ANDROID_DEV: "1" },
+    encoding: "utf8",
+  }));
+
+  assert.ok(watchFolders.includes(fileURLToPath(new URL("../../onboarding", import.meta.url))));
+});
