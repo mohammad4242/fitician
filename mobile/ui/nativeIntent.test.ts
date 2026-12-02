@@ -2,6 +2,7 @@ import { normalizeNativeDeepLinkPath } from "./navigation/deepLinks";
 import { expect, it, vi } from "vitest";
 
 const runtime = vi.hoisted(() => ({
+  isAndroidDevApp: false,
   getMobileRuntimeConfig: vi.fn(() => ({
     apiBaseUrl: "https://api.fitician.example",
     appLinkHost: "preview.fitician.example",

@@ -68,3 +68,13 @@ it("leaves Expo Development Client control URLs for Expo Router", () => {
     ),
   ).toBeNull();
 });
+
+it("routes only the DEV scheme for Android DEV", () => {
+  const options = { scheme: "fitician-dev", appLinkHost: "100.97.78.5" };
+
+  expect(normalizeNativeDeepLinkPath("fitician-dev:///member/plans/123", options))
+    .toBe("/member/workouts?planId=123");
+  expect(normalizeNativeDeepLinkPath("fitician://member/plans/123", options)).toBe("/");
+  expect(normalizeNativeDeepLinkPath("fitician-dev://expo-development-client/?url=http%3A%2F%2F100.97.78.5%3A8081", options))
+    .toBeNull();
+});

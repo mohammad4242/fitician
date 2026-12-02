@@ -8,6 +8,7 @@ import {
   withDangerousMod,
   withMainActivity,
 } from "expo/config-plugins.js";
+import androidDev from "../config/androidDev.json";
 
 export const ANDROID_BLOCKED_PERMISSIONS = [
   "android.permission.READ_EXTERNAL_STORAGE",
@@ -68,6 +69,14 @@ export const FITICIAN_DEVELOPMENT_NETWORK_SECURITY_CONFIG = `<?xml version="1.0"
     </base-config>
 </network-security-config>
 `;
+
+const FITICIAN_ANDROID_DEV_NETWORK_SECURITY_CONFIG = FITICIAN_NETWORK_SECURITY_CONFIG.replace(
+  "</network-security-config>",
+  `    <domain-config cleartextTrafficPermitted="true">
+        <domain>${androidDev.host}</domain>
+    </domain-config>
+</network-security-config>`,
+);
 
 export type AndroidBuildEnvironment = "development" | "preview" | "production";
 
@@ -156,6 +165,9 @@ function withSecurityResources(
   config: Parameters<ConfigPlugin>[0],
   environment: AndroidBuildEnvironment,
 ): ReturnType<ConfigPlugin> {
+  const networkSecurityConfig = config.android?.package === androidDev.packageName
+    ? FITICIAN_ANDROID_DEV_NETWORK_SECURITY_CONFIG
+    : networkSecurityConfigForEnvironment(environment);
   return withDangerousMod(config, ["android", async (mod) => {
     if (!mod.modRequest.introspect) {
       const xmlDirectory = join(
@@ -175,7 +187,7 @@ function withSecurityResources(
         ),
         writeFile(
           join(xmlDirectory, "fitician_network_security_config.xml"),
-          networkSecurityConfigForEnvironment(environment),
+          networkSecurityConfig,
         ),
       ]);
     }

@@ -1,10 +1,15 @@
+import { applicationId } from "expo-application";
 import Constants from "expo-constants";
 
 import { logDevelopmentDiagnostic } from "../platform/logging";
+import androidDev from "./androidDev.json";
+import { androidDevRuntime } from "./androidDev";
 import { mobileRuntimeConfigFromExtra, type MobileRuntimeConfig } from "./runtimeConfig";
 
+export const isAndroidDevApp = applicationId === androidDev.packageName;
+
 export function getMobileRuntimeConfig(): MobileRuntimeConfig {
-  return mobileRuntimeConfigFromExtra(Constants.expoConfig?.extra);
+  return mobileRuntimeConfigFromExtra(isAndroidDevApp ? androidDevRuntime : Constants.expoConfig?.extra);
 }
 
 let runtimeConfigurationLogged = false;
