@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { LayoutAnimation, Linking, Pressable, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, LayoutAnimation, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
+import * as SecureStore from "expo-secure-store";
 
 import {
+  ApiError,
   billingCategories,
   defaultBillingCategory,
   getBodyAnalysisQuotaEstimate,
@@ -15,9 +17,10 @@ import {
 } from "@fitician/core";
 import fa from "@fitician/core/i18n/fa";
 import { formatTehranDate } from "@fitician/core";
-import { paymentProviderCodes, type BillingOffer } from "@fitician/core/billing";
+import type { BillingOffer, BillingOrder, PaymentProviderCode } from "@fitician/core/billing";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
+import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { AppIcon, Button, Card, Notice, PageHeading, Skeleton } from "../ui/components";
 import { Screen } from "../ui/layout";
@@ -25,9 +28,22 @@ import { mobileRequestErrorMessage } from "../ui/requestState";
 import { RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import { fiticianTokens } from "../ui/tokens";
 import { createBillingApi } from "./billingApi";
+import { createPaymentRecovery } from "./paymentRecovery";
 import { createPurchaseService } from "./purchaseService";
 
 const billing = fa.translation.billing;
+const purchaseKeyStore = { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync };
+type PaymentMessage = "success" | "pending" | "failed" | "cancelled" | "expired" | "previous";
+type CheckoutAvailability = PaymentProviderCode | "disabled" | "loading" | "unavailable";
+
+function paymentMessage(status: BillingOrder["status"]): PaymentMessage {
+  if (status === "cancelled" || status === "expired" || status === "failed") return status;
+  return status === "paid" || status === "refunded" ? "previous" : "pending";
+}
+
+function providerUnavailable() {
+  return new ApiError(503, "Payment provider unavailable", null, "BILLING_PROVIDER_UNAVAILABLE");
+}
 const packageDetails = {
   training: billing.packageDetails.training,
   training_coach: billing.packageDetails.trainingCoach,
@@ -47,19 +63,28 @@ const packageIcons = {
 
 export function PlansScreen() {
   const auth = useMobileAuth();
-  const entitlements = useMobileEntitlements();
+  const { snapshot, refresh } = useMobileEntitlements();
   const router = useRouter();
   const api = useMemo(() => createBillingApi(auth.request), [auth.request]);
   const purchaseService = useMemo(() => createPurchaseService(api, (url) => Linking.openURL(url)), [api]);
+  const userId = auth.user?.id;
+  const recovery = useMemo(() => userId ? createPaymentRecovery(api, purchaseKeyStore, userId) : null, [api, userId]);
+  const runtime = getMobileRuntimeConfig();
+  const externalAllowed = Platform.OS === "android" && runtime.externalBillingEnabled === true;
+  const canUseFake = runtime.environment === "development";
+  const [discoveredProvider, setDiscoveredProvider] = useState<CheckoutAvailability>("loading");
+  const [checkoutError, setCheckoutError] = useState<unknown>(null);
   const [offers, setOffers] = useState<BillingOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown | null>(null);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
-  const [message, setMessage] = useState<"success" | "pending" | null>(null);
-  const [category, setCategory] = useState<BillingCategory>(() => defaultBillingCategory(entitlements.snapshot?.primary_package));
+  const purchaseInFlight = useRef(false);
+  const openedOrder = useRef<{ userId: string; orderId: string } | null>(null);
+  const [message, setMessage] = useState<PaymentMessage | null>(null);
+  const [category, setCategory] = useState<BillingCategory>(() => defaultBillingCategory(snapshot?.primary_package));
   const [selectedDurations, setSelectedDurations] = useState<Partial<Record<BillingPackageCode, BillingOffer["duration_weeks"]>>>({});
   const [expandedPackages, setExpandedPackages] = useState<Partial<Record<BillingPackageCode, boolean>>>({});
-  const snapshot = entitlements.snapshot;
+  const provider = externalAllowed ? discoveredProvider : canUseFake ? "fake" : "disabled";
 
   useEffect(() => { setCategory(defaultBillingCategory(snapshot?.primary_package)); }, [snapshot?.primary_package]);
 
@@ -78,28 +103,93 @@ export function PlansScreen() {
     return () => { active = false; };
   }, [api]);
 
+  useEffect(() => {
+    if (!externalAllowed) return;
+    let active = true;
+    setDiscoveredProvider("loading");
+    setCheckoutError(null);
+    void api.getCheckoutMethods().then(({ providers }) => {
+      if (!active) return;
+      if (providers.includes("tetrapay")) setDiscoveredProvider("tetrapay");
+      else if (canUseFake && providers.includes("fake")) setDiscoveredProvider("fake");
+      else {
+        setDiscoveredProvider("unavailable");
+        setCheckoutError(providerUnavailable());
+      }
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      setDiscoveredProvider("unavailable");
+      setCheckoutError(cause);
+    });
+    return () => { active = false; };
+  }, [api, canUseFake, externalAllowed]);
+
+  useEffect(() => {
+    if (!externalAllowed || !recovery) return;
+    let active = true;
+    let running = false;
+    async function recoverPayment() {
+      if (running || !recovery) return;
+      running = true;
+      try {
+        const results = await recovery.recover();
+        if (!active) return;
+        const orderId = openedOrder.current?.userId === userId ? openedOrder.current?.orderId : undefined;
+        const result = orderId ? results.find((payment) => payment.order_id === orderId) : results[0];
+        if (result) {
+          setMessage(result.verified ? "success" : paymentMessage(result.order_status));
+        } else if (orderId) {
+          const order = await api.getOrder(orderId);
+          if (active && openedOrder.current?.orderId === orderId) {
+            setMessage(order.status === "paid" ? "success" : paymentMessage(order.status));
+          }
+        }
+      } catch {
+        // Keep the payment pending while verification is unreachable.
+      } finally {
+        if (active) refresh();
+        running = false;
+      }
+    }
+    void recoverPayment();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void recoverPayment();
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [api, externalAllowed, recovery, refresh, userId]);
+
   async function buy(offer: BillingOffer) {
-    if (!offer.is_available || busyOffer !== null) return;
+    if (!offer.is_available || purchaseInFlight.current || !recovery
+      || (provider !== "tetrapay" && provider !== "fake")) return;
+    purchaseInFlight.current = true;
     setBusyOffer(offer.offer_code);
     setMessage(null);
     setError(null);
     try {
-      const order = await api.createOrder({
-        client_idempotency_key: `mobile-${offer.offer_code}-${Date.now()}`,
-        offer_code: offer.offer_code,
-        provider: paymentProviderCodes[0],
-      });
-      const checkout = await api.createCheckout(order.id, { provider: order.provider });
+      const { orderStatus, checkout } = await recovery.begin(offer.offer_code, provider);
+      if (!checkout) {
+        refresh();
+        setMessage(paymentMessage(orderStatus));
+        return;
+      }
+      if (checkout.provider === "tetrapay" && userId) {
+        openedOrder.current = { orderId: checkout.order_id, userId };
+        setMessage("pending");
+      }
       const result = await purchaseService.completeCheckout(checkout);
       if (result?.verified) {
-        entitlements.refresh();
+        refresh();
         setMessage("success");
-      } else {
+      } else if (result) {
+        setMessage(paymentMessage(result.order_status));
+      } else if (checkout.provider !== "tetrapay") {
         setMessage("pending");
       }
     } catch (purchaseError) {
+      setMessage(null);
       setError(purchaseError);
     } finally {
+      purchaseInFlight.current = false;
       setBusyOffer(null);
     }
   }
@@ -130,7 +220,13 @@ export function PlansScreen() {
       </View>
       {message === "success" ? <Notice message={billing.accessActive} variant="success" /> : null}
       {message === "pending" ? <Notice message={billing.paymentPending} variant="info" /> : null}
+      {message === "failed" ? <Notice message={billing.paymentFailed} variant="danger" /> : null}
+      {message === "cancelled" ? <Notice message="پرداخت لغو شد" variant="info" /> : null}
+      {message === "expired" ? <Notice message="مهلت پرداخت تمام شد" variant="info" /> : null}
+      {message === "previous" ? <Notice message="سفارش قبلی ثبت شده است. وضعیت اشتراک را بررسی کنید." variant="info" /> : null}
       {error !== null ? <Notice message={mobileRequestErrorMessage(error, billing.loadError, { audience: "member", context: "billing" })} variant="danger" /> : null}
+      {checkoutError !== null ? <Notice message={mobileRequestErrorMessage(checkoutError, billing.loadError, { audience: "member", context: "billing" })} variant="danger" /> : null}
+      {provider === "disabled" ? <Notice message="خرید در این نسخه فعال نیست" variant="info" /> : null}
       {loading ? <Skeleton accessibilityLabel={billing.loading} height={180} /> : null}
       {!loading && !error && offers.length === 0 ? <Notice message={billing.noOffers} variant="info" /> : null}
       {!loading && visiblePackages.length > 0 ? (
@@ -144,6 +240,7 @@ export function PlansScreen() {
               <PackageCard
                 active={snapshot?.primary_package === packageCode}
                 busyOffer={busyOffer}
+                canBuy={provider === "fake" || provider === "tetrapay"}
                 expanded={expandedPackages[packageCode] ?? false}
                 key={packageCode}
                 offers={packageOffers}
@@ -168,6 +265,7 @@ export function PlansScreen() {
 type PackageCardProps = {
   readonly active: boolean;
   readonly busyOffer: string | null;
+  readonly canBuy: boolean;
   readonly expanded: boolean;
   readonly offers: readonly BillingOffer[];
   readonly onBuy: (offer: BillingOffer) => void;
@@ -177,7 +275,7 @@ type PackageCardProps = {
   readonly selectedOffer: BillingOffer;
 };
 
-function PackageCard({ active, busyOffer, expanded, offers, onBuy, onSelectDuration, onToggleFeatures, packageCode, selectedOffer }: PackageCardProps) {
+function PackageCard({ active, busyOffer, canBuy, expanded, offers, onBuy, onSelectDuration, onToggleFeatures, packageCode, selectedOffer }: PackageCardProps) {
   const details = packageDetails[packageCode];
   const quota = getBodyAnalysisQuotaEstimate(selectedOffer);
   const duration = durationLabel(selectedOffer.duration_weeks);
@@ -241,7 +339,7 @@ function PackageCard({ active, busyOffer, expanded, offers, onBuy, onSelectDurat
         <Text style={styles.offerPrice}>{selectedOffer.price_irr === null || selectedOffer.currency === null ? billing.offerUnavailable : formatAmount(selectedOffer.price_irr, selectedOffer.currency)}</Text>
         {!selectedOffer.is_available ? <Text style={styles.unavailableText}>{billing.offerUnavailable}</Text> : null}
         <Button
-          disabled={!selectedOffer.is_available || busyOffer !== null}
+          disabled={!canBuy || !selectedOffer.is_available || busyOffer !== null}
           label={interpolate(billing.buySelectedPackage, { duration, package: details.name })}
           loading={busyOffer === selectedOffer.offer_code}
           onPress={() => onBuy(selectedOffer)}

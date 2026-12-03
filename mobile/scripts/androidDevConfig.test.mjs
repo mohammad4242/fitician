@@ -1,9 +1,44 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 const mobileRoot = fileURLToPath(new URL("../", import.meta.url));
+
+test("the direct production APK enables external billing without enabling it for the store", () => {
+  const { build } = JSON.parse(readFileSync(new URL("../eas.json", import.meta.url), "utf8"));
+  const direct = build["production-direct"];
+  assert.equal(direct.android.buildType, "apk");
+  assert.equal(direct.autoIncrement, true);
+  const readConfig = (profile) => JSON.parse(execFileSync(process.execPath, [
+    "../node_modules/expo/bin/cli", "config", "--json",
+  ], {
+    cwd: mobileRoot,
+    env: {
+      ...process.env,
+      ...direct.env,
+      EAS_BUILD_PROFILE: profile,
+      FITICIAN_ANDROID_DEV: "",
+      EXPO_NO_DOTENV: "1",
+      EXPO_PUBLIC_API_BASE_URL: "https://fitician.fit",
+      EXPO_PUBLIC_FRONTEND_ORIGIN: "https://fitician.fit",
+      VITE_MEDIA_PUBLIC_BASE_URL: "https://media.example.test",
+      EAS_BUILD_PLATFORM: "",
+    },
+    encoding: "utf8",
+  }));
+  const directConfig = readConfig("production-direct");
+  assert.equal(directConfig.android.package, "com.fitician.app");
+  assert.equal(directConfig.extra.environment, "production");
+  assert.equal(directConfig.extra.apiBaseUrl, "https://fitician.fit");
+  assert.equal(directConfig.extra.externalBillingEnabled, true);
+  assert.equal(directConfig.extra.billingDistribution, "direct");
+  const storeConfig = readConfig("production");
+  assert.equal(storeConfig.extra.externalBillingEnabled, false);
+  assert.equal(storeConfig.extra.billingDistribution, "store");
+  assert.equal(readConfig("production-device").extra.externalBillingEnabled, false);
+});
 
 test("the Android DEV build uses its own identity and local services", () => {
   const config = JSON.parse(execFileSync(process.execPath, [

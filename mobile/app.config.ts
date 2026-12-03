@@ -118,6 +118,11 @@ function resolveAppLinkHost(rawHost: string | undefined, isProduction: boolean):
 
 const isProduction = appVariant === "production";
 const runtimeEnvironment = appVariant as MobileRuntimeEnvironment;
+const buildProfile = process.env.EAS_BUILD_PROFILE;
+const isDirectBillingBuild = buildProfile === "production-direct"
+  || (isAndroidDev && buildProfile !== "production");
+const billingDistribution = isDirectBillingBuild
+  && process.env.FITICIAN_DISTRIBUTION_CHANNEL === "direct" ? "direct" : "store";
 const updatesUrl = process.env.EXPO_UPDATES_URL?.trim();
 const easProjectId =
   process.env.EAS_PROJECT_ID?.trim() ||
@@ -294,6 +299,9 @@ const config: ExpoConfig = {
     },
   },
   extra: {
+    externalBillingEnabled: billingDistribution === "direct"
+      && process.env.FITICIAN_EXTERNAL_BILLING_ENABLED === "true",
+    billingDistribution,
     diagnosticBuildCommit: diagnosticBuild.commit ?? null,
     environment: appVariant,
     apiBaseUrl: isAndroidDev ? androidDevRuntime.apiBaseUrl : productionApiConfig.resolveApiBaseUrl(

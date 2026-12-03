@@ -13,6 +13,8 @@ vi.mock("expo-constants", () => ({
         apiBaseUrl: "http://10.0.2.2:8001",
         environment: "development",
         frontendOrigin: "http://localhost:5173",
+        externalBillingEnabled: true,
+        billingDistribution: "direct",
       },
     },
   },
@@ -40,6 +42,8 @@ it("keeps the DEV APK on local services even with a different Metro manifest", a
     frontendOrigin: "http://100.97.78.5:5174",
     publicMediaBaseUrl: null,
     googleAndroidClientId: null,
+    externalBillingEnabled: true,
+    billingDistribution: "direct",
   });
 });
 

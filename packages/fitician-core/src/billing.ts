@@ -48,7 +48,7 @@ export const billingTransactionStatuses = [
 export type BillingTransactionStatus = (typeof billingTransactionStatuses)[number];
 
 export const paymentProviderCodes = ["fake"] as const;
-export type PaymentProviderCode = (typeof paymentProviderCodes)[number];
+export type PaymentProviderCode = (typeof paymentProviderCodes)[number] | "tetrapay";
 
 export type BillingOffer = {
   readonly offer_code: BillingOfferCode;

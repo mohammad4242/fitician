@@ -12,6 +12,7 @@ export function validateReleaseConfig(easConfig, appConfig) {
     "development",
     "preview",
     "production",
+    "production-direct",
     "production-device",
   ]);
 
@@ -37,6 +38,17 @@ export function validateReleaseConfig(easConfig, appConfig) {
   assert.equal(profiles.development.developmentClient, true);
   assert.equal(profiles.preview.distribution, "internal");
   assert.equal(profiles.production.autoIncrement, true);
+  assert.deepEqual(profiles["production-direct"], {
+    autoIncrement: true,
+    distribution: "internal",
+    environment: "production",
+    env: {
+      APP_VARIANT: "production",
+      FITICIAN_EXTERNAL_BILLING_ENABLED: "true",
+      FITICIAN_DISTRIBUTION_CHANNEL: "direct",
+    },
+    android: { buildType: "apk", credentialsSource: "remote" },
+  });
   assert.deepEqual(profiles["production-device"], {
     extends: "production",
     autoIncrement: false,

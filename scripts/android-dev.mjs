@@ -85,7 +85,14 @@ async function start() {
     }),
     spawn(process.execPath, [expo, "start", "--dev-client", "--localhost", "--port", String(metroPort), "--scheme", androidDev.scheme], {
       cwd: mobile,
-      env: { ...env, EXPO_OFFLINE: "1", EXPO_UNSTABLE_HEADLESS: "1", EXPO_PACKAGER_PROXY_URL: metroUrl },
+      env: {
+        ...env,
+        FITICIAN_EXTERNAL_BILLING_ENABLED: "true",
+        FITICIAN_DISTRIBUTION_CHANNEL: "direct",
+        EXPO_OFFLINE: "1",
+        EXPO_UNSTABLE_HEADLESS: "1",
+        EXPO_PACKAGER_PROXY_URL: metroUrl,
+      },
       stdio: ["ignore", "inherit", "inherit"],
     }),
   ];

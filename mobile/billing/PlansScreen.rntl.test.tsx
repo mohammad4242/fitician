@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { AppState, Platform } from "react-native";
 
 import { ApiError } from "@fitician/core";
 
@@ -11,10 +12,16 @@ jest.mock("../auth/MobileAuthProvider", () => ({ useMobileAuth: jest.fn() }));
 jest.mock("../entitlements/EntitlementProvider", () => ({ useMobileEntitlements: jest.fn() }));
 jest.mock("./billingApi", () => ({ createBillingApi: jest.fn() }));
 jest.mock("./purchaseService", () => ({ createPurchaseService: jest.fn() }));
+jest.mock("../config/nativeRuntimeConfig", () => ({ getMobileRuntimeConfig: jest.fn() }));
+jest.mock("expo-secure-store", () => ({
+  getItemAsync: jest.fn(async () => null),
+  setItemAsync: jest.fn(async () => undefined),
+}));
 
 import { useRouter } from "expo-router";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
+import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { createBillingApi } from "./billingApi";
 import { createPurchaseService } from "./purchaseService";
@@ -31,6 +38,13 @@ const mockCreateOrder = jest.fn();
 const mockCreateCheckout = jest.fn();
 const mockCompleteCheckout = jest.fn();
 const mockRefresh = jest.fn();
+const mockGetCheckoutMethods = jest.fn();
+const mockGetPendingCheckouts = jest.fn();
+const mockVerifyPayment = jest.fn();
+
+function configureRuntime(environment: string, externalBillingEnabled: boolean) {
+  jest.mocked(getMobileRuntimeConfig).mockReturnValue({ environment, externalBillingEnabled } as never);
+}
 
 const offer = (overrides: Record<string, unknown> = {}) => ({
     currency: "IRR",
@@ -59,6 +73,10 @@ beforeEach(() => {
   mockCreateOrder.mockReset();
   mockCreateCheckout.mockReset();
   mockCompleteCheckout.mockReset();
+  mockGetCheckoutMethods.mockReset().mockResolvedValue({ providers: ["tetrapay"], default_provider: "tetrapay" } as never);
+  mockGetPendingCheckouts.mockReset().mockResolvedValue([] as never);
+  mockVerifyPayment.mockReset();
+  configureRuntime("development", false);
   mockUseRouter.mockReturnValue({ push: mockPush } as never);
   mockUseAuth.mockReturnValue({ request: jest.fn(), status: "signed_in", user: { id: "member-1" } } as never);
   mockUseEntitlements.mockReturnValue({
@@ -83,15 +101,83 @@ beforeEach(() => {
   } as never);
   mockCompleteCheckout.mockResolvedValue({ verified: true } as never);
   mockCreateBillingApi.mockReturnValue({
+    getCheckoutMethods: mockGetCheckoutMethods,
+    getPendingCheckouts: mockGetPendingCheckouts,
     createCheckout: mockCreateCheckout,
     createOrder: mockCreateOrder,
-    getOffer: jest.fn(),
     getOffers: mockGetOffers,
     getOrder: jest.fn(),
     getOrders: jest.fn(),
-    verifyPayment: jest.fn(),
+    verifyPayment: mockVerifyPayment,
   } as never);
   mockCreatePurchaseService.mockReturnValue({ completeCheckout: mockCompleteCheckout } as never);
+});
+
+test("direct Android buys with TetraPay and refreshes access after foreground verification", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "android");
+  let foreground: (() => void) | undefined;
+  const listener = jest.spyOn(AppState, "addEventListener").mockImplementation((_event, handle) => {
+    foreground = () => handle("active");
+    return { remove: jest.fn() };
+  });
+  try {
+    configureRuntime("production", true);
+    mockCreateOrder.mockResolvedValue({ id: "order-1", provider: "tetrapay" } as never);
+    const checkout = {
+      order_id: "order-1",
+      checkout_kind: "redirect", provider: "tetrapay", provider_reference: "reference",
+      transaction_id: "transaction-1", checkout_url: "https://sandbox.tetra98.com/pay/example",
+    };
+    mockCreateCheckout.mockResolvedValue(checkout as never);
+    mockCompleteCheckout.mockResolvedValue(null as never);
+    renderPlans();
+    const buyButton = await screen.findByRole("button", { name: "خرید تمرین هوشمند، ۴ هفته" });
+    await waitFor(() => expect(buyButton).toBeEnabled());
+    fireEvent.press(buyButton);
+    await waitFor(() => expect(mockCompleteCheckout).toHaveBeenCalledWith(checkout));
+    expect(mockCreateOrder).toHaveBeenCalledWith(expect.objectContaining({ provider: "tetrapay" }));
+    expect(await screen.findByText("پرداخت در انتظار تأیید")).toBeTruthy();
+
+    mockRefresh.mockClear();
+    mockGetPendingCheckouts.mockResolvedValue([checkout] as never);
+    mockVerifyPayment.mockResolvedValue({ verified: false, order_id: "order-1", order_status: "pending" } as never);
+    foreground?.();
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(screen.getByText("پرداخت در انتظار تأیید")).toBeTruthy();
+    expect(screen.queryByText("دسترسی فعال است")).toBeNull();
+
+    mockRefresh.mockClear();
+    mockVerifyPayment.mockResolvedValue({ verified: true, order_id: "order-1", order_status: "paid" } as never);
+    foreground?.();
+    await waitFor(() => expect(mockVerifyPayment).toHaveBeenCalledWith("tetrapay", { transaction_id: "transaction-1" }));
+    await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
+    expect(await screen.findByText("دسترسی فعال است")).toBeTruthy();
+  } finally {
+    listener.mockRestore();
+    platform.restore();
+  }
+});
+
+test("direct Android distinguishes a missing gateway from the version restriction", async () => {
+  const platform = jest.replaceProperty(Platform, "OS", "android");
+  const listener = jest.spyOn(AppState, "addEventListener").mockReturnValue({ remove: jest.fn() });
+  try {
+    configureRuntime("production", true);
+    mockGetCheckoutMethods.mockResolvedValue({ providers: [], default_provider: null } as never);
+    renderPlans();
+    expect(await screen.findByText("درگاه پرداخت فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.")).toBeTruthy();
+    expect(screen.queryByText("خرید در این نسخه فعال نیست")).toBeNull();
+  } finally {
+    listener.mockRestore();
+    platform.restore();
+  }
+});
+
+test("release without external billing shows the version restriction", async () => {
+  configureRuntime("production", false);
+  renderPlans();
+  expect(await screen.findByText("خرید در این نسخه فعال نیست")).toBeTruthy();
+  expect(mockGetCheckoutMethods).not.toHaveBeenCalled();
 });
 
 function renderPlans() {

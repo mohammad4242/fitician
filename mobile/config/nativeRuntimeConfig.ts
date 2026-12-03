@@ -9,7 +9,12 @@ import { mobileRuntimeConfigFromExtra, type MobileRuntimeConfig } from "./runtim
 export const isAndroidDevApp = applicationId === androidDev.packageName;
 
 export function getMobileRuntimeConfig(): MobileRuntimeConfig {
-  return mobileRuntimeConfigFromExtra(isAndroidDevApp ? androidDevRuntime : Constants.expoConfig?.extra);
+  const extra = Constants.expoConfig?.extra;
+  return mobileRuntimeConfigFromExtra(isAndroidDevApp ? {
+    ...androidDevRuntime,
+    externalBillingEnabled: extra?.externalBillingEnabled,
+    billingDistribution: extra?.billingDistribution,
+  } : extra);
 }
 
 let runtimeConfigurationLogged = false;
