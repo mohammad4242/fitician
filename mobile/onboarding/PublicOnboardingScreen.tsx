@@ -14,7 +14,7 @@ import type { ProfileFormValues } from "@fitician/core/profile";
 import { validateStep } from "@fitician/core/profile-validation";
 
 import { onboardingRoute, PUBLIC_ONBOARDING_SOURCE } from "../auth/authRoute";
-import { BrandMark, Notice, StateSkeleton } from "../ui/components";
+import { Notice, StateSkeleton } from "../ui/components";
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { Screen } from "../ui/layout";
 import { mobileRequestErrorMessage } from "../ui/requestState";
@@ -26,6 +26,7 @@ import {
   profileInputForOnboarding,
   sharedProfileInputForFormValues,
 } from "./onboardingForms";
+import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingModeHero } from "./OnboardingModeHero";
 import { SecurePublicOnboardingDraftStore } from "./publicOnboardingDraftStore";
 import { GuidedSharedProfileQuestions } from "./public/GuidedSharedProfileQuestions";
@@ -51,6 +52,7 @@ export function PublicOnboardingScreen() {
   const compactLayout = width <= 650;
   const store = useMemo(() => new SecurePublicOnboardingDraftStore(), []);
   const questionBackRef = useRef<(() => void) | null>(null);
+  const [hasQuestionBack, setHasQuestionBack] = useState(false);
   const [state, setState] = useState<OnboardingState | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -91,8 +93,12 @@ export function PublicOnboardingScreen() {
 
   const registerQuestionBack = useCallback((handler: () => void) => {
     questionBackRef.current = handler;
+    setHasQuestionBack(true);
     return () => {
-      if (questionBackRef.current === handler) questionBackRef.current = null;
+      if (questionBackRef.current === handler) {
+        questionBackRef.current = null;
+        setHasQuestionBack(false);
+      }
     };
   }, []);
 
@@ -205,6 +211,7 @@ export function PublicOnboardingScreen() {
   if (accountMode !== null) {
     return (
       <Screen contentWidth="full" contentContainerStyle={styles.accountScreen} keyboardFocusAware keyboardDismissMode="none">
+        <OnboardingHeader brandLabel="فیتیشن" brandTestID="public-onboarding-brand-mark" />
         {error ? <Notice message={error} variant="danger" /> : null}
         <PublicAccountStep
           mode={accountMode}
@@ -217,15 +224,13 @@ export function PublicOnboardingScreen() {
 
   return (
     <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
-      <View style={styles.header}>
-        <BrandMark
-          accessibilityLabel="فیتیشن"
-          label="فیتیشن"
-          onPress={() => router.replace("/")}
-          testID="public-onboarding-brand-mark"
-        />
-        {compactLayout ? null : <Text style={styles.headerNote}>{copy.header}</Text>}
-      </View>
+      <OnboardingHeader
+        actions={compactLayout ? undefined : <Text style={styles.headerNote}>{copy.header}</Text>}
+        brandLabel="فیتیشن"
+        brandTestID="public-onboarding-brand-mark"
+        onBack={hasQuestionBack ? handleAndroidBack : undefined}
+        onBrandPress={() => router.replace("/")}
+      />
       {error ? <Notice message={error} variant="danger" /> : null}
       {state.step === "product_mode" ? (
         <View style={styles.modeSelection} testID="public-mode-selection">
@@ -303,23 +308,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  header: {
-    alignItems: "center",
-    borderBottomColor: fiticianTokens.colors.line,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[3],
-    justifyContent: "space-between",
-    minHeight: 80,
-    paddingVertical: fiticianTokens.spacing[3],
-    width: "100%",
-  },
   headerNote: {
     color: fiticianTokens.colors.muted,
-    flex: 1,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.xs,
     lineHeight: 20,
+    maxWidth: "100%",
     textAlign: "auto",
     writingDirection: "rtl",
   },
@@ -363,7 +357,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   screen: {
-    gap: fiticianTokens.spacing[4],
+    gap: fiticianTokens.spacing[3],
     paddingBottom: fiticianTokens.spacing[7],
   },
   accountScreen: {

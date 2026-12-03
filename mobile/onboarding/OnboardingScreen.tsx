@@ -35,7 +35,6 @@ import {
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { useRefreshMobileProfileStatus } from "../ui/navigation/RouteGuards";
 import {
-  BrandMark,
   Button,
   Card,
   Notice,
@@ -53,6 +52,7 @@ import {
   type NutritionSafetyResult,
 } from "./onboardingController";
 import { createOnboardingApi } from "./onboardingApi";
+import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingModeHero } from "./OnboardingModeHero";
 import { createNutritionCatalogueApi, type NutritionCatalogueApi } from "../nutrition/nutritionCatalogueApi";
 import { CatalogueTargetPicker } from "../nutrition/CatalogueTargetPicker";
@@ -408,19 +408,17 @@ export function OnboardingScreen() {
 
   return (
     <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
-      <View style={styles.brandRow}>
-        <View style={styles.topActions}>
+      <OnboardingHeader
+        actions={(
           <Pressable accessibilityLabel="خروج" accessibilityRole="button" disabled={busy} onPress={logout}>
             <Text style={styles.backLink}>خروج</Text>
           </Pressable>
-          {state.step !== "product_mode" ? (
-            <Pressable accessibilityLabel="بازگشت" accessibilityRole="button" disabled={busy} onPress={goBack}>
-              <Text style={styles.backLink}>بازگشت</Text>
-            </Pressable>
-          ) : null}
-        </View>
-        <BrandMark compact label="FITICIAN" testID="authenticated-onboarding-brand-mark" />
-      </View>
+        )}
+        backDisabled={busy}
+        brandLabel="FITICIAN"
+        brandTestID="authenticated-onboarding-brand-mark"
+        onBack={state.step === "product_mode" ? undefined : goBack}
+      />
       <View style={styles.progressBlock}>
         <Text style={styles.progressSummary}>{progressSummary}</Text>
         <ProgressBar label="پیشرفت مسیر شخصی‌سازی" progress={onboardingProgressValue(state)} />
@@ -1644,12 +1642,6 @@ const styles = StyleSheet.create({
     textAlign: "auto",
     writingDirection: "rtl",
   },
-  brandRow: {
-    alignItems: "center",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    width: "100%",
-  },
   choice: {
     backgroundColor: fiticianTokens.colors.surfaceSubtle,
     borderColor: fiticianTokens.colors.line,
@@ -1830,7 +1822,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   screen: {
-    gap: fiticianTokens.spacing[5],
+    gap: fiticianTokens.spacing[3],
     paddingBottom: fiticianTokens.spacing[7],
   },
   sectionLabel: {
@@ -1844,11 +1836,6 @@ const styles = StyleSheet.create({
   stage: {
     gap: fiticianTokens.spacing[5],
     width: "100%",
-  },
-  topActions: {
-    alignItems: "center",
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[3],
   },
   title: {
     color: fiticianTokens.colors.ink,

@@ -1,9 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { AppIcon } from "../../shared/AppIcon";
-import { BrandLogo } from "../../shared/BrandLogo";
 import * as authApi from "../auth/api";
 import { authErrorMessage, type AuthErrorContext } from "../auth/authError";
 import { useAuth } from "../auth/AuthContext";
@@ -13,6 +12,7 @@ import { toProfileInput, validateStep, type ProfileValidationErrors } from "../p
 import type { ProfileFormValue, ProfileFormValues } from "../profile/types";
 import { clearOnboardingDraft, hydrateOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft, type OnboardingDraft } from "./onboardingDraft";
 import { GuidedSharedProfileQuestions } from "./GuidedSharedProfileQuestions";
+import { OnboardingHeader } from "./OnboardingHeader";
 import { GuidedTrainingQuestions } from "./GuidedTrainingQuestions";
 import { ModeSelection } from "./ModeSelection";
 import "./publicOnboarding.css";
@@ -127,33 +127,29 @@ export function PublicOnboardingPage() {
 
   return (
     <main className="public-onboarding" dir={language === "fa" ? "rtl" : "ltr"}>
-      <header className="public-onboarding__header">
-        <Link className="fitician-brand-link public-onboarding__brand" to="/" aria-label={t("common.brand")}>
-          <BrandLogo testId="onboarding-brand-logo" />
-        </Link>
-        <span>{text.header}</span>
-      </header>
-      <div className="public-onboarding__stage">
-        {draft === null && <ModeSelection language={language} onChoose={(mode) => updateDraft({ mode })} />}
-        {draft?.mode === "training" && (
-          <TrainingDraftFlow
-            onExit={() => updateDraft(null)}
-            onComplete={(training) => updateDraft({ ...draft, training, readyForAuth: true })}
-          />
-        )}
-        {(draft?.mode === "nutrition" || draft?.mode === "both") && (
-          <NutritionOnboardingFlow
-            productMode={draft.mode}
-            draftMode
-            initialDraft={draft}
-            onDraftChange={(changes) => updateDraft({ ...draft, ...changes })}
-            onExit={() => updateDraft(null)}
-            onDraftComplete={(changes) => updateDraft({ ...draft, ...changes, readyForAuth: true })}
-            onCreateTrainingProfile={async () => { throw new Error("Draft mode does not persist profiles"); }}
-            onComplete={() => undefined}
-          />
-        )}
-      </div>
+      <OnboardingHeader brandLabel={t("common.brand")} brandTestId="onboarding-brand-logo" note={text.header}>
+        <div className="public-onboarding__stage">
+          {draft === null && <ModeSelection language={language} onChoose={(mode) => updateDraft({ mode })} />}
+          {draft?.mode === "training" && (
+            <TrainingDraftFlow
+              onExit={() => updateDraft(null)}
+              onComplete={(training) => updateDraft({ ...draft, training, readyForAuth: true })}
+            />
+          )}
+          {(draft?.mode === "nutrition" || draft?.mode === "both") && (
+            <NutritionOnboardingFlow
+              productMode={draft.mode}
+              draftMode
+              initialDraft={draft}
+              onDraftChange={(changes) => updateDraft({ ...draft, ...changes })}
+              onExit={() => updateDraft(null)}
+              onDraftComplete={(changes) => updateDraft({ ...draft, ...changes, readyForAuth: true })}
+              onCreateTrainingProfile={async () => { throw new Error("Draft mode does not persist profiles"); }}
+              onComplete={() => undefined}
+            />
+          )}
+        </div>
+      </OnboardingHeader>
     </main>
   );
 }
@@ -301,6 +297,7 @@ function FinalAccountStep({ draft, language, onEdit }: { draft: OnboardingDraft;
 
   return (
     <main className="public-onboarding public-account-step" dir={language === "fa" ? "rtl" : "ltr"}>
+      <OnboardingHeader brandLabel={t("common.brand")} brandTestId="onboarding-brand-logo" linkHome={false} />
       <section className="public-account-step__card">
         <div className="public-account-step__header">
           <div>

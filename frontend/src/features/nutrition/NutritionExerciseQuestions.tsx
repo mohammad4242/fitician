@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AppIcon } from "../../shared/AppIcon";
+import { OnboardingBackAction } from "../publicOnboarding/OnboardingHeader";
 import { useAutoAdvance } from "../publicOnboarding/useAutoAdvance";
 import { sessionDurations } from "@fitician/core/profile";
 import type {
@@ -90,16 +90,7 @@ export function NutritionExerciseQuestions({ initialValue, fitnessGoal, onBack, 
 
   return (
     <section className="guided-question" aria-labelledby="nutrition-exercise-title">
-      <div className="guided-question__nav">
-        <button
-          type="button"
-          className="guided-back-button"
-          onClick={handleBack}
-          aria-label={l("بازگشت", "Back")}
-        >
-          <AppIcon name="arrow" />
-        </button>
-      </div>
+      <OnboardingBackAction label={l("بازگشت", "Back")} onBack={handleBack} />
       <div className="public-onboarding-progress">
         <span>{l(`تمرین ${index + 1} از ${questions.length}`, `Exercise ${index + 1} of ${questions.length}`)}</span>
         <progress value={index + 1} max={questions.length} />

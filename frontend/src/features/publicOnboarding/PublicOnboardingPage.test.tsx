@@ -311,6 +311,34 @@ it("prevents double-tap from skipping questions on single-choice options", async
 });
 
 
+it.each(["برنامه تمرینی", "برنامه تغذیه", "تمرین و تغذیه"])("keeps the active back action in the shared header for %s", async (mode) => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+
+  const header = screen.getByRole("banner");
+  expect(within(header).getByTestId("onboarding-brand-logo")).toBeInTheDocument();
+  expect(within(header).queryByRole("button", { name: /برگشت|بازگشت/u })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: mode }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+  await user.type(await screen.findByRole("textbox", { name: /چی صدات کنم|نام نمایشی/u }), "سارا");
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  const back = within(header).getByRole("button", { name: /برگشت|بازگشت/u });
+  expect(document.querySelector(".guided-question__nav")).toBeNull();
+  await user.click(back);
+  expect(screen.getByRole("textbox", { name: /چی صدات کنم|نام نمایشی/u })).toHaveValue("سارا");
+});
+
+it("keeps the logo and existing edit action on the account handoff", () => {
+  seedReadyTrainingDraft();
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+  const header = screen.getByRole("banner");
+  expect(within(header).getByTestId("onboarding-brand-logo")).toBeInTheDocument();
+  expect(within(header).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /ویرایش/u })).toBeInTheDocument();
+});
+
 it("starts with product mode and marks the combined path as recommended", () => {
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 

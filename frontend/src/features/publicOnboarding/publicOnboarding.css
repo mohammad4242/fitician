@@ -5,19 +5,21 @@
 }
 
 .public-onboarding__header {
-  min-height: 5rem;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 8rem minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding-block: max(1rem, env(safe-area-inset-top)) 1rem;
-  padding-left: max(clamp(1rem, 5vw, 4rem), env(safe-area-inset-left));
-  padding-right: max(clamp(1rem, 5vw, 4rem), env(safe-area-inset-right));
-  border-bottom: 1px solid rgb(255 255 255 / 9%);
+  width: 100%;
+  min-height: 3.25rem;
+  padding-block: max(0.25rem, env(safe-area-inset-top)) 0.25rem;
+  padding-inline: max(0.75rem, env(safe-area-inset-left), env(safe-area-inset-right));
 }
-.public-onboarding__brand { width: clamp(9.5rem, 18vw, 11.5rem); }
-.public-onboarding__header > span { color: rgb(255 255 255 / 54%); font-size: 0.78rem; }
-.public-onboarding__stage { width: min(100% - 2rem, 68rem); margin: 0 auto; padding: clamp(2rem, 7vw, 5rem) 0; }
+.public-onboarding__brand { grid-column: 2; width: 100%; }
+.public-onboarding__back { grid-column: 1; justify-self: start; }
+.public-onboarding__back .guided-back-button { min-width: 44px; min-height: 44px; }
+.public-onboarding__header-note,
+.public-onboarding__header > .authenticated-onboarding__header-actions { grid-column: 3; justify-self: end; }
+.public-onboarding__header-note { margin: 0; color: var(--fitician-muted); font-size: 0.78rem; }
+.public-onboarding__stage { width: min(100% - 2rem, 68rem); margin: 0 auto; padding: 0.75rem 0 2rem; }
 .public-onboarding__stage:has(> .public-mode-selection) {
   padding-block: clamp(1.3rem, 3vh, 2rem);
 }
@@ -172,11 +174,9 @@
 .public-question-card > p:not(.eyebrow) { color: rgb(255 255 255 / 65%); line-height: 1.9; }
 .public-question-card { width: min(100%, 48rem); margin: 0 auto; }
 .public-question-card--fullscreen {
-  min-height: calc(100svh - 5rem);
   display: grid;
-  align-content: center;
+  align-content: start;
   gap: 1.5rem;
-  padding: clamp(2rem, 7vw, 5rem) 0;
 }
 .public-question-card--fullscreen .profile-fieldset {
   min-height: 17rem;
@@ -193,6 +193,7 @@
 .guided-stage-track li.is-complete { color: var(--turquoise); }
 .guided-stage-track li.is-complete > span { border-color: rgb(27 185 164 / 44%); background: rgb(27 185 164 / 15%); }
 .guided-question { min-height: calc(100svh - 10rem); display: grid; align-content: center; gap: 1.4rem; }
+.public-onboarding__stage .guided-question { min-height: 0; align-content: start; }
 .guided-question > h1 { max-width: 15ch; margin: 0; font-size: clamp(2.8rem, 7vw, 5.6rem); line-height: 1; }
 .guided-question__form { display: grid; gap: 1.5rem; }
 .nutrition-question__control { min-width: 0; display: grid; gap: 1rem; padding: 0; border: 0; }
@@ -200,6 +201,7 @@
 .nutrition-question .profile-checkboxes { max-height: min(38svh, 24rem); overflow: auto; }
 .nutrition-question textarea { min-height: 9rem; }
 .public-onboarding .nutrition-step { min-height: calc(100svh - 10rem); display: grid; align-content: center; }
+.public-onboarding__stage .nutrition-step { min-height: 0; align-content: start; }
 .public-onboarding .nutrition-review-card { color: #f4f1e9; }
 .public-onboarding .nutrition-review-card span { color: rgb(255 255 255 / 65%); }
 .guided-question__form > label { display: grid; gap: 0.7rem; color: rgb(255 255 255 / 72%); font-weight: 800; }
@@ -394,6 +396,8 @@
   min-height: 100svh;
   display: grid;
   place-items: center;
+  align-content: start;
+  gap: 0.75rem;
   overflow: hidden;
   padding: clamp(1.25rem, 4vw, 3.5rem);
   background:
@@ -566,11 +570,10 @@
 .public-account-step .form-error { border-inline-start-color: var(--fitician-coral); color: #ffd4c9; background: rgb(246 120 89 / 10%); }
 
 @media (max-width: 650px) {
-  .public-onboarding__brand { width: clamp(9rem, 44vw, 10.25rem); }
   .public-onboarding__stage { width: min(100% - 1.25rem, 68rem); }
-  .public-onboarding__header > span { display: none; }
+  .public-onboarding__header-note { display: none; }
   .public-account-step { align-items: start; padding: 0.75rem; }
-  .public-account-step__card { width: 100%; min-height: calc(100svh - 1.5rem); align-content: start; padding: 1.1rem; border-radius: var(--fitician-radius-lg); }
+  .public-account-step__card { width: 100%; min-height: calc(100svh - 5.5rem); align-content: start; padding: 1.1rem; border-radius: var(--fitician-radius-lg); }
   .public-account-step__header { flex-direction: column; gap: 0.8rem; }
   .public-account-step__header > .text-button { align-self: flex-start; order: -1; }
   .public-account-step__header h1 { font-size: clamp(2.25rem, 12vw, 3.5rem); }

@@ -1,9 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
-import { BrandLogo } from "../../shared/BrandLogo";
 import { useAuth } from "../auth/AuthContext";
 import { NutritionOnboardingFlow } from "../nutrition/NutritionOnboardingFlow";
 import {
@@ -13,6 +12,7 @@ import {
 import { GuidedSharedProfileQuestions } from "../publicOnboarding/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "../publicOnboarding/GuidedTrainingQuestions";
 import { ModeSelection, type OnboardingLanguage } from "../publicOnboarding/ModeSelection";
+import { OnboardingHeader } from "../publicOnboarding/OnboardingHeader";
 import { useProfile } from "./ProfileContext";
 import {
   toProfileInput,
@@ -247,37 +247,35 @@ function OnboardingShell({
       className="public-onboarding authenticated-onboarding"
       dir={language === "fa" ? "rtl" : "ltr"}
     >
-      <header className="public-onboarding__header">
-        <Link
-          className="fitician-brand-link public-onboarding__brand"
-          to="/"
-          aria-label={t("common.brand")}
-        >
-          <BrandLogo testId="authenticated-onboarding-brand-logo" />
-        </Link>
-        <div className="authenticated-onboarding__header-actions">
-          <button
-            className="logout-button"
-            type="button"
-            disabled={busy}
-            onClick={handleLogout}
-          >
-            {busy ? t("header.loggingOut") : t("header.logout")}
-          </button>
-        </div>
-      </header>
-      {error !== null && (
-        <div className="authenticated-onboarding__session-error">
-          <AppErrorNotice
-            audience="member"
-            context="auth"
-            error={error}
-            locale={language}
-            onRetry={handleLogout}
-          />
-        </div>
-      )}
-      <div className="public-onboarding__stage">{children}</div>
+      <OnboardingHeader
+        brandLabel={t("common.brand")}
+        brandTestId="authenticated-onboarding-brand-logo"
+        actions={(
+          <div className="authenticated-onboarding__header-actions">
+            <button
+              className="logout-button"
+              type="button"
+              disabled={busy}
+              onClick={handleLogout}
+            >
+              {busy ? t("header.loggingOut") : t("header.logout")}
+            </button>
+          </div>
+        )}
+      >
+        {error !== null && (
+          <div className="authenticated-onboarding__session-error">
+            <AppErrorNotice
+              audience="member"
+              context="auth"
+              error={error}
+              locale={language}
+              onRetry={handleLogout}
+            />
+          </div>
+        )}
+        <div className="public-onboarding__stage">{children}</div>
+      </OnboardingHeader>
     </main>
   );
 }

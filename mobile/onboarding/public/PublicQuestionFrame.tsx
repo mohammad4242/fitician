@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useSafeAreaFrame } from "react-native-safe-area-context";
 
@@ -48,7 +48,11 @@ export function PublicQuestionFrame({
   const percentage = `${Math.max(0, Math.min(100, ((question + 1) / totalQuestions) * 100))}%`;
   const isTrainingDays = variant === "trainingDays";
 
-  useEffect(() => onRegisterBack?.(onBack), [onBack, onRegisterBack]);
+  const backRef = useRef(onBack);
+  useLayoutEffect(() => {
+    backRef.current = onBack;
+  }, [onBack]);
+  useLayoutEffect(() => onRegisterBack?.(() => backRef.current()), [onRegisterBack]);
 
   return (
     <View
@@ -70,14 +74,16 @@ export function PublicQuestionFrame({
         >
           <View style={styles.trainingDaysTopRow}>
             <Text style={styles.trainingDaysProgressLabel}>{progressLabel}</Text>
-            <Pressable
-              accessibilityLabel="برگشت"
-              accessibilityRole="button"
-              onPress={onBack}
-              style={styles.trainingDaysBackButton}
-            >
-              <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={18} />
-            </Pressable>
+            {!onRegisterBack && (
+              <Pressable
+                accessibilityLabel="برگشت"
+                accessibilityRole="button"
+                onPress={onBack}
+                style={styles.trainingDaysBackButton}
+              >
+                <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={18} />
+              </Pressable>
+            )}
           </View>
           <View style={styles.trainingDaysProgressBar}>
             <View style={[styles.trainingDaysProgressFill, { width: percentage as `${number}%` }]} />
@@ -85,14 +91,16 @@ export function PublicQuestionFrame({
         </View>
       ) : (
         <>
-          <Pressable
-            accessibilityLabel="بازگشت"
-            accessibilityRole="button"
-            onPress={onBack}
-            style={styles.backButton}
-          >
-            <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={20} />
-          </Pressable>
+          {!onRegisterBack && (
+            <Pressable
+              accessibilityLabel="بازگشت"
+              accessibilityRole="button"
+              onPress={onBack}
+              style={styles.backButton}
+            >
+              <AppIcon color={fiticianTokens.colors.mist} name={fiticianDirectionalIconName("back")} size={20} />
+            </Pressable>
+          )}
           {!hideStageTrack ? (
             <View accessibilityLabel={stageLabel} style={styles.stageRow}>
               {stages.map((stage, index) => {

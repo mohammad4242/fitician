@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
 
 import { AppIcon } from "../../shared/AppIcon";
+import { OnboardingBackAction } from "./OnboardingHeader";
 import { PersianDatePicker } from "../../shared/PersianDatePicker";
 import type { ProfileValidationErrors } from "../profile/profileValidation";
 import type { ProfileFormValues } from "../profile/types";
@@ -109,16 +110,7 @@ export function GuidedSharedProfileQuestions({ values, onChange, onBack, onCompl
   return (
     <section className="guided-question" aria-labelledby="guided-question-title">
       {(question > 0 || onBack !== undefined) && (
-        <div className="guided-question__nav">
-          <button
-            type="button"
-            className="guided-back-button"
-            onClick={handleBack}
-            aria-label={back}
-          >
-            <AppIcon name="arrow" />
-          </button>
-        </div>
+        <OnboardingBackAction label={back} onBack={handleBack} />
       )}
       <ol className="guided-stage-track" aria-label={language === "en" ? "Profile sections" : "بخش‌های پروفایل"}>{stages.map((stage, index) => <li className={index < activeStage ? "is-complete" : index === activeStage ? "is-active" : ""} key={stage}><span aria-hidden="true">{index < activeStage ? "✓" : index + 1}</span>{stage}</li>)}</ol>
       <div className="public-onboarding-progress" aria-label={language === "en" ? "Personal details progress" : "پیشرفت اطلاعات شخصی"}>

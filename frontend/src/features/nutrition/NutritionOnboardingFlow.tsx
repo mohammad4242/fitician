@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { FITICIAN_WEEKDAY_LABELS_FA } from "@fitician/core";
 import { AppIcon, type IconName } from "../../shared/AppIcon";
+import { OnboardingBackAction } from "../publicOnboarding/OnboardingHeader";
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
 import * as profileApi from "../profile/api";
 import {
@@ -1066,16 +1067,7 @@ function NutritionQuestionFrame(props: {
   const stages = [l("ایمنی", "Safety"), l("سبک زندگی", "Routine"), l("غذاها", "Food")];
   return (
     <section className="guided-question nutrition-question" aria-labelledby="nutrition-question-title">
-      <div className="guided-question__nav">
-        <button
-          type="button"
-          className="guided-back-button"
-          onClick={props.onBack}
-          aria-label={l("بازگشت", "Back")}
-        >
-          <AppIcon name="arrow" />
-        </button>
-      </div>
+      <OnboardingBackAction label={l("بازگشت", "Back")} onBack={props.onBack} />
       <ol className="guided-stage-track" aria-label={l("بخش‌های تغذیه", "Nutrition sections")}>
         {stages.map((stage, index) => (
           <li className={index < props.stage ? "is-complete" : index === props.stage ? "is-active" : ""} key={stage}>

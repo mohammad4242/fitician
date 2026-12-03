@@ -37,7 +37,8 @@ it("keeps onboarding guided, native, and RTL-friendly", async () => {
   expect(publicSource).toMatch(/PUBLIC_ONBOARDING_SOURCE/);
   expect(publicSource).toMatch(/StateSkeleton/);
   expect(publicSource).toMatch(/GuidedSharedProfileQuestions/);
-  expect(publicSource).toMatch(/<BrandMark/);
+  expect(publicSource).toMatch(/<OnboardingHeader/);
+  expect(source).toMatch(/<OnboardingHeader/);
   expect(publicSource).toMatch(/<OnboardingModeHero/);
   expect(publicSource).toMatch(/GuidedTrainingQuestions/);
   expect(publicSource).toMatch(/PublicNutritionOnboardingFlow/);

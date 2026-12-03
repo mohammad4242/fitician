@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { AppIcon } from "../../shared/AppIcon";
+import { OnboardingBackAction } from "./OnboardingHeader";
 import {
   equipmentForHomeTrainingSetup,
   homeTrainingSetups,
@@ -100,16 +100,7 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
 
   return (
     <section className={question === "days" ? "guided-question guided-question--training-days" : "guided-question"} aria-labelledby="guided-training-title">
-      <div className="guided-question__nav">
-        <button
-          type="button"
-          className="guided-back-button"
-          onClick={handleBack}
-          aria-label={backLabel}
-        >
-          <AppIcon name="arrow" />
-        </button>
-      </div>
+      <OnboardingBackAction label={backLabel} onBack={handleBack} />
       <ol className="guided-stage-track" aria-label={language === "en" ? "Training sections" : "بخش‌های تمرین"}>{stages.map((stage, stageIndex) => <li className={stageIndex < activeStage ? "is-complete" : stageIndex === activeStage ? "is-active" : ""} key={stage}><span aria-hidden="true">{stageIndex < activeStage ? "✓" : stageIndex + 1}</span>{stage}</li>)}</ol>
       <div className="public-onboarding-progress">
         <span>{language === "en" ? `Training ${index + 1} of ${questions.length}` : `تمرین ${(index + 1).toLocaleString("fa-IR")} از ${questions.length.toLocaleString("fa-IR")}`}</span>
