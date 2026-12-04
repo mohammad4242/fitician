@@ -535,7 +535,7 @@ function ExerciseResults({
   return (
     <View style={styles.results}>
       {state.status === "offline" ? (
-        <Notice message="نمایش فهرست ذخیره‌شده؛ اتصال اینترنت برقرار نیست." variant="offline" />
+        <Notice message="الان آفلاینی. فهرست ذخیره‌شده حرکت‌ها رو می‌بینی." variant="offline" />
       ) : state.status === "stale" ? (
         <Notice message={exerciseCopy.stale} variant="info" />
       ) : null}

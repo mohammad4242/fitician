@@ -70,6 +70,6 @@ it("resolves private profile URLs and keeps user-facing failures safe", () => {
     "دسترسی به عکس پروفایل وجود ندارد.",
   );
   expect(profilePhotoErrorMessage(new Error("permission denied"))).toBe(
-    "دسترسی به تصویر داده نشد. می‌توانی بعداً دوباره تلاش کنی.",
+    "دسترسی به عکس‌هات فعال نیست. می‌تونی بعداً دوباره امتحان کنی.",
   );
 });

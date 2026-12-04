@@ -50,14 +50,14 @@ test("matches the Web nutrition exercise sequence and skips to safety when exerc
   const onComplete = jest.fn();
   renderFlow(onComplete);
 
-  expect(screen.getByRole("header", { name: "در حال حاضر تمرین منظم داری؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "این روزها منظم تمرین می‌کنی؟" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "منظم تمرین می‌کنم" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "تمرین نمی‌کنم" })).toBeTruthy();
 
   fireEvent.press(screen.getByRole("radio", { name: "تمرین نمی‌کنم" }));
   act(() => jest.advanceTimersByTime(140));
 
-  expect(screen.getByRole("header", { name: "آیا شرایط پزشکی مشخصی داری؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "فشار خون کنترل‌شده" })).toBeTruthy();
   expect(screen.getByRole("checkbox", { name: "دیابت با درمان انسولین" })).toBeTruthy();
 });
@@ -70,14 +70,14 @@ test("keeps the four public nutrition pre-account questions and auto-advances ch
   act(() => jest.advanceTimersByTime(140));
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("header", { name: "میزان فعالیت روزانه‌ات چقدر است؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "روزت معمولاً چقدر پرتحرکه؟" })).toBeTruthy();
   fireEvent.press(screen.getByRole("radio", { name: "فعالیت متوسط" }));
   act(() => jest.advanceTimersByTime(140));
-  expect(screen.getByRole("header", { name: "بودجه ماهانه غذای تو چقدر است؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "ماهی چقدر برای غذا کنار می‌ذاری؟" })).toBeTruthy();
 
   fireEvent.changeText(screen.getByLabelText("بودجه ماهانه غذا (تومان)"), "5000000");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByRole("header", { name: "چه سبک غذایی را ترجیح می‌دهی؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "معمولاً چه سبک غذایی‌ای داری؟" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "گیاه‌خوار (به‌زودی)" }).props.accessibilityState).toMatchObject({ disabled: true });
 
   fireEvent.press(screen.getByRole("radio", { name: "همه‌چیزخوار" }));
@@ -111,7 +111,7 @@ test("keeps the Web nutrition exercise choices and structured payload", () => {
   fireEvent.press(screen.getByRole("radio", { name: "شدید" }));
   act(() => jest.advanceTimersByTime(140));
 
-  expect(screen.getByRole("header", { name: "آیا شرایط پزشکی مشخصی داری؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("radio", { name: "فعالیت متوسط" }));
   act(() => jest.advanceTimersByTime(140));
@@ -178,6 +178,6 @@ test("keeps the Web build-muscle no-training safety block", () => {
   );
 
   fireEvent.press(screen.getByRole("radio", { name: "تمرین نمی‌کنم" }));
-  expect(screen.getByRole("alert")).toHaveTextContent("برای این هدف باید هدفت را تغییر بدهی یا مسیر تمرینی را انتخاب کنی.");
+  expect(screen.getByRole("alert")).toHaveTextContent("برای ادامه، یه هدف دیگه یا مسیر تمرین رو انتخاب کن.");
   expect(onComplete).not.toHaveBeenCalled();
 });

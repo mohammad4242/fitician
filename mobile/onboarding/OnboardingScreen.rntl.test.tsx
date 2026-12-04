@@ -57,7 +57,7 @@ test("sets the primary preset after training-day selection and supports custom F
   );
 
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  const trainingDays = screen.getByLabelText("روزهای تمرین در هفته");
+  const trainingDays = screen.getByLabelText("تعداد روزهای تمرین");
   fireEvent.changeText(trainingDays, "4");
 
   expect(screen.getByRole("radio", { name: "شنبه · یکشنبه · سه‌شنبه · چهارشنبه" }).props.accessibilityState)
@@ -88,7 +88,7 @@ test("resets the weekday selection to the primary preset when the count changes"
   );
 
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  const trainingDays = screen.getByLabelText("روزهای تمرین در هفته");
+  const trainingDays = screen.getByLabelText("تعداد روزهای تمرین");
   fireEvent.changeText(trainingDays, "4");
   fireEvent.changeText(trainingDays, "3");
 

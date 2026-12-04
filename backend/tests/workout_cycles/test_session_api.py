@@ -4,6 +4,8 @@ from uuid import UUID, uuid4
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.entitlements.enums import AccessPackageCode, GrantSource
+from app.entitlements.service import grant_package
 from app.workout_cycles.enums import WorkoutCycleSessionStatus
 from app.workout_cycles.models import WorkoutCycleSession
 from app.workouts.enums import WorkoutPlanStatus
@@ -73,6 +75,7 @@ def make_plan(db: Session, user_id: UUID) -> WorkoutPlan:
 
 def test_start_route_returns_exact_sessions_and_metadata(client: TestClient, db: Session) -> None:
     user_id = register_and_profile(client, f"session-api-start-{uuid4()}@example.com")
+    grant_package(db, user_id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
     plan = make_plan(db, user_id)
 
     response = client.post(
@@ -161,6 +164,7 @@ def test_session_routes_map_finished_and_second_start_conflicts(
 
 def test_reschedule_route_validates_date_and_collisions(client: TestClient, db: Session) -> None:
     user_id = register_and_profile(client, f"session-api-reschedule-{uuid4()}@example.com")
+    grant_package(db, user_id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
     plan = make_plan(db, user_id)
     started = client.post(
         "/api/v1/workout-cycles/start",
@@ -209,3 +213,31 @@ def test_session_response_is_persisted_and_owned_by_cycle(db: Session, client: T
     persisted = db.get(WorkoutCycleSession, session_id)
     assert persisted is not None
     assert persisted.cycle_id == UUID(response.json()["cycle_id"])
+
+
+def test_preview_only_allows_the_first_workout_day_even_if_scheduled_second(
+    client: TestClient, db: Session
+) -> None:
+    user_id = register_and_profile(client, f"session-preview-{uuid4()}@example.com")
+    plan = make_plan(db, user_id)
+    response = client.post(
+        "/api/v1/workout-cycles/start",
+        headers=ORIGIN,
+        json={"workout_plan_id": str(plan.id), "start_date": "2026-09-13", "timezone": "UTC"},
+    )
+    assert response.status_code == 201
+    sessions = response.json()["sessions"]
+    assert len(sessions) == 1
+    assert sessions[0]["workout_day_id"] == str(plan.days[0].id)
+    assert sessions[0]["session_number"] == 2
+
+    locked = db.query(WorkoutCycleSession).filter_by(workout_day_id=plan.days[1].id).first()
+    assert locked is not None
+    response = client.post(
+        f"/api/v1/workout-cycles/current/sessions/{locked.id}/complete", headers=ORIGIN
+    )
+    assert response.status_code == 403
+    response = client.post(
+        f"/api/v1/workout-cycles/current/sessions/{sessions[0]['id']}/complete", headers=ORIGIN
+    )
+    assert response.status_code == 200

@@ -84,3 +84,12 @@ export type EntitlementSnapshot = {
   readonly entitlements: EntitlementState;
   readonly grants: readonly AccessGrantSummary[];
 };
+
+export function nextAccessGrantExpiry(snapshot: EntitlementSnapshot | null): number | null {
+  const expiries = (snapshot?.grants ?? []).flatMap(({ ends_at }) => {
+    if (ends_at === null) return [];
+    const time = Date.parse(ends_at);
+    return Number.isFinite(time) ? [time] : [];
+  });
+  return expiries.length === 0 ? null : Math.min(...expiries);
+}

@@ -19,7 +19,7 @@ export function NotificationsPage() {
     if (!identity) return;
     void Promise.all([api.inbox(), api.preferences()]).then(([items, preferences]) => {
       if (epoch.current === current) { setInbox(items); setSettings(preferences); }
-    }).catch(() => { if (epoch.current === current) setError("دریافت اعلان‌ها ناموفق بود."); });
+    }).catch(() => { if (epoch.current === current) setError("نتونستیم اعلان‌هات رو بگیریم. دوباره امتحان کن."); });
     const timer = setInterval(() => {
       if (document.visibilityState !== "hidden") void api.inbox().then(page => {
         if (epoch.current === current) setInbox(previous => previous ? { ...page, older_cursor: previous.older_cursor, items: [...page.items, ...previous.items.filter(item => !page.items.some(next => next.id === item.id))] } : page);
@@ -41,18 +41,18 @@ export function NotificationsPage() {
   async function read(id: string) {
     const current = epoch.current;
     try { await api.readNotification(id); if (epoch.current === current) setInbox(previous => previous ? { ...previous, unread_count: Math.max(0, previous.unread_count - (previous.items.find(i => i.id === id)?.read_at ? 0 : 1)), items: previous.items.map(i => i.id === id ? { ...i, read_at: new Date().toISOString() } : i) } : previous); }
-    catch { if (epoch.current === current) setError("ثبت خواندن اعلان ناموفق بود."); }
+    catch { if (epoch.current === current) setError("نتونستیم اعلان رو به‌عنوان خوانده‌شده ثبت کنیم. دوباره امتحان کن."); }
   }
   async function older() {
     if (!inbox?.older_cursor) return;
     const current = epoch.current;
     try { const page = await api.inbox(inbox.older_cursor); if (epoch.current === current) setInbox(previous => previous ? { ...page, items: [...previous.items, ...page.items.filter(i => !previous.items.some(p => p.id === i.id))] } : page); }
-    catch { if (epoch.current === current) setError("دریافت اعلان‌های قبلی ناموفق بود."); }
+    catch { if (epoch.current === current) setError("اعلان‌های قبلی باز نشدن. دوباره امتحان کن."); }
   }
   return <main className="nutrition-page"><h1>اعلان‌ها و یادآوری‌ها {inbox?.unread_count ? `(${inbox.unread_count})` : ""}</h1>
     {error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>تلاش دوباره</button></p>}
     {!inbox && !error && <p>در حال دریافت…</p>}
-    {inbox?.items.length === 0 && <p>اعلانی وجود ندارد.</p>}
+    {inbox?.items.length === 0 && <p>هنوز اعلانی نداری.</p>}
     <ul>{inbox?.items.map(item => {
       const data = item.payload.data as Record<string, unknown> | undefined;
       const destination = supportTicketDestination(item.event_type,data,"web") ?? (item.event_type === "program_message" && (data?.kind === "workout" || data?.kind === "nutrition") && typeof data.review_id === "string" ? `/conversation/${data.kind}/${encodeURIComponent(data.review_id)}` : item.event_type === "training_reminder" ? "/workout-plan" : item.event_type === "nutrition_reminder" ? "/nutrition-estimate" : "/dashboard");
@@ -64,8 +64,8 @@ export function NotificationsPage() {
       <label>ساعت تمرین<input aria-label="ساعت تمرین" type="time" value={settings.training_time ?? "09:00"} onChange={event => setSettings({ ...settings, training_time: event.target.value || null })} /></label>
       <label>ساعت تغذیه<input aria-label="ساعت تغذیه" type="time" value={settings.nutrition_time ?? "09:00"} onChange={event => setSettings({ ...settings, nutrition_time: event.target.value || null })} /></label>
       <label>منطقه زمانی<input aria-label="منطقه زمانی" value={settings.reminder_timezone ?? resolvedIanaTimeZone()} onChange={event => setSettings({ ...settings, reminder_timezone: event.target.value })} /></label>
-      <button type="button" disabled={busy} onClick={() => void save()}>ذخیره تنظیمات</button>{saved && <p role="status">تنظیمات ذخیره شد.</p>}
-      <p>اعلان بیرون اپ در موبایل، با اجازهٔ سیستم‌عامل و ثبت دستگاه، ارسال می‌شود. یادآوری‌های جدید اختیاری هستند.</p>
+      <button type="button" disabled={busy} onClick={() => void save()}>ذخیره تنظیمات</button>{saved && <p role="status">تنظیمات یادآوری‌ات ذخیره شد.</p>}
+      <p>برای دریافت اعلان بیرون از برنامه، باید توی گوشی اجازه بدی و دستگاه رو ثبت کنی. روشن‌کردن یادآوری‌ها اختیاریه.</p>
     </section>}
   </main>;
 }

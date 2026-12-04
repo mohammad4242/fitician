@@ -1,11 +1,12 @@
 import { createCorrelationId } from "./transport";
 
-/** Keep at most two ambiguous requests in memory; the server scopes keys by member. */
+/** Keep ambiguous plan requests in memory; the server scopes keys by member. */
 export function createGenerationRequestKeys(uuid: () => string = createCorrelationId) {
   const pending = new Map<string, string>();
   function eligible(path: string, method?: string): boolean {
-    return method === "POST" && (path === "/api/v1/workout-plans/generate"
-      || path === "/api/v1/nutrition/plans");
+    const [pathname] = path.split("?", 1);
+    return method === "POST" && (pathname === "/api/v1/workout-plans/generate"
+      || pathname === "/api/v1/nutrition/plans");
   }
   return {
     headers(path: string, method: string | undefined, supplied: Headers): Headers {

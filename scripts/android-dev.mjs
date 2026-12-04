@@ -11,8 +11,11 @@ const mobile = join(root, "mobile");
 const expo = join(root, "node_modules/expo/bin/cli");
 const output = join(mobile, ".local-tools/android-dev");
 const stage = join(output, "project");
-const metroPort = 18081;
-const tailnetPort = androidDev.metroPort;
+const tailnetPort = Number(process.env.FITICIAN_ANDROID_DEV_METRO_PORT ?? androidDev.metroPort);
+if (!Number.isInteger(tailnetPort) || tailnetPort < 1024 || tailnetPort > 55535) {
+  throw new Error("FITICIAN_ANDROID_DEV_METRO_PORT must be between 1024 and 55535");
+}
+const metroPort = tailnetPort + 10_000;
 const metroUrl = `http://${androidDev.host}:${tailnetPort}`;
 const env = {
   ...process.env,

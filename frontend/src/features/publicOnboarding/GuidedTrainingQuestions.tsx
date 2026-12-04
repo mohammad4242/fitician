@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import trainingLocationImage from "../../../../onboarding/F-home-gym.webp";
+import { trainingLocationArtwork, trainingLocationChoices } from "../../../../onboarding/trainingLocationPresentation";
 import { OnboardingBackAction } from "./OnboardingHeader";
 import {
   equipmentForHomeTrainingSetup,
@@ -16,6 +18,7 @@ import {
 } from "../profile/types";
 import { useAutoAdvance } from "./useAutoAdvance";
 import { TrainingDaysChoices } from "./TrainingDaysChoices";
+import "./trainingLocation.css";
 
 type Props = {
   values: ProfileFormValues;
@@ -44,17 +47,22 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
   });
 
   const question = questions[Math.min(index, questions.length - 1)];
+
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [question]);
   const title = ({
-    experience: language === "en" ? "How much consistent training experience do you have?" : "چقدر سابقه تمرین مداوم داری؟",
-    trainingAge: language === "en" ? "How many months have you trained consistently?" : "چند ماه است منظم تمرین می‌کنی؟",
+    experience: language === "en" ? "How much consistent training experience do you have?" : "چقدر تجربه تمرین داری؟",
+    trainingAge: language === "en" ? "How many months have you trained consistently?" : "چند ماهه منظم تمرین می‌کنی؟",
     days: language === "en" ? "How many days can you train?" : "چند روز در هفته تمرین می‌کنی؟",
-    location: language === "en" ? "Where will you train?" : "کجا تمرین می‌کنی؟",
-    home: language === "en" ? "What do you have at home?" : "در خانه چه امکاناتی داری؟",
+    location: language === "en" ? "Where will you train?" : "معمولاً کجا تمرین می‌کنی؟",
+    home: language === "en" ? "What do you have at home?" : "چه وسایلی برای تمرین در اختیار داری؟",
     duration: language === "en" ? "How long is each workout?" : "برای هر جلسه چقدر زمان داری؟",
-    intensity: language === "en" ? "What is your usual training intensity?" : "شدت معمول تمرینت چقدر است؟",
-    priority: t("onboarding.questions.priorityMuscle"),
-    cautions: language === "en" ? "Any training considerations?" : "برای تمرین مورد احتیاطی داری؟",
-    weeks: language === "en" ? "How long should this plan run?" : "این برنامه چند هفته باشد؟",
+    intensity: language === "en" ? "What is your usual training intensity?" : "معمولاً چقدر پرفشار تمرین می‌کنی؟",
+    priority: language === "en" ? t("onboarding.questions.priorityMuscle") : "دوست داری روی کدوم عضله بیشتر کار کنی؟",
+    cautions: language === "en" ? "Any training considerations?" : "درد، آسیب‌دیدگی یا محدودیت خاصی داری؟",
+    weeks: language === "en" ? "How long should this plan run?" : "دوست داری برنامه چند هفته باشه؟",
   })[question];
 
   function submit(event: FormEvent) {
@@ -95,13 +103,15 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
   })[question];
   const activeStage = ["experience", "trainingAge"].includes(question) ? 0 : ["days", "location", "home", "duration", "intensity", "priority"].includes(question) ? 1 : 2;
   const stages = language === "en" ? ["Experience", "Routine", "Safety"] : ["تجربه", "برنامه", "ایمنی"];
-  const backLabel = language === "en" ? "Back" : "بازگشت";
+  const backLabel = language === "en" ? "Back" : "برگشت";
   const showContinue = question === "trainingAge" || question === "cautions";
+  const questionClass = question === "days" ? "guided-question--training-days"
+    : question === "location" ? "guided-question--training-location" : "";
 
   return (
-    <section className={question === "days" ? "guided-question guided-question--training-days" : "guided-question"} aria-labelledby="guided-training-title">
+    <section className={["guided-question", questionClass].filter(Boolean).join(" ")} aria-labelledby="guided-training-title">
       <OnboardingBackAction label={backLabel} onBack={handleBack} />
-      <ol className="guided-stage-track" aria-label={language === "en" ? "Training sections" : "بخش‌های تمرین"}>{stages.map((stage, stageIndex) => <li className={stageIndex < activeStage ? "is-complete" : stageIndex === activeStage ? "is-active" : ""} key={stage}><span aria-hidden="true">{stageIndex < activeStage ? "✓" : stageIndex + 1}</span>{stage}</li>)}</ol>
+      <ol className="guided-stage-track" aria-label={language === "en" ? "Training sections" : "بخش‌های تمرین"}>{stages.map((stage, stageIndex) => <li className={stageIndex < activeStage ? "is-complete" : stageIndex === activeStage ? "is-active" : ""} key={stage}><span aria-hidden="true">{stageIndex < activeStage ? "✓" : language === "fa" ? (stageIndex + 1).toLocaleString("fa-IR") : stageIndex + 1}</span>{stage}</li>)}</ol>
       <div className="public-onboarding-progress">
         <span>{language === "en" ? `Training ${index + 1} of ${questions.length}` : `تمرین ${(index + 1).toLocaleString("fa-IR")} از ${questions.length.toLocaleString("fa-IR")}`}</span>
         <progress className={question === "days" ? "training-days__native-progress" : undefined} value={index + 1} max={questions.length} />
@@ -161,7 +171,7 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
           <div className="guided-number-field">
             <label htmlFor="guided-training-age">{language === "en" ? "Training history in months" : "سابقه تمرین به ماه"}</label>
             <input id="guided-training-age" name="training_age_months" type="number" inputMode="numeric" min={0} max={900} step={1} value={values.training_age_months} onChange={(event) => onChange("training_age_months", event.target.value)} />
-            <small>{language === "en" ? "Optional — leave blank if unsure." : "اختیاری است؛ اگر مطمئن نیستی خالی بگذار."}</small>
+            <small>{language === "en" ? "Optional — leave blank if unsure." : "اختیاریه. اگه مطمئن نیستی، خالی بذار."}</small>
           </div>
         )}
         {question === "days" && (
@@ -175,18 +185,30 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
           />
         )}
         {question === "location" && (
-          <div className="guided-choice-grid">
-            {["home", "gym"].map((value) => (
+          <div className="training-location-hero">
+            <img
+              src={trainingLocationImage}
+              alt={language === "en" ? "Fitician beside the gym and home illustrations" : "فیتیشن در کنار تصویر باشگاه و خانه"}
+              width={trainingLocationArtwork.width}
+              height={trainingLocationArtwork.height}
+              decoding="async"
+            />
+            {trainingLocationChoices.map(({ value, start, ...area }) => (
               <button
-                className={values.training_location === value ? "is-selected" : ""}
+                aria-pressed={values.training_location === value}
+                className="training-location-choice"
                 key={value}
+                style={{ insetInlineStart: start, ...area }}
                 type="button"
                 onClick={() => selectAndAdvance(
                   () => onChange("training_location", value),
                   () => setIndex((current) => current + 1),
                 )}
               >
-                {t(`onboarding.options.trainingLocation.${value}`)}
+                <span className="training-location-choice__label">
+                  {t(`onboarding.options.trainingLocation.${value}`)}
+                  {values.training_location === value && <span aria-hidden="true">✓</span>}
+                </span>
               </button>
             ))}
           </div>
@@ -259,7 +281,7 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
                 () => setIndex((current) => current + 1),
               )}
             >
-              {t("onboarding.options.muscle.none")}
+              {language === "en" ? t("onboarding.options.muscle.none") : "عضله خاصی مدنظرم نیست"}
             </button>
             {userSelectablePriorityMuscles.map((muscle: UserSelectablePriorityMuscle) => (
               <button
@@ -308,7 +330,7 @@ export function GuidedTrainingQuestions({ values, onChange, onBack, onComplete, 
             ))}
           </div>
         )}
-        {question === "cautions" && <button className="text-button" type="submit">{language === "en" ? "Skip this question" : "رد کردن این سؤال"}</button>}
+        {question === "cautions" && <button className="text-button" type="submit">{language === "en" ? "Skip this question" : "فعلاً ردش کن"}</button>}
         {showContinue && (
           <div className="profile-actions">
             <button className="primary-button" type="submit" disabled={!ready}>{language === "en" ? "Continue" : "ادامه"}</button>

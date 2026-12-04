@@ -52,6 +52,19 @@ function hasInvalidTrainingPriority(draft: Partial<OnboardingDraft>): boolean {
   );
 }
 
+export function hasOnboardingDraftAnswers(draft: OnboardingDraft | null): boolean {
+  if (draft === null) return false;
+  return Boolean(
+    draft.shared !== undefined
+    || draft.safety !== undefined
+    || draft.training !== undefined
+    || draft.nutrition !== undefined
+    || draft.nutritionBasics !== undefined
+    || draft.structuredExercise !== undefined
+    || draft.readyForAuth === true,
+  );
+}
+
 export function saveOnboardingDraft(draft: OnboardingDraft): void {
   if (hasInvalidTrainingPriority(draft)) {
     throw new Error("Training draft must contain zero or one approved priority muscle");

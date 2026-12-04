@@ -14,16 +14,16 @@ from app.workouts.enums import WorkoutPlanStatus
 from tests.workout_cycles.test_replacement_api import (
     ORIGIN,
     _plan_with_cycle,
-    _register,
     _user,
 )
+from tests.workout_cycles.test_weekly_check_in_api import _register_training_member
 
 
 def test_repeated_persistent_replacements_create_grouped_suggestion(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-repeat-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-repeat-{uuid4()}@example.com")
     _plan, prescribed, cycle, original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -65,7 +65,7 @@ def test_temporary_replacements_do_not_create_permanent_suggestions(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-temporary-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-temporary-{uuid4()}@example.com")
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -91,7 +91,7 @@ def test_pain_replacements_are_separate_from_preference_suggestions(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-pain-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-pain-{uuid4()}@example.com")
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -125,7 +125,7 @@ def test_existing_persistent_state_is_reflected_in_suggestion(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-state-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-state-{uuid4()}@example.com")
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -155,7 +155,9 @@ def test_persistent_uncomfortable_maps_to_negative_preference_suggestion(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-uncomfortable-{uuid4()}@example.com")
+    user_id = _register_training_member(
+        client, db, f"suggestion-uncomfortable-{uuid4()}@example.com"
+    )
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -184,7 +186,7 @@ def test_no_replacement_history_returns_empty_suggestion_list(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-empty-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-empty-{uuid4()}@example.com")
     _plan, _prescribed, cycle, _original, _safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -198,7 +200,7 @@ def test_completed_cycle_suggestions_remain_available_and_owned(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"suggestion-completed-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"suggestion-completed-{uuid4()}@example.com")
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
     cycle.status = WorkoutCycleStatus.COMPLETED
@@ -226,7 +228,7 @@ def test_another_users_replacement_history_is_not_exposed(
     client: TestClient,
     db: Session,
 ) -> None:
-    _register(client, f"suggestion-owner-check-{uuid4()}@example.com")
+    _register_training_member(client, db, f"suggestion-owner-check-{uuid4()}@example.com")
     other = _user(db)
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(
         db, other.id, plan_status=WorkoutPlanStatus.SUPERSEDED

@@ -33,6 +33,7 @@ from app.workout_cycles.models import (
 )
 from app.workouts.enums import WorkoutPlanStatus
 from app.workouts.models import WorkoutDay, WorkoutPlan
+from tests.workout_cycles.test_weekly_check_in_api import _register_training_member
 
 ORIGIN = {"Origin": "http://localhost:5173"}
 
@@ -161,7 +162,7 @@ def test_valid_replacement_is_recorded_with_server_cycle_and_week(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"valid-replacement-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"valid-replacement-{uuid4()}@example.com")
     plan, prescribed, cycle, original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -191,7 +192,7 @@ def test_replacement_rejects_another_users_plan_exercise(
 ) -> None:
     owner_id = _user(db).id
     _plan, owner_item, _owner_cycle, _original, owner_safe, _unsafe = _plan_with_cycle(db, owner_id)
-    client_user_id = _register(client, f"other-member-{uuid4()}@example.com")
+    client_user_id = _register_training_member(client, db, f"other-member-{uuid4()}@example.com")
     _plan_with_cycle(db, client_user_id)
 
     response = client.post(
@@ -208,7 +209,7 @@ def test_replacement_rejects_exercise_outside_current_active_cycle(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"outside-cycle-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"outside-cycle-{uuid4()}@example.com")
     _plan, _current_item, _cycle, _original, _safe, _unsafe = _plan_with_cycle(db, user_id)
     (
         _outside_plan,
@@ -238,7 +239,7 @@ def test_replacement_must_be_a_safe_attached_alternative(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"unsafe-alternative-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"unsafe-alternative-{uuid4()}@example.com")
     _plan, prescribed, _cycle, _original, _safe, unsafe = _plan_with_cycle(db, user_id)
 
     response = client.post(
@@ -252,7 +253,7 @@ def test_replacement_must_be_a_safe_attached_alternative(
 
 
 def test_self_replacement_is_rejected(client: TestClient, db: Session) -> None:
-    user_id = _register(client, f"self-replacement-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"self-replacement-{uuid4()}@example.com")
     _plan, prescribed, _cycle, original, _safe, _unsafe = _plan_with_cycle(db, user_id)
 
     response = client.post(
@@ -265,8 +266,8 @@ def test_self_replacement_is_rejected(client: TestClient, db: Session) -> None:
     assert response.json()["detail"]["code"] == "WORKOUT_REPLACEMENT_NOT_ALLOWED"
 
 
-def test_replacement_requires_an_active_cycle(client: TestClient) -> None:
-    _register(client, f"no-active-cycle-replacement-{uuid4()}@example.com")
+def test_replacement_requires_an_active_cycle(client: TestClient, db: Session) -> None:
+    _register_training_member(client, db, f"no-active-cycle-replacement-{uuid4()}@example.com")
 
     response = client.post(
         "/api/v1/workout-cycles/current/replacements",
@@ -313,7 +314,9 @@ def test_non_durable_reasons_create_history_without_durable_state(
     db: Session,
     reason: str,
 ) -> None:
-    user_id = _register(client, f"non-durable-meaning-{reason}-{uuid4()}@example.com")
+    user_id = _register_training_member(
+        client, db, f"non-durable-meaning-{reason}-{uuid4()}@example.com"
+    )
     _plan, prescribed, cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -344,7 +347,7 @@ def test_persistent_equipment_unavailable_creates_durable_context_with_provenanc
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"equipment-meaning-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"equipment-meaning-{uuid4()}@example.com")
     _plan, prescribed, _cycle, original, safe, _unsafe = _plan_with_cycle(db, user_id)
 
     response = client.post(
@@ -377,7 +380,9 @@ def test_persistent_uncomfortable_and_dislike_create_negative_preferences(
     reason: str,
     preference_type: WorkoutExercisePreferenceType,
 ) -> None:
-    user_id = _register(client, f"negative-meaning-{reason}-{uuid4()}@example.com")
+    user_id = _register_training_member(
+        client, db, f"negative-meaning-{reason}-{uuid4()}@example.com"
+    )
     _plan, prescribed, _cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
 
     response = client.post(
@@ -406,7 +411,7 @@ def test_pain_replacement_creates_structured_safety_signal_not_negative_preferen
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"pain-meaning-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"pain-meaning-{uuid4()}@example.com")
     _plan, prescribed, cycle, original, safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
 
@@ -442,7 +447,9 @@ def test_this_time_replacement_creates_no_persistent_preference(
     db: Session,
     reason: str,
 ) -> None:
-    user_id = _register(client, f"one-time-meaning-{reason}-{uuid4()}@example.com")
+    user_id = _register_training_member(
+        client, db, f"one-time-meaning-{reason}-{uuid4()}@example.com"
+    )
     _plan, prescribed, _cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
 
     response = client.post(
@@ -464,7 +471,7 @@ def test_repeated_persistent_replacements_keep_one_preference_with_original_prov
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"repeat-meaning-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"repeat-meaning-{uuid4()}@example.com")
     _plan, prescribed, _cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     payload = _payload(prescribed, safe, reason="dislike", scope="persistent")
 
@@ -502,7 +509,7 @@ def test_repeated_pain_replacements_keep_one_safety_signal(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"repeat-pain-meaning-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"repeat-pain-meaning-{uuid4()}@example.com")
     _plan, prescribed, _cycle, _original, safe, _unsafe = _plan_with_cycle(db, user_id)
     payload = _payload(prescribed, safe, reason="pain_or_discomfort", scope="persistent")
 

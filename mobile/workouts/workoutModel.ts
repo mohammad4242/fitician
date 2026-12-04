@@ -57,9 +57,10 @@ export function findPendingWorkoutPlanId(
 }
 
 export function workoutPlanAverageDuration(plan: WorkoutPlan): number | null {
-  if (plan.days.length === 0) return null;
-  const total = plan.days.reduce((sum, day) => sum + day.estimated_duration_minutes, 0);
-  return Math.round(total / plan.days.length);
+  const visible = plan.days.filter((day) => !day.is_locked);
+  if (visible.length === 0) return null;
+  const total = visible.reduce((sum, day) => sum + day.estimated_duration_minutes, 0);
+  return Math.round(total / visible.length);
 }
 
 const userVisibleWorkoutWarnings: Readonly<Record<string, string>> = {

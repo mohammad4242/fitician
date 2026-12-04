@@ -70,11 +70,18 @@ export {
   isBillingPackageCode,
   packagesForBillingCategory,
   premiumBillingPackage,
+  planProductForEntitlement,
+  planUpgradeMessages,
+  planUpgradeParams,
+  planUpgradeReason,
 } from "./billingPresentation";
 export type {
   BillingCategory,
   BillingPackageCode,
   BodyAnalysisQuotaEstimate,
+  PlanProduct,
+  PlanUpgradeReason,
+  PlanUpgradeIntent,
 } from "./billingPresentation";
 
 export type { components, paths, webhooks } from "./generated/api";

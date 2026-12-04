@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.entitlements.plan_preview import NUTRITION, TRAINING, has_full_plan_access
 from app.nutrition.calendar import (
     effective_nutrition_plan_for_date,
     nutrition_absolute_day_number,
@@ -42,6 +43,7 @@ from app.workout_cycles.models import WorkoutCycle, WorkoutCycleSession
 from app.workout_cycles.service import (
     calculate_cycle_current_week,
     get_actionable_workout_session,
+    is_preview_session,
     workout_cycle_start_date,
 )
 from app.workouts.enums import WorkoutPlanStatus
@@ -166,11 +168,15 @@ def _workout_timeline(
             **response_base,
         )
 
+    preview = not has_full_plan_access(db, user_id, TRAINING)
+    if preview:
+        sessions = [session for session in sessions if is_preview_session(session)]
+
     unfinished = sorted(
         (session for session in sessions if session.status is WorkoutCycleSessionStatus.SCHEDULED),
         key=lambda session: session.session_number,
     )
-    actionable = get_actionable_workout_session(cycle)
+    actionable = get_actionable_workout_session(cycle, preview=preview)
     overdue = (
         actionable if actionable is not None and actionable.scheduled_date < local_date else None
     )
@@ -287,7 +293,8 @@ def _nutrition_timeline(
 ) -> TimelineNutritionResponse:
     plan = _latest_nutrition_plan(db, user_id=user_id)
     effective_plan = effective_nutrition_plan_for_date(db, user_id, local_date)
-    effective_today = _effective_nutrition_day_response(effective_plan, local_date)
+    preview = not has_full_plan_access(db, user_id, NUTRITION)
+    effective_today = _effective_nutrition_day_response(effective_plan, local_date, preview=preview)
     if plan is None:
         return TimelineNutritionResponse(
             state=NutritionTimelineState.NO_PLAN,
@@ -333,14 +340,15 @@ def _nutrition_timeline(
 
     pattern_index = nutrition_pattern_day_index(plan.start_date, local_date)
     day = next((day for day in plan.days if day.day_index == pattern_index), None)
+    visible_day = day if not preview or local_date == plan.start_date else None
     return TimelineNutritionResponse(
         state=NutritionTimelineState.ACTIVE,
         plan_id=plan.id,
         start_date=plan.start_date,
         absolute_day_number=nutrition_absolute_day_number(plan.start_date, local_date),
         pattern_day_index=pattern_index,
-        day_id=day.id if day else None,
-        nutrient_totals=_numeric_totals(day.nutrient_totals) if day else {},
+        day_id=visible_day.id if visible_day else None,
+        nutrient_totals=_numeric_totals(visible_day.nutrient_totals) if visible_day else {},
         effective_today=effective_today,
     )
 
@@ -348,11 +356,17 @@ def _nutrition_timeline(
 def _effective_nutrition_day_response(
     plan: NutritionWeeklyPlan | None,
     target_date: date,
+    *,
+    preview: bool,
 ) -> TimelineNutritionEffectiveDayResponse | None:
     if plan is None:
         return None
     pattern_index = nutrition_pattern_day_index(plan.start_date, target_date)
-    day = next((day for day in plan.days if day.day_index == pattern_index), None)
+    day = (
+        next((day for day in plan.days if day.day_index == pattern_index), None)
+        if not preview or target_date == plan.start_date
+        else None
+    )
     return TimelineNutritionEffectiveDayResponse(
         plan_id=plan.id,
         start_date=plan.start_date,

@@ -65,7 +65,7 @@ export function MemberWorkoutReviewCard({
           <Text accessibilityRole="header" style={styles.title}>تغییرات پیشنهادی مربی</Text>
           <Text style={styles.status}>
             {canRespond
-              ? "در انتظار تایید شما"
+              ? "در انتظار تأیید تو"
               : "درخواست اصلاح ثبت شد؛ پیشنهاد به مربی برگشت."}
           </Text>
         </View>
@@ -74,7 +74,7 @@ export function MemberWorkoutReviewCard({
       <Text style={styles.intro}>
         {canRespond
           ? "برنامه فعلی تا زمانی که تأیید نکنی فعال می‌ماند."
-          : "پیشنهاد و توضیح تو برای مربی ارسال شده و برنامه فعلی همچنان فعال است."}
+          : "پیشنهاد و توضیحت رو برای مربی فرستادیم. برنامه فعلی‌ات هنوز فعاله."}
       </Text>
 
       {review.coach_display_name ? (

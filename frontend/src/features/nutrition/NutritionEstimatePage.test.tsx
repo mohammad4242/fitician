@@ -244,14 +244,13 @@ async function openFirstMeal(user: ReturnType<typeof userEvent.setup>) {
   await user.click(mealTitle.closest("summary")!);
 }
 
-it("locks new nutrition plan generation when the entitlement is missing", async () => {
+it("lets a free member request the first nutrition plan", async () => {
   entitlementAccess.allowed = false;
   render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
 
   const button = await screen.findByRole("button", { name: /ساخت برنامه تغذیه هفتگی|Build weekly nutrition plan/ });
-  expect(button).toBeDisabled();
-  expect(screen.getByText(/دسترسی تولید برنامه تغذیه لازم است|Nutrition plan generation access is required/)).toBeInTheDocument();
-  expect(nutritionApi.createWeeklyNutritionPlan).not.toHaveBeenCalled();
+  await userEvent.setup().click(button);
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledOnce();
 });
 
 it("shows the safe per-100g summary and only تخمینی for an estimated recipe", async () => {
@@ -294,7 +293,7 @@ it("does not show the estimated label for a verified recipe", async () => {
   expect(screen.getByText(/۱۷۲٫۴.*کیلوکالری.*۱۰۰ گرم/)).toBeInTheDocument();
 });
 
-it("animates the real calorie target and full ring on the same timeline", async () => {
+it("keeps calorie progress at zero when no food has been logged", async () => {
   const frames: FrameRequestCallback[] = [];
   vi.mocked(matchMedia).mockReturnValue({ matches: false } as MediaQueryList);
   vi.stubGlobal("requestAnimationFrame", vi.fn((callback: FrameRequestCallback) => {
@@ -317,9 +316,9 @@ it("animates the real calorie target and full ring on the same timeline", async 
   act(() => frames.shift()?.(1_000));
 
   expect(within(calorieCard).getByText("۲٬۱۰۰")).toBeInTheDocument();
-  expect(progress).toHaveAttribute("aria-valuenow", "2100");
+  expect(progress).toHaveAttribute("aria-valuenow", "0");
   expect(progress).toHaveAttribute("aria-valuemax", "2100");
-  expect(within(progress).getByText("100%")).toBeInTheDocument();
+  expect(within(progress).getByText("0%")).toBeInTheDocument();
 });
 
 it("renders TDEE card and dual progress ring for BMR and activity expenditure", async () => {
@@ -694,6 +693,7 @@ it("keeps real tracked context while presenting the calculated calorie goal", as
   const calorieCard = await screen.findByRole("region", { name: "کالری هدف روزانه" });
   expect(within(calorieCard).getByText("۲٬۱۰۰")).toBeInTheDocument();
   expect(within(calorieCard).getByText("دریافت امروز ۱٬۰۵۰ کیلوکالری")).toBeInTheDocument();
+  expect(screen.getByRole("progressbar", { name: "پیشرفت کالری هدف" })).toHaveTextContent("50%");
   expect(screen.getByText("۶۱ گرم")).toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری هدف" })).toHaveAttribute("aria-valuemax", "2100");
 });
@@ -742,7 +742,7 @@ it("shows four Free Meal macro inputs and adds the saved intake to the actual da
   await openWeeklyPlan(user);
   expect(await screen.findAllByText("وعده آزاد")).toHaveLength(1);
   await user.click(screen.getAllByText("وعده آزاد")[0]!.closest("summary")!);
-  expect(screen.getByText(/لطفاً جهت محاسبه کالری روزانه/)).toBeInTheDocument();
+  expect(screen.getByText(/برای محاسبه کالری روزانه/)).toBeInTheDocument();
   await user.type(screen.getByRole("spinbutton", { name: "کالری" }), "700");
   await user.type(screen.getByRole("spinbutton", { name: "پروتئین" }), "35");
   await user.type(screen.getByRole("spinbutton", { name: "کربو" }), "80");
@@ -762,7 +762,7 @@ it("shows the scientific calorie and nutrient estimate with its limits in Persia
 
   expect(await screen.findByRole("heading", { name: "تغذیه" })).toBeInTheDocument();
   expect(screen.getByRole("region", { name: "کالری هدف روزانه" })).toBeInTheDocument();
-  expect(screen.getByText(/۲٬۱۰۰/)).toBeInTheDocument();
+  expect(screen.getByText("۲٬۱۰۰", { exact: true })).toBeInTheDocument();
   expect(screen.getByText(/۱۲۰/)).toBeInTheDocument();
   expect(screen.getByText("اطمینان بالا")).toBeInTheDocument();
   expect(screen.getByText(/برآورد علمی است، نه تشخیص یا نسخه پزشکی/)).toBeInTheDocument();
@@ -826,7 +826,7 @@ it("renders weekly weight rate card with requested, recommended, and applied rat
   expect(await screen.findByRole("heading", { name: "تغذیه" })).toBeInTheDocument();
   expect(await screen.findByRole("region", { name: "نرخ تغییر وزن هفتگی" })).toBeInTheDocument();
   expect(screen.getByText("تنظیم‌شده برای ایمنی خودکار")).toBeInTheDocument();
-  expect(screen.getByText("درخواست شما")).toBeInTheDocument();
+  expect(screen.getByText("نرخ درخواستی‌ات")).toBeInTheDocument();
   expect(screen.getByText("۱٫۸ کیلوگرم/هفته")).toBeInTheDocument();
   expect(screen.getByText("مقدار پیشنهادی")).toBeInTheDocument();
   expect(screen.getByText("۰٫۵ کیلوگرم/هفته")).toBeInTheDocument();
@@ -891,7 +891,7 @@ it("shows only one plan when cost gap is below 1M Toman (< 10M IRR)", async () =
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه شما" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه تو" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "برنامه ایده‌آل" })).not.toBeInTheDocument();
   expect(screen.getByText(/بودجه شما با برنامه ایده‌آل فاصله کمی دارد/)).toBeInTheDocument();
 });
@@ -936,9 +936,9 @@ it("shows two plans when cost gap >= 1M Toman and improvement is meaningful", as
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه شما" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه تو" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "برنامه ایده‌آل" })).toBeInTheDocument();
-  expect(screen.getByText("این نسخه برای مقایسه است و برنامه فعال شما نیست.")).toBeInTheDocument();
+  expect(screen.getByText("از این نسخه برای مقایسه استفاده کن. برنامه فعلی‌ات همین نسخه نیست.")).toBeInTheDocument();
 });
 
 it("shows only one plan when cost gap >= 1M Toman but quality improvement is not meaningful", async () => {
@@ -975,7 +975,7 @@ it("shows only one plan when cost gap >= 1M Toman but quality improvement is not
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه شما" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "برنامه پیشنهادی با بودجه تو" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "برنامه ایده‌آل" })).not.toBeInTheDocument();
   expect(screen.getByText(/اختلاف کیفیت چشمگیر نبود/)).toBeInTheDocument();
 });
@@ -1135,7 +1135,7 @@ it("ensures ideal reference plan displays reference badge and disables edit cont
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByText("این نسخه برای مقایسه است و برنامه فعال شما نیست.")).toBeInTheDocument();
+  expect(await screen.findByText("از این نسخه برای مقایسه استفاده کن. برنامه فعلی‌ات همین نسخه نیست.")).toBeInTheDocument();
 });
 
 it("keeps full backward compatibility when plan is generated without comparison object", async () => {
@@ -1201,8 +1201,8 @@ it("allows selecting between budget and ideal plan in bundle and persists choice
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByText(/دو نسخه برنامه برای شما آماده شده است/)).toBeInTheDocument();
-  expect(screen.queryByText("برنامه فعال شما")).not.toBeInTheDocument();
+  expect(await screen.findByText(/دو نسخه از برنامه‌ات آماده‌ست/)).toBeInTheDocument();
+  expect(screen.queryByText("برنامه فعلی‌ات")).not.toBeInTheDocument();
 
   const selectButtons = screen.getAllByRole("button", { name: "انتخاب این برنامه" });
   expect(selectButtons).toHaveLength(2);
@@ -1212,8 +1212,8 @@ it("allows selecting between budget and ideal plan in bundle and persists choice
   expect(nutritionApi.selectBundlePlan).toHaveBeenCalledWith("bundle-uuid-1", {
     selected_plan_role: "ideal",
   });
-  expect(await screen.findByText("برنامه ایده‌آل برای شما انتخاب شد.")).toBeInTheDocument();
-  expect(screen.queryByText(/دو نسخه برنامه برای شما آماده شده است/)).not.toBeInTheDocument();
+  expect(await screen.findByText("برنامه ایده‌آل به‌عنوان انتخابت ذخیره شد.")).toBeInTheDocument();
+  expect(screen.queryByText(/دو نسخه از برنامه‌ات آماده‌ست/)).not.toBeInTheDocument();
 });
 
 it("restores unselected bundle on mount and allows selecting ideal plan", async () => {
@@ -1262,7 +1262,7 @@ it("restores unselected bundle on mount and allows selecting ideal plan", async 
   render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
   const user = userEvent.setup();
 
-  expect(await screen.findByText(/دو نسخه برنامه برای شما آماده شده است/)).toBeInTheDocument();
+  expect(await screen.findByText(/دو نسخه از برنامه‌ات آماده‌ست/)).toBeInTheDocument();
   const selectButtons = screen.getAllByRole("button", { name: "انتخاب این برنامه" });
   expect(selectButtons).toHaveLength(2);
 
@@ -1271,8 +1271,8 @@ it("restores unselected bundle on mount and allows selecting ideal plan", async 
   expect(nutritionApi.selectBundlePlan).toHaveBeenCalledWith("bundle-restore-id", {
     selected_plan_role: "ideal",
   });
-  expect(await screen.findByText("برنامه ایده‌آل برای شما انتخاب شد.")).toBeInTheDocument();
-  expect(screen.queryByText(/دو نسخه برنامه برای شما آماده شده است/)).not.toBeInTheDocument();
+  expect(await screen.findByText("برنامه ایده‌آل به‌عنوان انتخابت ذخیره شد.")).toBeInTheDocument();
+  expect(screen.queryByText(/دو نسخه از برنامه‌ات آماده‌ست/)).not.toBeInTheDocument();
 });
 
 it("renders initial build button and does not render rebuild button when no plan exists", async () => {
@@ -1413,7 +1413,7 @@ it("preserves old plan and comparison on failure, displays error, and re-enables
   expect(await screen.findByText("LU01 — جوجه کباب + برنج + گوجه کبابی")).toBeInTheDocument();
   // Error message displayed
   expect(screen.getByText("ارتباط با سرویس برقرار نشد. دوباره تلاش کنید.")).toBeInTheDocument();
-  expect(screen.queryByText("ساخت برنامه جدید کامل نشد؛ برنامه فعلی شما تغییری نکرد.")).not.toBeInTheDocument();
+  expect(screen.queryByText("این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.")).not.toBeInTheDocument();
   // Rebuild button re-enabled
   expect(rebuildBtn).toBeEnabled();
   expect(screen.getByText("ساخت مجدد برنامه")).toBeInTheDocument();

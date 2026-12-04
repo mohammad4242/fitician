@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 
+import { LTR_LAYOUT, RTL_CENTER_TEXT } from "../../ui/rtl";
 import { fiticianTokens } from "../../ui/tokens";
 
 export const publicOnboardingStyles = StyleSheet.create({
@@ -516,6 +517,52 @@ export const publicOnboardingStyles = StyleSheet.create({
     lineHeight: 40,
     maxWidth: "100%",
     textAlign: "center",
+  },
+  trainingLocationHero: {
+    alignSelf: "center",
+    width: "100%",
+  },
+  trainingLocationPanel: {
+    ...LTR_LAYOUT,
+    position: "relative",
+    width: "100%",
+  },
+  trainingLocationArtwork: {
+    borderRadius: fiticianTokens.radii.medium,
+    height: "100%",
+    width: "100%",
+  },
+  trainingLocationChoice: {
+    alignItems: "center",
+    borderColor: "transparent",
+    borderRadius: fiticianTokens.radii.large,
+    borderWidth: 2,
+    justifyContent: "flex-end",
+    minHeight: 44,
+    minWidth: 44,
+    paddingBottom: 5,
+    paddingHorizontal: 2,
+    position: "absolute",
+  },
+  trainingLocationChoiceActive: {
+    backgroundColor: "rgba(89,240,226,0.12)",
+    borderColor: "#59f0e2",
+    boxShadow: "0 0 16px rgba(89,240,226,0.44)",
+  },
+  trainingLocationLabel: {
+    ...RTL_CENTER_TEXT,
+    backgroundColor: "#0c171b",
+    borderRadius: fiticianTokens.radii.pill,
+    color: "#f0fbf8",
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
+    overflow: "hidden",
+    paddingHorizontal: 10,
+  },
+  trainingLocationLabelSelected: {
+    backgroundColor: "#59f0e2",
+    color: "#071918",
   },
   trainingDaysQuestion: {
     gap: 10,

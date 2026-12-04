@@ -1,11 +1,15 @@
 import { randomUUID } from "expo-crypto";
 import { Directory, File, Paths } from "expo-file-system";
+import { getContentUriAsync } from "expo-file-system/legacy";
+import { Linking, Platform } from "react-native";
 
 import type { BinaryDownload } from "@fitician/core";
 
 import { nutritionPlanPdfFilename } from "./nutritionPlanModel";
 
 export const NUTRITION_PLAN_PDF_DIRECTORY = "fitician-nutrition-plans";
+const MEMBER_PDF_DIRECTORY = "fitician-member-nutrition-plans";
+const ANDROID_GRANT_READ_URI_PERMISSION = 1;
 
 export type StoredNutritionPlanPdf = {
   readonly byteSize: number;
@@ -14,14 +18,9 @@ export type StoredNutritionPlanPdf = {
   readonly uri: string;
 };
 
-function planDirectory(): Directory {
-  return new Directory(Paths.document, NUTRITION_PLAN_PDF_DIRECTORY);
-}
-
-function planFile(planId: string): { directory: Directory; file: File; fileName: string } {
-  const directory = planDirectory();
-  const fileName = nutritionPlanPdfFilename(planId);
-  return { directory, file: new File(directory, fileName), fileName };
+export function clearLegacyNutritionPlanPdfs(): void {
+  const directory = new Directory(Paths.document, NUTRITION_PLAN_PDF_DIRECTORY);
+  if (directory.exists) directory.delete();
 }
 
 function validatePdf(planId: string, download: BinaryDownload): void {
@@ -46,8 +45,15 @@ function validatePdf(planId: string, download: BinaryDownload): void {
 }
 
 export class ExpoNutritionPlanPdfStore {
+  constructor(private readonly userId: string) {}
+
+  private directory(): Directory {
+    return new Directory(Paths.document, MEMBER_PDF_DIRECTORY, encodeURIComponent(this.userId));
+  }
+
   async get(planId: string): Promise<StoredNutritionPlanPdf | null> {
-    const { file, fileName } = planFile(planId);
+    const fileName = nutritionPlanPdfFilename(planId);
+    const file = new File(this.directory(), fileName);
     if (!file.exists) return null;
     const info = file.info();
     if (!info.exists || info.size === undefined || info.size <= 0) return null;
@@ -56,7 +62,9 @@ export class ExpoNutritionPlanPdfStore {
 
   async save(planId: string, download: BinaryDownload): Promise<StoredNutritionPlanPdf> {
     validatePdf(planId, download);
-    const { directory, file, fileName } = planFile(planId);
+    const directory = this.directory();
+    const fileName = nutritionPlanPdfFilename(planId);
+    const file = new File(directory, fileName);
     directory.create({ idempotent: true, intermediates: true });
     const temporary = new File(directory, `.${fileName}.${randomUUID()}.partial`);
     try {
@@ -74,13 +82,28 @@ export class ExpoNutritionPlanPdfStore {
     return { byteSize: download.bytes.byteLength, fileName, planId, uri: file.uri };
   }
 
+  async open(file: StoredNutritionPlanPdf, isCurrentSession: () => boolean): Promise<void> {
+    if (Platform.OS === "android") {
+      const { startActivityAsync } = await import("expo-intent-launcher");
+      const uri = await getContentUriAsync(file.uri);
+      if (!isCurrentSession()) return;
+      await startActivityAsync("android.intent.action.VIEW", {
+        data: uri,
+        type: "application/pdf",
+        flags: ANDROID_GRANT_READ_URI_PERMISSION,
+      });
+    } else if (isCurrentSession()) {
+      await Linking.openURL(file.uri);
+    }
+  }
+
   async remove(planId: string): Promise<void> {
-    const { file } = planFile(planId);
+    const file = new File(this.directory(), nutritionPlanPdfFilename(planId));
     if (file.exists) file.delete();
   }
 
   async clear(): Promise<void> {
-    const directory = planDirectory();
+    const directory = this.directory();
     if (directory.exists) directory.delete();
   }
 }

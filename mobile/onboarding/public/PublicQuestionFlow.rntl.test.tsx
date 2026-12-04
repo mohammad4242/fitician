@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import { beforeEach, expect, jest, test } from "@jest/globals";
-import { StyleSheet } from "react-native";
+import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
+import { AccessibilityInfo, StyleSheet } from "react-native";
 import { useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -61,6 +61,11 @@ function shiftIsoDate(value: string, days: number): string {
 
 beforeEach(() => {
   jest.useFakeTimers();
+  jest.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+});
+
+afterEach(() => {
+  jest.restoreAllMocks();
 });
 
 test("shows exactly one shared question at a time and keeps the Web five-step order", () => {
@@ -70,21 +75,21 @@ test("shows exactly one shared question at a time and keeps the Web five-step or
   expect(StyleSheet.flatten(screen.getByTestId("public-shared-questions").props.style)).toMatchObject({
     minHeight: 640,
   });
-  expect(screen.getByRole("header", { name: "دوست داری چه صدایت کنیم؟" })).toBeTruthy();
-  expect(screen.getByText("مرحله 1 از 5")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "چی صدات کنم؟" })).toBeTruthy();
+  expect(screen.getByText("مرحله ۱ از ۵")).toBeTruthy();
   expect(screen.getByRole("button", { name: "ادامه" })).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "چه تاریخی به دنیا آمدی؟" })).toBeNull();
+  expect(screen.queryByRole("header", { name: "کی به دنیا اومدی؟" })).toBeNull();
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByRole("header", { name: "چه تاریخی به دنیا آمدی؟" })).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "دوست داری چه صدایت کنیم؟" })).toBeNull();
+  expect(screen.getByRole("header", { name: "کی به دنیا اومدی؟" })).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "چی صدات کنم؟" })).toBeNull();
 
   chooseBirthDate();
   expect(screen.getByText("۲۲ اردیبهشت ۱۳۷۱")).toBeTruthy();
 
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByRole("header", { name: "جنسیتت چیست؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "جنسیتت چیه؟" })).toBeTruthy();
   expect(screen.getAllByRole("radio")).toHaveLength(2);
   expect(screen.getByRole("radio", { name: "زن" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "مرد" })).toBeTruthy();
@@ -93,38 +98,47 @@ test("shows exactly one shared question at a time and keeps the Web five-step or
 
   fireEvent.press(screen.getByRole("radio", { name: "زن" }));
   advance();
-  expect(screen.getByRole("header", { name: "قد و وزنت چقدر است؟" })).toBeTruthy();
-  expect(screen.getByText("مرحله 4 از 5")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "قد و وزنت چقدره؟" })).toBeTruthy();
+  expect(screen.getByText("مرحله ۴ از ۵")).toBeTruthy();
 
-  fireEvent.changeText(screen.getByLabelText("قد (سانتی‌متر)"), "168");
-  fireEvent.changeText(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "64");
+  fireEvent.changeText(screen.getByLabelText("قد"), "168");
+  fireEvent.changeText(screen.getByLabelText("وزن"), "64");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByRole("header", { name: "هدف اصلی تو چیست؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "هدفت از تمرین چیه؟" })).toBeTruthy();
 
-  fireEvent.press(screen.getByRole("radio", { name: "عضله‌سازی 💪" }));
+  const illustration = screen.getByTestId("onboarding-goal-poster");
+  expect(screen.getAllByRole("radio")).toHaveLength(5);
+  fireEvent.press(screen.getByRole("radio", { name: "عضله‌سازی" }));
+  expect(screen.getByRole("radio", { name: "عضله‌سازی", selected: true })).toBeTruthy();
+  expect(screen.getByTestId("onboarding-goal-poster")).toBe(illustration);
   advance();
   expect(onComplete).toHaveBeenCalledTimes(1);
+  expect(onComplete).toHaveBeenCalledWith(expect.objectContaining({ fitness_goal: "build_muscle" }));
+
+  fireEvent.press(screen.getByRole("button", { name: "برگشت" }));
+  fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
+  expect(screen.getByRole("radio", { name: "عضله‌سازی", selected: true })).toBeTruthy();
 });
 
 test("requires Web unusual-value confirmation before leaving the body question", () => {
   renderWithSafeArea(<SharedHarness />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   chooseBirthDate();
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("radio", { name: "زن" }));
   advance();
 
-  fireEvent.changeText(screen.getByLabelText("قد (سانتی‌متر)"), "135");
-  fireEvent.changeText(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "64");
+  fireEvent.changeText(screen.getByLabelText("قد"), "135");
+  fireEvent.changeText(screen.getByLabelText("وزن"), "64");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByText("این مقادیر درست هستند.")).toBeTruthy();
-  expect(screen.getByRole("header", { name: "قد و وزنت چقدر است؟" })).toBeTruthy();
-  fireEvent.press(screen.getByRole("checkbox", { name: "این مقادیر درست هستند." }));
+  expect(screen.getByText("قد و وزنم درسته.")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "قد و وزنت چقدره؟" })).toBeTruthy();
+  fireEvent.press(screen.getByRole("checkbox", { name: "قد و وزنم درسته." }));
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByRole("header", { name: "هدف اصلی تو چیست؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "هدفت از تمرین چیه؟" })).toBeTruthy();
 });
 
 test("keeps an under-18 user on the birth-date question with a clear error", () => {
@@ -132,25 +146,25 @@ test("keeps an under-18 user on the birth-date question with a clear error", () 
   initialValues.birth_date = shiftIsoDate(getProfileBirthDateBounds(new Date()).max, 1);
   renderWithSafeArea(<SharedHarness initialValues={initialValues} />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("header", { name: "چه تاریخی به دنیا آمدی؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "کی به دنیا اومدی؟" })).toBeTruthy();
   expect(screen.getByText("برای استفاده از فیتیشن باید حداقل ۱۸ سال داشته باشی.")).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "جنسیتت چیست؟" })).toBeNull();
+  expect(screen.queryByRole("header", { name: "جنسیتت چیه؟" })).toBeNull();
 });
 
 test("shows the invalid birth-date error before leaving the birth-date question", () => {
   renderWithSafeArea(<SharedHarness />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("header", { name: "چه تاریخی به دنیا آمدی؟" })).toBeTruthy();
-  expect(screen.getByText("تاریخ تولد معتبر نیست.")).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "جنسیتت چیست؟" })).toBeNull();
+  expect(screen.getByRole("header", { name: "کی به دنیا اومدی؟" })).toBeTruthy();
+  expect(screen.getByText("تاریخ تولدت درست نیست.")).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "جنسیتت چیه؟" })).toBeNull();
 });
 
 test("accepts exact 18 and 100 year birth-date boundaries", () => {
@@ -160,11 +174,11 @@ test("accepts exact 18 and 100 year birth-date boundaries", () => {
     initialValues.birth_date = birthDate;
     const rendered = renderWithSafeArea(<SharedHarness initialValues={initialValues} />);
 
-    fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+    fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
     fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
     fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-    expect(screen.getByRole("header", { name: "جنسیتت چیست؟" })).toBeTruthy();
+    expect(screen.getByRole("header", { name: "جنسیتت چیه؟" })).toBeTruthy();
     rendered.unmount();
   }
 });
@@ -174,19 +188,19 @@ test("keeps an over-100 user on the birth-date question with a range error", () 
   initialValues.birth_date = shiftIsoDate(getProfileBirthDateBounds(new Date()).min, -1);
   renderWithSafeArea(<SharedHarness initialValues={initialValues} />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("header", { name: "چه تاریخی به دنیا آمدی؟" })).toBeTruthy();
-  expect(screen.getByText("تاریخ تولد واردشده خارج از بازه پشتیبانی فیتیشن است.")).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "جنسیتت چیست؟" })).toBeNull();
+  expect(screen.getByRole("header", { name: "کی به دنیا اومدی؟" })).toBeTruthy();
+  expect(screen.getByText("تاریخ تولدت باید با سن ۱۸ تا ۱۰۰ سال جور دربیاد.")).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "جنسیتت چیه؟" })).toBeNull();
 });
 
 test("shows age-bounded years and today's year on the public birth-date wheel", () => {
   renderWithSafeArea(<SharedHarness />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByTestId("public-birth-date-trigger"));
 
@@ -208,18 +222,18 @@ test("shared back returns to the previous question and exits from question one",
   const onBack = jest.fn();
   renderWithSafeArea(<SharedHarness onBack={onBack} />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  fireEvent.press(screen.getByRole("button", { name: "بازگشت" }));
-  expect(screen.getByRole("header", { name: "دوست داری چه صدایت کنیم؟" })).toBeTruthy();
-  fireEvent.press(screen.getByRole("button", { name: "بازگشت" }));
+  fireEvent.press(screen.getByRole("button", { name: "برگشت" }));
+  expect(screen.getByRole("header", { name: "چی صدات کنم؟" })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "برگشت" }));
   expect(onBack).toHaveBeenCalledTimes(1);
 });
 
 test("uses the Web gender card scale, body range hints, and goal labels", () => {
   renderWithSafeArea(<SharedHarness />);
 
-  fireEvent.changeText(screen.getByLabelText("نام نمایشی"), "سارا");
+  fireEvent.changeText(screen.getByLabelText("چی صدات کنم؟"), "سارا");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   chooseBirthDate();
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
@@ -234,15 +248,15 @@ test("uses the Web gender card scale, body range hints, and goal labels", () => 
   advance();
   expect(screen.getByText("۱۲۰ تا ۲۳۰ سانتی‌متر")).toBeTruthy();
   expect(screen.getByText("۳۵ تا ۳۰۰ کیلوگرم")).toBeTruthy();
-  fireEvent.changeText(screen.getByLabelText("قد (سانتی‌متر)"), "168");
-  fireEvent.changeText(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "64");
+  fireEvent.changeText(screen.getByLabelText("قد"), "168");
+  fireEvent.changeText(screen.getByLabelText("وزن"), "64");
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("radio", { name: "کاهش وزن 🔻" })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "افزایش وزن 🔺️" })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "چربی‌سوزی 🔥" })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "عضله‌سازی 💪" })).toBeTruthy();
-  expect(screen.getByRole("radio", { name: "چربی‌سوزی + عضله‌سازی 🔥💪" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "کاهش وزن" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "افزایش وزن" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "چربی‌سوزی" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "عضله‌سازی" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "چربی‌سوزی + عضله‌سازی" })).toBeTruthy();
 });
 
 function chooseBirthDate() {
@@ -300,10 +314,37 @@ test.each([2, 3, 4, 5, 6])("shows the days artwork and saves and restores %i tra
   expect(screen.getByRole("radio", { name: label }).props.accessibilityState.selected).toBe(true);
 });
 
+test.each([
+  { label: "خانه", value: "home", nextTitle: "چه وسایلی برای تمرین در اختیار داری؟" },
+  { label: "باشگاه", value: "gym", nextTitle: "برای هر جلسه چقدر زمان داری؟" },
+])("shows the training location artwork and saves $label", ({ label, value, nextTitle }) => {
+  const onChange = jest.fn();
+  renderWithSafeArea(<TrainingHarness onChange={onChange} />);
+  fireEvent.press(screen.getByRole("radio", { name: "ماه اولمه" }));
+  advance();
+  fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
+  fireEvent.press(screen.getByRole("radio", { name: "۳ روز در هفته" }));
+  advance();
+
+  expect(screen.getByRole("header", { name: /کجا تمرین می‌کنی؟/u })).toBeTruthy();
+  expect(screen.getByRole("image", { name: "فیتیشن در کنار تصویر باشگاه و خانه" }).props.resizeMode).toBe("contain");
+  expect(screen.getByText("تمرین ۴ از ۹")).toBeTruthy();
+  expect(screen.getByText("برنامه")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "ادامه" })).toBeNull();
+
+  fireEvent.press(screen.getByRole("radio", { name: label, selected: false }));
+  expect(onChange).toHaveBeenLastCalledWith("training_location", value);
+  expect(screen.getByRole("radio", { name: label, selected: true })).toBeTruthy();
+  advance();
+  expect(screen.getByRole("header", { name: nextTitle })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: /^(?:برگشت|بازگشت)$/u }));
+  expect(screen.getByRole("radio", { name: label, selected: true })).toBeTruthy();
+});
+
 test("training follows the exact conditional Web order and progress count", () => {
   renderWithSafeArea(<TrainingHarness />);
 
-  expect(screen.getByRole("header", { name: "چقدر سابقه تمرین مداوم داری؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "چقدر تجربه تمرین داری؟" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "ماه اولمه" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "مبتدی (زیر ۶ ماه)" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "متوسط (۶ ماه تا ۲ سال)" })).toBeTruthy();
@@ -311,15 +352,15 @@ test("training follows the exact conditional Web order and progress count", () =
 
   fireEvent.press(screen.getByRole("radio", { name: "مبتدی (زیر ۶ ماه)" }));
   advance();
-  expect(screen.getByText("تمرین 2 از 9")).toBeTruthy();
+  expect(screen.getByText("تمرین ۲ از ۹")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
   fireEvent.press(screen.getByRole("radio", { name: "۳ روز در هفته" }));
   advance();
   fireEvent.press(screen.getByRole("radio", { name: "باشگاه" }));
   advance();
   expect(screen.getByRole("header", { name: "برای هر جلسه چقدر زمان داری؟" })).toBeTruthy();
-  expect(screen.queryByRole("header", { name: "در خانه چه امکاناتی داری؟" })).toBeNull();
-  expect(screen.getByText("تمرین 5 از 9")).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "چه وسایلی برای تمرین در اختیار داری؟" })).toBeNull();
+  expect(screen.getByText("تمرین ۵ از ۹")).toBeTruthy();
 });
 
 test("home inserts the home-equipment question and cautions keep skip behavior", () => {
@@ -332,7 +373,7 @@ test("home inserts the home-equipment question and cautions keep skip behavior",
   advance();
   fireEvent.press(screen.getByRole("radio", { name: "خانه" }));
   advance();
-  expect(screen.getByRole("header", { name: "در خانه چه امکاناتی داری؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "چه وسایلی برای تمرین در اختیار داری؟" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "وزن بدن" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "دمبل" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "کش" })).toBeTruthy();
@@ -395,7 +436,7 @@ test("keeps Web duration, intensity, priority, caution, and week choices", () =>
   fireEvent.press(screen.getByRole("radio", { name: "۴۵ دقیقه" }));
   expect(changes.at(-1)).toEqual(["session_duration_minutes", "45"]);
   advance();
-  fireEvent.press(screen.getByRole("button", { name: "بازگشت" }));
+  fireEvent.press(screen.getByRole("button", { name: "برگشت" }));
   expect(screen.getByRole("header", { name: "برای هر جلسه چقدر زمان داری؟" })).toBeTruthy();
   fireEvent.press(screen.getByRole("radio", { name: "بیش از ۹۰ دقیقه" }));
   expect(changes.at(-1)).toEqual(["session_duration_minutes", "120"]);
@@ -405,16 +446,16 @@ test("keeps Web duration, intensity, priority, caution, and week choices", () =>
   }
   fireEvent.press(screen.getByRole("radio", { name: "متوسط" }));
   advance();
-  expect(screen.getByRole("radio", { name: "تمرکز ویژه‌ای ندارم" })).toBeTruthy();
+  expect(screen.getByRole("radio", { name: "عضله خاصی مدنظرم نیست" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "سینه" })).toBeTruthy();
-  fireEvent.press(screen.getByRole("radio", { name: "تمرکز ویژه‌ای ندارم" }));
+  fireEvent.press(screen.getByRole("radio", { name: "عضله خاصی مدنظرم نیست" }));
   advance();
 
   fireEvent.press(screen.getByRole("checkbox", { name: "احتیاط برای کمر" }));
   fireEvent.press(screen.getByRole("checkbox", { name: "احتیاط برای زانو" }));
   expect(screen.getByRole("checkbox", { name: "احتیاط برای کمر" }).props.accessibilityState).toMatchObject({ checked: true });
   expect(screen.getByRole("checkbox", { name: "احتیاط برای زانو" }).props.accessibilityState).toMatchObject({ checked: true });
-  fireEvent.press(screen.getByRole("button", { name: "رد کردن این سؤال" }));
+  fireEvent.press(screen.getByRole("button", { name: "فعلاً ردش کن" }));
 
   expect(screen.getByRole("radio", { name: "۴ هفته" })).toBeTruthy();
   expect(screen.getByRole("radio", { name: "۶ هفته" })).toBeTruthy();
@@ -450,9 +491,9 @@ test("maps home equipment before the final public training submission", () => {
   advance();
   fireEvent.press(screen.getByRole("radio", { name: "متوسط" }));
   advance();
-  fireEvent.press(screen.getByRole("radio", { name: "تمرکز ویژه‌ای ندارم" }));
+  fireEvent.press(screen.getByRole("radio", { name: "عضله خاصی مدنظرم نیست" }));
   advance();
-  fireEvent.press(screen.getByRole("button", { name: "رد کردن این سؤال" }));
+  fireEvent.press(screen.getByRole("button", { name: "فعلاً ردش کن" }));
   fireEvent.press(screen.getByRole("radio", { name: "۶ هفته" }));
   advance();
 

@@ -12,7 +12,7 @@ jest.mock("@tanstack/react-query", () => ({
 }));
 jest.mock("expo-file-system", () => ({ Directory: class {}, File: class {}, Paths: { document: "document" } }));
 jest.mock("expo-crypto", () => ({ randomUUID: jest.fn(() => "uuid") }));
-jest.mock("expo-router", () => ({ useRouter: jest.fn() }));
+jest.mock("expo-router", () => ({ useRouter: jest.fn(), useLocalSearchParams: () => ({}) }));
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({}) }));
 jest.mock("../config/nativeRuntimeConfig", () => ({
@@ -42,6 +42,7 @@ jest.mock("./nutritionPlanApi", () => ({ createNutritionPlanApi: jest.fn() }));
 jest.mock("./nutritionPlanActionsApi", () => ({ createNutritionPlanActionsApi: jest.fn() }));
 jest.mock("./nutritionPlanPdfStore", () => ({ ExpoNutritionPlanPdfStore: jest.fn() }));
 
+import { useRouter } from "expo-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
@@ -55,6 +56,7 @@ import { ExpoNutritionPlanPdfStore, type StoredNutritionPlanPdf } from "./nutrit
 const mockUseQuery = jest.mocked(useQuery);
 const mockUseMutation = jest.mocked(useMutation);
 const mockUseQueryClient = jest.mocked(useQueryClient);
+const mockUpgradePush = jest.fn();
 const mockUseMobileAuth = jest.mocked(useMobileAuth);
 const mockUseMobileEntitlements = jest.mocked(useMobileEntitlements);
 const mockCreatePlanApi = jest.mocked(createNutritionPlanApi);
@@ -63,8 +65,10 @@ const mockCreateProgramTimelineApi = jest.mocked(createProgramTimelineApi);
 const mockPdfStoreConstructor = jest.mocked(ExpoNutritionPlanPdfStore);
 
 const mockDownloadPdf = jest.fn<(planId: string) => Promise<unknown>>();
+const mockReadPlanForPdf = jest.fn<(planId: string) => Promise<WeeklyPlan>>();
 const mockPdfGet = jest.fn<() => Promise<StoredNutritionPlanPdf | null>>();
 const mockPdfSave = jest.fn<(planId: string, result: unknown) => Promise<StoredNutritionPlanPdf>>();
+const mockPdfRemove = jest.fn<(planId: string) => Promise<void>>();
 const mockShoppingRefetch = jest.fn<() => Promise<unknown>>();
 const mockSetMealLock = jest.fn<(planId: string, mealId: string, locked: boolean) => Promise<{ meal_id: string; is_locked: boolean }>>();
 const mockPartialRegenerate = jest.fn<(planId: string, dayIndexes: readonly number[]) => Promise<WeeklyPlan>>();
@@ -275,6 +279,8 @@ async function settlePdf() {
 }
 
 beforeEach(() => {
+  mockUpgradePush.mockClear();
+  jest.mocked(useRouter).mockReturnValue({ push: mockUpgradePush } as never);
   mockConnectivityStatus = "online";
   mockDisplayedPlan = activePlan;
   mockLatestPlan = null;
@@ -292,13 +298,19 @@ beforeEach(() => {
     quotaFor: () => null,
     refresh: jest.fn(),
     retry: jest.fn(),
-    snapshot: {} as never,
+    snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
   } as never);
   mockPdfGet.mockReset();
   mockPdfSave.mockReset();
+  mockPdfRemove.mockReset().mockResolvedValue(undefined);
+  mockReadPlanForPdf.mockReset().mockResolvedValue({ ...activePlan, is_preview: false });
   mockPdfGet.mockResolvedValue(null);
   mockPdfSave.mockResolvedValue(storedPdf);
-  mockPdfStoreConstructor.mockImplementation(() => ({ get: mockPdfGet, save: mockPdfSave } as never));
+  mockPdfStoreConstructor.mockImplementation(() => ({
+    get: mockPdfGet, save: mockPdfSave, remove: mockPdfRemove,
+    open: (foodPlan: StoredNutritionPlanPdf, isCurrentSession: () => boolean) =>
+      isCurrentSession() ? Linking.openURL(foodPlan.uri) : Promise.resolve(),
+  } as never));
   mockDownloadPdf.mockReset();
   mockDownloadPdf.mockResolvedValue({ bytes: Uint8Array.from([37, 80, 68, 70]), contentType: "application/pdf" });
   mockShoppingRefetch.mockReset();
@@ -316,7 +328,7 @@ beforeEach(() => {
   mockCreatePlanApi.mockReturnValue({
     downloadPdf: mockDownloadPdf,
     generate: jest.fn(),
-    get: jest.fn(),
+    get: mockReadPlanForPdf,
     getActive: jest.fn(),
     getHistory: jest.fn(),
     getLatest: jest.fn(),
@@ -370,7 +382,7 @@ test("renders the web heading, physician review, and compact metadata chips", as
   renderPlan();
   await settlePdf();
 
-  expect(screen.getByText("برنامه هفتگی")).toBeTruthy();
+  expect(screen.getByText("برنامه هفتگی اختصاصی")).toBeTruthy();
   expect(screen.getByText("برنامه غذایی تو")).toBeTruthy();
   expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy();
   expect(screen.getByText("📋")).toBeTruthy();
@@ -382,7 +394,7 @@ test("renders the web heading, physician review, and compact metadata chips", as
 
   expect(findAncestorStyle(screen.getByText("برنامه غذایی تو"), "alignItems")).toMatchObject({ alignItems: "stretch" });
   expect(findAncestorStyle(screen.getByText("قیمت‌ها به‌روز و معتبر"), "borderRadius")).toMatchObject({ borderRadius: 999 });
-  expect(StyleSheet.flatten(screen.getByText("برنامه هفتگی").props.style)).toMatchObject({
+  expect(StyleSheet.flatten(screen.getByText("برنامه هفتگی اختصاصی").props.style)).toMatchObject({
     textAlign: "auto",
     writingDirection: "rtl",
   });
@@ -588,7 +600,7 @@ test("keeps revision history inside the nutrition disclosure and selects a histo
   await settlePdf();
 
   expect(screen.getAllByText("نسخه قبلی").length).toBeGreaterThan(0);
-  expect(screen.getByText("این نسخه فقط برای مشاهده تاریخچه است و برنامه فعال تو نیست.")).toBeTruthy();
+  expect(screen.getByText("این نسخه رو برای مرور در تاریخچه نگه داشتیم. برنامه فعلی‌ات جداست.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "لیست خرید دقیق" })).toBeNull();
 });
 
@@ -655,7 +667,31 @@ test("opens an already stored PDF from the same CTA", async () => {
   fireEvent.press(screen.getByRole("button", { name: "دانلود نسخه PDF برنامه غذایی" }));
 
   await waitFor(() => expect(openUrl).toHaveBeenCalledWith(storedPdf.uri));
+  expect(mockReadPlanForPdf).toHaveBeenCalledWith(activePlan.id);
   openUrl.mockRestore();
+});
+
+test("rechecks the backend before opening a saved PDF after access expires", async () => {
+  mockPdfGet.mockResolvedValue(storedPdf);
+  mockReadPlanForPdf.mockResolvedValue({ ...activePlan, is_preview: true, days: activePlan.days.slice(0, 1) });
+  const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
+  renderPlan();
+  await settlePdf();
+
+  fireEvent.press(screen.getByRole("button", { name: "دانلود نسخه PDF برنامه غذایی" }));
+
+  await waitFor(() => expect(mockPdfRemove).toHaveBeenCalledWith(activePlan.id));
+  expect(openUrl).not.toHaveBeenCalled();
+  openUrl.mockRestore();
+});
+
+test("requires a connection to verify even a previously downloaded PDF", async () => {
+  mockPdfGet.mockResolvedValue(storedPdf);
+  mockConnectivityStatus = "offline";
+  renderPlan();
+  await settlePdf();
+
+  expect(screen.getByRole("button", { name: "دانلود نسخه PDF برنامه غذایی" }).props.accessibilityState.disabled).toBe(true);
 });
 
 test("keeps PDF loading, offline, and error states actionable", async () => {
@@ -698,4 +734,55 @@ test("keeps shopping loading and retryable error states inside its disclosure", 
   expect(screen.getByText("انجام این عملیات با خطای غیرمنتظره روبه‌رو شد. دوباره تلاش کنید.")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "تلاش دوباره" }));
   expect(mockShoppingRefetch).toHaveBeenCalled();
+});
+
+test("opens the nutrition sheet for locked days and PDF without opening a stored file", async () => {
+  mockUseMobileAuth.mockReturnValue({ download: jest.fn(), request: async () => [] } as never);
+  mockDisplayedPlan = {
+    ...activePlan,
+    is_preview: true,
+    locked_day_indexes: [1, 2, 3, 4, 5, 6],
+    days: activePlan.days.slice(0, 1),
+  };
+  mockPdfGet.mockResolvedValue(storedPdf);
+  renderPlan();
+
+  const pdf = await screen.findByRole("button", { name: "دانلود نسخه PDF برنامه غذایی" });
+  expect(screen.getAllByRole("tab")).toHaveLength(7);
+  fireEvent.press(screen.getAllByRole("tab")[1]);
+  expect(await screen.findByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "تغذیه", selected: true })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "بستن" }));
+  fireEvent.press(pdf);
+  expect(await screen.findByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeTruthy();
+  expect(mockUpgradePush).not.toHaveBeenCalled();
+  expect(mockPdfGet).not.toHaveBeenCalled();
+  expect(mockDownloadPdf).not.toHaveBeenCalled();
+});
+
+test("hides paid meals already in query memory when access expires", async () => {
+  const secondDay = activePlan.days[1]!;
+  mockDisplayedPlan = {
+    ...activePlan,
+    days: activePlan.days.map((day) => day.day_index === 1
+      ? { ...secondDay, meals: [{ ...secondDay.meals[0]!, meal_code: "PAID", name_fa: "وعده روز دوم" }] }
+      : day),
+  };
+  const view = renderPlan();
+  await settlePdf();
+  openNutritionPlan();
+  fireEvent.press(screen.getAllByRole("tab")[1]);
+  expect(screen.getByText(/وعده روز دوم/)).toBeTruthy();
+
+  const access = mockUseMobileEntitlements.getMockImplementation()!();
+  mockUseMobileEntitlements.mockReturnValue({ ...access, hasEntitlement: () => false });
+  view.rerender(
+    <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+      <NutritionPlanSection safety={{ can_continue_onboarding: true } as never} />
+    </SafeAreaProvider>,
+  );
+
+  expect(screen.getAllByRole("tab")).toHaveLength(7);
+  expect(screen.getAllByRole("tab")[0].props.accessibilityState.selected).toBe(true);
+  expect(screen.queryByText(/وعده روز دوم/)).toBeNull();
 });

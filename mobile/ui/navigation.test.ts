@@ -10,6 +10,7 @@ it("uses the shared Fitician brand artwork in RouteEntryScreen", async () => {
   const source = await readFile(resolve(uiRoot, "navigation/RouteEntryScreen.tsx"), "utf8");
   const screenHeader = await readFile(resolve(uiRoot, "components/ScreenHeader.tsx"), "utf8");
   const onboarding = await readFile(resolve(uiRoot, "../onboarding/OnboardingScreen.tsx"), "utf8");
+  const onboardingHeader = await readFile(resolve(uiRoot, "../onboarding/OnboardingHeader.tsx"), "utf8");
   const accountDeletion = await readFile(resolve(uiRoot, "../accountDeletion/AccountDeletionScreen.tsx"), "utf8");
   const profile = await readFile(resolve(uiRoot, "../profile/ProfileScreen.tsx"), "utf8");
 
@@ -17,7 +18,8 @@ it("uses the shared Fitician brand artwork in RouteEntryScreen", async () => {
   expect(source).not.toMatch(/<AppIcon/);
   expect(source).not.toMatch(/FITICIAN/);
   expect(screenHeader).toMatch(/<BrandMark compact label=\{brand\}/);
-  expect(onboarding).toMatch(/<BrandMark compact label="FITICIAN"/);
+  expect(onboarding).toMatch(/<OnboardingHeader\b[\s\S]*?\bbrandLabel="FITICIAN"/);
+  expect(onboardingHeader).toMatch(/<BrandMark compact label=\{brandLabel\}/);
   expect(accountDeletion).toMatch(/<BrandMark compact label="FITICIAN"/);
   expect(profile).toMatch(/<BrandMark compact label="FITICIAN"/);
 });

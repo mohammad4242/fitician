@@ -58,6 +58,7 @@ vi.mock("../communication/ConversationPanel", () => ({
   ConversationPanel: ({ planId }: { planId: string }) => <section data-testid="workout-conversation" data-plan-id={planId}>گفت‌وگو درباره برنامه</section>,
 }));
 vi.mock("./api", () => api);
+vi.mock("../auth/AuthContext", () => ({ useAuthIdentity: () => "member-1", useAuthIsAdmin: () => false }));
 vi.mock("../programTimeline/api", () => ({
   getProgramTimelineToday: api.getProgramTimelineToday,
 }));
@@ -479,7 +480,7 @@ it("places generation controls before the current workout program and persists b
 
   const pageTitle = await screen.findByRole("heading", { name: "برنامه تمرینی من" });
   const coachStatus = await screen.findByText("در انتظار تایید مربی");
-  const selector = screen.getByRole("group", { name: "چه کسی برنامه‌ات را بنویسد؟" });
+  const selector = screen.getByRole("group", { name: "می‌خوای برنامه‌ات چطور ساخته بشه؟" });
   const controls = selector.closest(".workout-plan-controls");
   const updateButton = screen.getByRole("button", { name: "به‌روزرسانی برنامه" });
   const hero = pageTitle.closest("header");
@@ -677,8 +678,8 @@ it("shows the pending plan as the single read-only current plan when there is no
   const feedbackTrigger = await screen.findByRole("button", { name: "بازخورد پایان دوره" });
   expect(feedbackTrigger).toBeInTheDocument();
   await user.click(feedbackTrigger);
-  expect(screen.getByText(/پس از تأیید مربی و اتمام دوره ۴ هفته‌ای/)).toBeVisible();
-  expect(screen.queryByText("این برنامه هنوز به تأیید مربی نرسیده است؛ فعلاً می‌توانی آن را اجرا کنی.")).not.toBeInTheDocument();
+  expect(screen.getByText(/بعد از تأیید و پایان دوره ۴ هفته‌ای/)).toBeVisible();
+  expect(screen.queryByText("مربی هنوز برنامه رو تأیید نکرده. فعلاً می‌تونی با همین نسخه تمرین کنی.")).not.toBeInTheDocument();
   expect(screen.queryByText("پرس سینه دمبل")).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ساخت برنامه" })).not.toBeInTheDocument();
 });
@@ -1099,15 +1100,31 @@ it("shows no execution guide when no plan exists", async () => {
   expect(api.generateWorkoutPlan).toHaveBeenCalledOnce();
 });
 
-it("keeps the empty workout state visible but locks generation without access", async () => {
+it("opens training offers over the saved preview and restores the trigger on close", async () => {
   entitlements.value.hasEntitlement.mockReturnValue(false);
   api.getActiveWorkoutPlan.mockResolvedValue(null);
-
+  const preview = {
+    ...plan,
+    is_preview: true,
+    days: [...plan.days, { ...plan.days[0]!, id: "locked-day", day_number: 2, is_locked: true, exercises: [] }],
+  };
+  api.generateWorkoutPlan.mockImplementation(async () => {
+    api.getActiveWorkoutPlan.mockResolvedValue(preview);
+    return { plan: preview, reused: false };
+  });
+  const user = userEvent.setup();
   render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
 
-  expect(await screen.findByText("این قابلیت در دسترسی فعلی تو نیست.")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "ساخت برنامه" })).toBeDisabled();
-  expect(api.generateWorkoutPlan).not.toHaveBeenCalled();
+  await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
+  expect(api.generateWorkoutPlan).toHaveBeenCalledOnce();
+  const lockedDay = await screen.findByRole("button", { name: /روز دوم|روز ۲|روز 2/ });
+  await user.click(lockedDay);
+  const dialog = await screen.findByRole("dialog");
+  expect(within(dialog).getByRole("tab", { selected: true })).toHaveTextContent("تمرین");
+  await user.click(within(dialog).getByRole("button", { name: "بستن" }));
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(lockedDay).toHaveFocus();
+  expect(api.generateWorkoutPlan).toHaveBeenCalledOnce();
 });
 
 it("shows plan context without cinematic background media", async () => {
@@ -1266,7 +1283,7 @@ it("explains the generation cooldown instead of showing a generic failure", asyn
   await user.click(screen.getByRole("button", { name: "ساخت برنامه" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "ساخت برنامه تازه انجام شده است. کمی بعد دوباره تلاش کنید.",
+    "به‌تازگی یه برنامه ساختی. کمی بعد دوباره امتحان کن.",
   );
   expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
 });
@@ -1285,7 +1302,7 @@ it("presents a known generation error through the shared resolver", async () => 
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
 
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("ساخت برنامه تمرینی در حال انجام است");
+  expect(alert).toHaveTextContent("داریم برنامه تمرینی‌ات رو می‌سازیم");
   expect(alert).not.toHaveTextContent(/private generation detail/i);
 });
 
@@ -1300,11 +1317,11 @@ it.each([
   ],
   [
     "BODYWEIGHT_PULL_UP_BAR_REQUIRED",
-    "برای اجرای کامل این برنامه و تمرین عضلات پشت و زیربغل به میله بارفیکس نیاز دارید. میله بارفیکس را به تجهیزات اضافه کنید.",
+    "برای اجرای کامل برنامه و تمرین عضلات پشت و زیربغل، به میله بارفیکس نیاز داری. میله رو به فهرست تجهیزاتی که داری اضافه کن.",
   ],
   [
     "BODYWEIGHT_TEMPLATE_EXERCISE_UNAVAILABLE",
-    "با محدودیت‌های فعلی شما یکی از حرکات این برنامه قابل اجرا یا ایمن نیست. تجهیزات و محدودیت‌های تمرینی خود را بررسی کنید.",
+    "با محدودیت‌های فعلی‌ات، یکی از حرکت‌های برنامه قابل اجرا یا ایمن نیست. تجهیزات و محدودیت‌های تمرینی‌ات رو بررسی کن.",
   ],
 ])("maps %s to a dedicated bodyweight message", async (code, message) => {
   api.getActiveWorkoutPlan.mockResolvedValue(null);
@@ -1608,7 +1625,7 @@ it("keeps the active plan visible and offers retry when generation fails", async
   await user.click(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "ساخت برنامه تمرینی کامل نشد. دوباره تلاش کنید.",
+    "این بار برنامه‌ات ساخته نشد. دوباره امتحان کن.",
   );
   expect(screen.getByText("پرس سینه دمبل")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "دوباره تلاش کنید" }));
@@ -1665,4 +1682,27 @@ it("places the current-plan conversation after the complete history", async () =
   expect(history.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(conversation).toHaveAttribute("data-plan-id", plan.id);
   expect(conversation.parentElement?.lastElementChild).toBe(conversation);
+});
+
+it.each([
+  ["day", true, false],
+  ["generation", false, false],
+  ["generation", true, true],
+] as const)("resumes a %s return with verified=%s without conflating access and generation", async (reason, verified, createsVersion) => {
+  const operationId = "billing-workout-operation-1";
+  api.getActiveWorkoutPlan.mockResolvedValue(plan);
+  api.generateWorkoutPlan.mockResolvedValue({ plan, reused: false });
+  render(<MemoryRouter initialEntries={[{
+    pathname: "/workout-plan",
+    search: `?planId=${plan.id}`,
+    state: { planReturn: { userId: "member-1", verified, scrollY: 0, intent: { product: "training", reason, operationId, planId: plan.id, day: 2 } } },
+  }]}><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+
+  await screen.findByRole("region", { name: "خلاصه برنامه" });
+  if (createsVersion) {
+    await waitFor(() => expect(api.generateWorkoutPlan).toHaveBeenCalledWith(true, operationId));
+    expect(api.generateWorkoutPlan).toHaveBeenCalledOnce();
+  } else {
+    expect(api.generateWorkoutPlan).not.toHaveBeenCalled();
+  }
 });

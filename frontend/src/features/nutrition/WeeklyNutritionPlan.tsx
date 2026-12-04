@@ -1,14 +1,16 @@
-import { ConversationPanel } from "../communication/ConversationPanel";
-import { useEffect, useState } from "react";
+import { usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import {
+  ApiError,
   FITICIAN_WEEKDAY_LABELS_FA,
   foodMeasurementBasisLabel,
   formatIsoDate,
   formatPersianDate,
   formatTehranDateTimeForLocale,
 } from "@fitician/core";
+import { memberNutritionPlan, nutritionPlanDayTabs, nutritionPlanPreviewCopy } from "@fitician/core/nutrition";
 import type { TimelineNutrition } from "@fitician/core/program-timeline";
 
 import { AppIcon } from "../../shared/AppIcon";
@@ -25,6 +27,7 @@ type Props = {
   language: "fa" | "en";
   isReferencePlan?: boolean;
   timeline?: TimelineNutrition | null;
+  startCard?: ReactNode;
   title?: string;
   onPlanUpdated?: (plan: WeeklyPlan) => void;
 };
@@ -42,18 +45,21 @@ type ReplacementSelector =
   | { kind: "food"; mealId: string; targetFoodId: string | null; options: api.FoodReplacementOption[] | null; selectedId: string | null };
 
 function initialDayIndex(plan: WeeklyPlan, timeline: TimelineNutrition | null): number {
+  if (plan.is_preview) return 0;
   const patternDay = timeline?.plan_id === plan.id ? timeline.pattern_day_index : null;
   if (patternDay === null || patternDay === undefined) return 0;
-  const matchingIndex = plan.days.findIndex((day) => day.day_index === patternDay);
-  return matchingIndex >= 0 ? matchingIndex : 0;
+  return plan.days.some((day) => day.day_index === patternDay) ? patternDay : 0;
 }
 
-export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, timeline = null, title, onPlanUpdated }: Props) {
-  const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
+export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, timeline = null, startCard, title, onPlanUpdated }: Props) {
+  const openPicker = usePlanPicker();
+  const returned = usePlanReturn("nutrition");
+  const { loading: entitlementsLoading, hasEntitlement, refresh } = useEntitlements();
   const canManagePlan = hasEntitlement("nutrition.plan.manage");
-  const planActionsReady = !entitlementsLoading && canManagePlan;
+  const planActionsReady = !entitlementsLoading && canManagePlan && !plan.is_preview;
   const [selectedDay, setSelectedDay] = useState(() => initialDayIndex(plan, timeline));
-  const [currentPlan, setCurrentPlan] = useState(plan);
+  const [loadedPlan, setCurrentPlan] = useState(plan);
+  const currentPlan = memberNutritionPlan(loadedPlan, !plan.is_preview);
   const [shopping, setShopping] = useState<ShoppingList | null>(null);
   const [history, setHistory] = useState<WeeklyPlanHistoryItem[]>([]);
   const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
@@ -63,24 +69,35 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
   const [actionError, setActionError] = useState<string | null>(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [pdfError, setPdfError] = useState<unknown>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   useEffect(() => { setCurrentPlan(plan); }, [plan]);
   useEffect(() => {
-    setSelectedDay(initialDayIndex(plan, timeline));
-  }, [plan.id, plan.start_date, timeline?.plan_id, timeline?.start_date]); // eslint-disable-line react-hooks/exhaustive-deps -- preserve manual day browsing
+    const requestedDay = returned?.verified && returned.intent.reason === "day"
+      && returned.intent.planId === plan.id && !plan.is_preview ? (returned.intent.day ?? 1) - 1 : null;
+    setSelectedDay(requestedDay ?? initialDayIndex(plan, timeline));
+  }, [plan.id, plan.is_preview, plan.start_date, timeline?.plan_id, timeline?.start_date, returned]); // eslint-disable-line react-hooks/exhaustive-deps -- preserve manual day browsing
   useEffect(() => {
     if (isReferencePlan) return;
+    let active = true;
+    const full = !currentPlan.is_preview;
     void Promise.all([
-      api.getShoppingList(currentPlan.id),
+      full ? api.getShoppingList(currentPlan.id) : Promise.resolve(null),
       api.listWeeklyNutritionPlans(),
-      api.getMealFeedback(currentPlan.id),
+      full ? api.getMealFeedback(currentPlan.id) : Promise.resolve(null),
     ])
       .then(([list, revisions, savedFeedback]) => {
+        if (!active) return;
         setShopping(list);
         setHistory(revisions);
         setFeedback(savedFeedback?.feedback ?? {});
       })
-      .catch((error: unknown) => setActionError(actionErrorMessage(error, language)));
-  }, [currentPlan.id, language, isReferencePlan]);
+      .catch((error: unknown) => { if (active) setActionError(actionErrorMessage(error, language)); });
+    return () => { active = false; };
+  }, [currentPlan.id, currentPlan.is_preview, language, isReferencePlan]);
   useEffect(() => {
     if (preview === null && selector === null) return;
     const previousOverflow = document.body.style.overflow;
@@ -93,17 +110,16 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => {
-      <ConversationPanel kind="nutrition" planId={plan.id} />
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", closeOnEscape);
     };
-  }, [busyAction?.action, preview, selector]);
+  }, [busyAction?.action, plan.id, preview, selector]);
   const l = (fa: string, en: string) => language === "en" ? en : fa;
   const number = new Intl.NumberFormat(language === "en" ? "en-US" : "fa-IR", {
     maximumFractionDigits: 1,
   });
   const timelineForPlan = timeline?.plan_id === currentPlan.id ? timeline : null;
-  const day = currentPlan.days[selectedDay];
+  const day = currentPlan.days.find((item) => item.day_index === (currentPlan.is_preview ? 0 : selectedDay));
   const reviewRequired = currentPlan.physician_review_required === true;
   const reviewApproved = reviewRequired && currentPlan.physician_approved;
   const statusClass = !reviewRequired ? "is-not-required" : reviewApproved ? "is-approved" : "is-pending";
@@ -227,11 +243,16 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
   }
 
   function downloadPdf() {
+    if (currentPlan.is_preview) {
+      openPicker({ product: "nutrition", planId: currentPlan.id, reason: "pdf" });
+      return;
+    }
     if (downloadingPdf) return;
     setDownloadingPdf(true);
     setPdfError(null);
     void api.downloadNutritionPlanPdf(currentPlan.id)
       .then((blob) => {
+        if (!mounted.current) return;
         const url = URL.createObjectURL(blob);
         try {
           const anchor = document.createElement("a");
@@ -244,7 +265,15 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
           URL.revokeObjectURL(url);
         }
       })
-      .catch((cause) => setPdfError(cause))
+      .catch((cause: unknown) => {
+        if (!mounted.current) return;
+        if (cause instanceof ApiError && cause.code === "ENTITLEMENT_REQUIRED") {
+          void refresh?.();
+          openPicker({ product: "nutrition", planId: currentPlan.id, reason: "pdf" });
+        } else {
+          setPdfError(cause);
+        }
+      })
       .finally(() => setDownloadingPdf(false));
   }
 
@@ -252,14 +281,14 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
     <section className="weekly-plan" aria-labelledby="weekly-plan-title">
       <div className="weekly-plan__heading">
         <div>
-          <p className="eyebrow eyebrow--accent">{isReferencePlan ? l("برنامه ایده‌آل", "Ideal plan") : l("برنامه هفتگی", "Weekly plan")}</p>
+          <p className="eyebrow eyebrow--accent">{isReferencePlan ? l("برنامه ایده‌آل", "Ideal plan") : l("برنامه هفتگی اختصاصی", "Personal weekly plan")}</p>
           <h2 id="weekly-plan-title">{title ?? (currentPlan.plan_role === "ideal" ? l("برنامه ایده‌آل", "Ideal Plan") : l("برنامه غذایی تو", "Your nutrition plan"))}</h2>
         </div>
         {isReferencePlan ? (
           <div className="weekly-plan__reference-badge" role="status">
             <strong>
               {l(
-                "این نسخه برای مقایسه است و برنامه فعال شما نیست.",
+                "از این نسخه برای مقایسه استفاده کن. برنامه فعلی‌ات همین نسخه نیست.",
                 "This version is for comparison and is not your active plan.",
               )}
             </strong>
@@ -299,14 +328,14 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
           <strong>{l("نسخه", "Revision")} {number.format(currentPlan.revision)}</strong>
           <span className="weekly-plan__meta-tag">{lifecycleLabel(currentPlan.lifecycle_status, language)}</span>
         </div>
-        <div className="weekly-plan__meta-chip">
+        {!currentPlan.is_preview && <div className="weekly-plan__meta-chip">
           <span className="weekly-plan__meta-icon" aria-hidden="true">🏷️</span>
           <span>{currentPlan.price_snapshot.references ? l("قیمت‌ها به‌روز و معتبر", "Prices updated & verified") : l("استعلام قیمت", "Price check required")}</span>
-        </div>
-        <div className="weekly-plan__meta-chip">
+        </div>}
+        {!currentPlan.is_preview && <div className="weekly-plan__meta-chip">
           <span className="weekly-plan__meta-icon" aria-hidden="true">🍽️</span>
           <span>{l("چیدمان:", "Structure:")} {String(currentPlan.input_snapshot.main_meals_per_day ?? "—")} {l("وعده اصلی", "main meals")} + {String(currentPlan.input_snapshot.snacks_per_day ?? "—")} {l("میان‌وعده", "snacks")}</span>
-        </div>
+        </div>}
         <div className="weekly-plan__meta-chip">
           <span className="weekly-plan__meta-icon" aria-hidden="true">🗓️</span>
           <span>{l("شروع:", "Starts:")} {language === "en" ? formatIsoDate(currentPlan.start_date, "en-US") : formatPersianDate(currentPlan.start_date)}</span>
@@ -314,16 +343,17 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
       </div>
       {currentPlan.physician_user_visible_notes && <aside className="weekly-plan__notice"><strong>{l("یادداشت پزشک", "Physician note")}</strong><p>{currentPlan.physician_user_visible_notes}</p></aside>}
       {currentPlan.physician_change_summary.length > 0 && <aside className="weekly-plan__notice"><strong>{l("خلاصه تغییرات پزشک", "Physician change summary")}</strong><ul>{currentPlan.physician_change_summary.map((change, index) => <li key={index}>{String(change.operation ?? change.action ?? l("تغییر برنامه", "Plan change"))}</li>)}</ul></aside>}
-      {!isReferencePlan && !entitlementsLoading && !canManagePlan && <aside className="weekly-plan__notice" role="status"><strong>{l("ویرایش برنامه در دسترس نیست", "Plan changes are not available")}</strong><p>{l("برای ساخت نسخه جدید یا تغییر وعده‌ها، دسترسی مدیریت برنامه لازم است.", "Plan management access is required to create revisions or change meals.")}</p></aside>}
+      {!currentPlan.is_preview && !isReferencePlan && !entitlementsLoading && !canManagePlan && <aside className="weekly-plan__notice" role="status"><strong>{l("ویرایش برنامه در دسترس نیست", "Plan changes are not available")}</strong><p>{l("برای ساخت نسخه جدید یا تغییر وعده‌ها، دسترسی مدیریت برنامه لازم است.", "Plan management access is required to create revisions or change meals.")}</p></aside>}
+      {startCard}
       {actionError && <p className="weekly-plan__error" role="alert">{actionError}</p>}
 
-      <details className="weekly-plan__section">
+      <details className="weekly-plan__section" open={currentPlan.is_preview || (returned?.verified && returned.intent.reason === "day" && returned.intent.planId === currentPlan.id) || undefined}>
         <summary>
           <span>{l("برنامه تغذیه", "Nutrition plan")}</span>
           <span aria-hidden="true" className="weekly-plan__section-chevron" />
         </summary>
         <div className="weekly-plan__section-content">
-      <div className="weekly-plan__ledger" aria-label={l("بودجه برنامه", "Plan budget")}>
+      {!currentPlan.is_preview && <div className="weekly-plan__ledger" aria-label={l("بودجه برنامه", "Plan budget")}>
         <div className="weekly-plan__ledger-item weekly-plan__ledger-item--cost">
           <span className="weekly-plan__ledger-icon" aria-hidden="true">🏷️</span>
           <div className="weekly-plan__ledger-content">
@@ -347,26 +377,36 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
             <strong className="weekly-plan__ledger-value">{budgetLabel(currentPlan.budget_status, language)}</strong>
           </div>
         </div>
-      </div>
+      </div>}
 
-      <div className="weekly-plan__days" role="tablist" aria-label={l("روزهای هفته", "Week days")}>
-        {currentPlan.days.map((item, index) => (
+      <div className="weekly-plan__days" data-preview={currentPlan.is_preview || undefined} role="tablist" aria-label={l("روزهای هفته", "Week days")}>
+        {nutritionPlanDayTabs(currentPlan).map(({ index, isLocked, date }) => {
+          const label = currentPlan.is_preview ? l(`روز ${number.format(index + 1)}`, `Day ${index + 1}`)
+            : language === "en" ? weekdayEn[index] : FITICIAN_WEEKDAY_LABELS_FA[index];
+          return (
           <button
-            aria-selected={selectedDay === index}
-            className={selectedDay === index ? "is-selected" : undefined}
-            key={item.plan_date}
-            onClick={() => setSelectedDay(index)}
+            aria-selected={day?.day_index === index}
+            aria-label={isLocked ? l(`${label}، قفل`, `${label}, locked`) : undefined}
+            className={isLocked ? "plan-preview-lock" : day?.day_index === index ? "is-selected" : undefined}
+            key={index}
+            onClick={() => isLocked ? openPicker({ product: "nutrition", planId: currentPlan.id, reason: "day", day: index + 1, week: 1 }) : setSelectedDay(index)}
             role="tab"
             type="button"
           >
-            <span>{language === "en" ? weekdayEn[item.day_index] : FITICIAN_WEEKDAY_LABELS_FA[item.day_index]}</span>
-            <small>{language === "en" ? formatIsoDate(item.plan_date, "en-US", { day: "numeric", month: "short" }) : formatPersianDate(item.plan_date)}</small>
+            <span>{label}</span>
+            {isLocked && <AppIcon name="lock" />}
+            {date && <small>{language === "en" ? formatIsoDate(date, "en-US", { day: "numeric", month: "short" }) : formatPersianDate(date)}</small>}
           </button>
-        ))}
+          );
+        })}
       </div>
 
-      {day && (
-        <><div className="weekly-plan__daily-summary">{timelineForPlan?.pattern_day_index === day.day_index && timelineForPlan.absolute_day_number != null && <strong>{l(`امروز · روز ${new Intl.NumberFormat("fa-IR").format(timelineForPlan.absolute_day_number)}`, `Today · Day ${timelineForPlan.absolute_day_number}`)}</strong>}<strong>{l("جمع روز", "Daily total")}: {number.format(day.nutrient_totals.energy_kcal ?? 0)} {l("کیلوکالری", "kcal")}</strong><span>{number.format(irrToRoundedToman(day.cost_irr))} {l("تومان", "Toman")}</span><span>{l("پروتئین", "Protein")}: {number.format(day.nutrient_totals.protein_g ?? 0)} g</span><span>{l("کربوهیدرات", "Carbohydrate")}: {number.format(day.nutrient_totals.carbohydrate_g ?? 0)} g</span></div>{!isReferencePlan && <div className="weekly-plan__day-actions"><button disabled={!planActionsReady || isBusy("regenerate", "regenerate") || day.meals.every((meal) => meal.is_locked)} type="button" onClick={() => void regenerateDay()}>{l("بازسازی وعده‌های باز این روز", "Regenerate unlocked meals for this day")}</button></div>}<div className="weekly-plan__meals" role="tabpanel">
+      {currentPlan.is_preview && <aside className="weekly-plan__upgrade">
+        <p>{nutritionPlanPreviewCopy[language]}</p>
+        <button className="secondary-button" type="button" onClick={() => openPicker({ product: "nutrition", planId: currentPlan.id, reason: "day" })}>{l("مشاهده اشتراک‌ها", "View subscriptions")}</button>
+      </aside>}
+      {day && !day.is_locked && (
+        <><div className="weekly-plan__daily-summary">{timelineForPlan?.pattern_day_index === day.day_index && timelineForPlan.absolute_day_number != null && <strong>{l(`امروز · روز ${new Intl.NumberFormat("fa-IR").format(timelineForPlan.absolute_day_number)}`, `Today · Day ${timelineForPlan.absolute_day_number}`)}</strong>}<strong>{l("جمع روز", "Daily total")}: {number.format(day.nutrient_totals.energy_kcal ?? 0)} {l("کیلوکالری", "kcal")}</strong><span>{number.format(irrToRoundedToman(day.cost_irr))} {l("تومان", "Toman")}</span><span>{l("پروتئین", "Protein")}: {number.format(day.nutrient_totals.protein_g ?? 0)} g</span><span>{l("کربوهیدرات", "Carbohydrate")}: {number.format(day.nutrient_totals.carbohydrate_g ?? 0)} g</span></div>{!isReferencePlan && !currentPlan.is_preview && <div className="weekly-plan__day-actions"><button disabled={!planActionsReady || isBusy("regenerate", "regenerate") || day.meals.every((meal) => meal.is_locked)} type="button" onClick={() => void regenerateDay()}>{l("بازسازی وعده‌های باز این روز", "Regenerate unlocked meals for this day")}</button></div>}<div className="weekly-plan__meals" role="tabpanel">
           {day.meals.map((meal) => (
             meal.slot_role === "free_meal" ? <FreeMealCard key={meal.id} meal={meal} entryDate={day.plan_date} language={language} /> : <details className="weekly-plan__meal" key={meal.id}>
               <summary className="weekly-plan__meal-summary">
@@ -414,7 +454,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
               <dl className="weekly-plan__meal-totals">
                 {mealMetricEntries(meal.nutrient_totals).map(([code, value]) => <div key={code}><dt>{nutrientLabel(code, language)}</dt><dd>{number.format(value)}</dd></div>)}
               </dl>
-              {!isReferencePlan && (
+              {!isReferencePlan && !currentPlan.is_preview && (
                 <div className="weekly-plan__meal-actions">
                   <button aria-busy={isBusy(meal.id, "lock")} disabled={!planActionsReady || isBusy(meal.id, "lock")} type="button" onClick={() => void toggleLock(meal.id, !meal.is_locked)}>{meal.is_locked ? l("بازکردن قفل", "Unlock") : l("قفل وعده", "Lock meal")}</button>
                   <button aria-pressed={feedback[meal.id] === "liked"} className={feedback[meal.id] === "liked" ? "is-selected" : undefined} aria-busy={isBusy(meal.id, "feedback")} disabled={!planActionsReady || isBusy(meal.id, "feedback")} type="button" onClick={() => void saveFeedback(meal.id, "liked")}>{isBusy(meal.id, "feedback") ? l("در حال ثبت…", "Saving…") : l("پسندیدم", "Liked")}{feedback[meal.id] === "liked" && !isBusy(meal.id, "feedback") ? " ✓" : ""}</button>
@@ -440,7 +480,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
       </div>
       </details>
 
-      <details className="weekly-plan__section weekly-plan__nutrients">
+      {!currentPlan.is_preview && <details className="weekly-plan__section weekly-plan__nutrients">
         <summary>
           <span>{l("هدف در برابر مقدار برنامه", "Target versus planned")}</span>
           <span aria-hidden="true" className="weekly-plan__section-chevron" />
@@ -458,7 +498,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
           ))}
         </div>
         </div>
-      </details>
+      </details>}
 
       {selector && <div className="weekly-plan__modal-backdrop">
         <div className="weekly-plan__modal" role="dialog" aria-modal="true" aria-labelledby="replacement-selector-title">
@@ -502,7 +542,11 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
         </div>
       </div>}
 
-      {!isReferencePlan && (
+      {!isReferencePlan && (currentPlan.is_preview ? (
+        <button className="weekly-plan__locked-shopping" type="button" onClick={() => openPicker({ product: "nutrition", planId: currentPlan.id, reason: "shopping" })}>
+          <AppIcon name="lock" /> {l("لیست خرید دقیق", "Exact shopping list")}
+        </button>
+      ) : (
         <details className="weekly-plan__section weekly-plan__shopping">
           <summary>
             <span>{l("لیست خرید دقیق", "Exact shopping list")}</span>
@@ -513,7 +557,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
             {shopping === null ? <p role="status">{l("در حال دریافت…", "Loading…")}</p> : <><ul>{shopping.items.map((item) => <li key={item.food_id}><span>{language === "en" ? item.name_en : item.name_fa}</span><strong>{number.format(item.required_quantity)} {item.canonical_unit}</strong><small>{number.format(irrToRoundedToman(item.cost_irr))} {l("تومان", "Toman")}</small></li>)}</ul><strong>{l("جمع", "Total")}: {number.format(irrToRoundedToman(shopping.total_cost_irr))} {l("تومان", "Toman")}</strong></>}
           </div>
         </details>
-      )}
+      ))}
 
       <div className="weekly-plan__pdf-section">
         <button
@@ -525,10 +569,10 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
           onClick={downloadPdf}
         >
           <span className="weekly-plan__pdf-icon" aria-hidden="true">
-            <AppIcon name="document" />
+            <AppIcon name={currentPlan.is_preview ? "lock" : "document"} />
           </span>
           <div className="weekly-plan__pdf-content">
-            <strong>{l("دانلود نسخه PDF برنامه غذایی", "Download nutrition plan PDF")}</strong>
+            <strong>{currentPlan.is_preview ? l("دانلود نسخه کامل PDF برنامه غذایی", "Download the complete nutrition plan PDF") : l("دانلود نسخه PDF برنامه غذایی", "Download nutrition plan PDF")}</strong>
             <small>
               {downloadingPdf
                 ? l("در حال آماده‌سازی PDF…", "Preparing PDF…")
@@ -606,8 +650,8 @@ function FreeMealCard({ meal, entryDate, language }: { meal: WeeklyPlan["days"][
       </div>
     </summary>
     <div className="weekly-plan__meal-content">
-      <p>{l("این مقدار، سهم برنامه‌ریزی‌شده وعده آزاد است؛ مصرف واقعی را جداگانه ثبت کن.", "This is the Free Meal allowance; record actual intake separately.")} {l("پروتئین هدف", "Protein target")}: {meal.target_distribution.protein ?? "—"} g</p>
-      <p>{l("لطفاً جهت محاسبه کالری روزانه از وعده آزاد عکس بگیرید و اطلاعات مهم وعده آزاد را اینجا وارد کنید.", "Optionally take a photo, then enter the Free Meal nutrition details here.")}</p>
+      <p>{l("این مقدار سهم وعده آزاد توی برنامه‌ست. غذایی رو که واقعاً خوردی جدا ثبت کن.", "This is the Free Meal allowance; record actual intake separately.")} {l("پروتئین هدف", "Protein target")}: {meal.target_distribution.protein ?? "—"} g</p>
+      <p>{l("برای محاسبه کالری روزانه، از وعده آزاد عکس بگیر و اطلاعاتش رو اینجا وارد کن.", "Optionally take a photo, then enter the Free Meal nutrition details here.")}</p>
       <div className="weekly-plan__free-fields">{fields.map(([key, label, unit]) => <label key={key}><i aria-hidden="true" /><span>{label}</span><input aria-label={label} min="0" type="number" value={values[key]} onChange={(event) => setValues((current) => ({ ...current, [key]: event.target.value }))} /><b>{unit}</b></label>)}</div>
       <div className="weekly-plan__meal-actions"><Link to={`/nutrition-tracking?freeMealId=${meal.id}&entryDate=${entryDate}&return=${encodeURIComponent("/nutrition-estimate")}`}>{l("محاسبه با عکس اختیاری", "Optional photo estimate")}</Link><button disabled={saving} type="button" onClick={() => void save()}>{saving ? l("در حال ثبت…", "Saving…") : l("ثبت وعده آزاد", "Save Free Meal")}</button></div>
       {actualTotal !== null && <strong role="status">{l("جمع مصرف واقعی این روز", "Actual daily total")}: {actualTotal.toLocaleString(language === "fa" ? "fa-IR" : "en-US")} kcal</strong>}
@@ -622,7 +666,7 @@ function findMeal(plan: WeeklyPlan, mealId: string): PlanMeal | undefined {
 function actionErrorMessage(error: unknown, language: "fa" | "en"): string {
   return webErrorMessage(
     error,
-    l10n("عملیات انجام نشد؛ دوباره تلاش کن.", "The action failed. Please try again.", language),
+    l10n("تغییر ثبت نشد. دوباره امتحان کن.", "The action failed. Please try again.", language),
     { audience: "member", context: "nutrition", locale: language },
   );
 }
@@ -653,6 +697,8 @@ function preparedRecipeMacroEntries(values: Record<string, number>): Array<[stri
 
 function lifecycleLabel(status: string, language: "fa" | "en") {
   const values: Record<string, [string, string]> = {
+    ready_to_start: ["آماده شروع", "Ready to start"],
+    generated: ["آماده", "Generated"],
     pending_physician_review: ["در انتظار بررسی", "Pending review"], physician_review_in_progress: ["در حال بررسی پزشک", "Physician review in progress"], awaiting_lab_information: ["در انتظار اطلاعات آزمایش", "Awaiting lab information"], physician_approved: ["تأییدشده", "Approved"], active: ["فعال", "Active"], archived: ["بایگانی‌شده", "Archived"], changes_requested: ["نیازمند تغییر", "Changes requested"], rejected: ["ردشده", "Rejected"],
   };
   return values[status]?.[language === "en" ? 1 : 0] ?? status;

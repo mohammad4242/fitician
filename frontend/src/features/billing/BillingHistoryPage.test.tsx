@@ -37,7 +37,7 @@ it("shows safe order history fields without payment details", async () => {
   expect(await screen.findByRole("heading", { name: "تاریخچه خرید" })).toBeInTheDocument();
   expect(screen.getByText(/۱۲۵٬۰۰۰/)).toBeInTheDocument();
   expect(screen.getByText(/۴ هفته/)).toBeInTheDocument();
-  expect(screen.getByText("پرداخت موفق بود")).toBeInTheDocument();
+  expect(screen.getByText("پرداختت تأیید شد")).toBeInTheDocument();
   expect(screen.queryByText(/card|بانک|شماره کارت/i)).not.toBeInTheDocument();
 });
 

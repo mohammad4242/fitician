@@ -1,4 +1,5 @@
 import { nutritionIntakeToTargetRatio } from "@fitician/core";
+import { dailyNutritionGoals, recordedNutritionCalories } from "@fitician/core/nutrition";
 import type { TimelineNutrition, TimelineWorkout, TimelineWorkoutSession } from "@fitician/core/program-timeline";
 import type { NutritionDailyTracking } from "../nutrition/nutritionTrackingApi";
 import type { NutritionEstimate } from "../nutrition/nutritionApi";
@@ -64,57 +65,35 @@ export function homeWorkoutSummary(
 }
 
 export function nutritionSummary(
-  plan: Pick<WeeklyPlan, "days" | "physician_approved"> & Partial<Pick<WeeklyPlan, "physician_review_required">> | null | undefined,
-  estimate: Pick<NutritionEstimate, "targets"> | null | undefined,
-  tracking: Pick<NutritionDailyTracking, "actual_totals" | "check_in_status" | "data_status" | "entries"> | null | undefined,
+  plan: Pick<WeeklyPlan, "days" | "lifecycle_status" | "is_preview" | "locked_day_indexes" | "physician_approved" | "physician_review_required"> | null | undefined,
+  estimate: Pick<NutritionEstimate, "targets" | "status" | "is_stale"> | null | undefined,
+  tracking: Pick<NutritionDailyTracking, "actual_totals" | "check_in_status" | "entry_date"> | null | undefined,
   date: string,
   timeline?: TimelineNutrition | null,
+  hasFullAccess = true,
 ): HomeNutritionSummary {
-  const day = plan?.days.find((item) => item.plan_date === date);
-  const planned = timeline?.effective_today?.nutrient_totals
-    ?? (timeline?.state === "active" ? timeline.nutrient_totals : undefined)
-    ?? day?.nutrient_totals
-    ?? {};
-  const targets = estimate?.targets ?? {};
-  const targetCalories = numberValue(planned.energy_kcal) ?? firstTarget(targets.goal_calories);
-  const estimatedDailyExpenditureCalories = firstTarget(targets.tdee);
-  const hasActual = tracking != null && (
-    tracking.data_status === "sufficient"
-    || tracking.entries.length > 0
-    || Object.values(tracking.actual_totals).some((value) => value > 0)
-  );
-  const actual = hasActual ? tracking?.actual_totals : null;
-  const consumedCalories = numberValue(actual?.energy_kcal);
+  const goals = dailyNutritionGoals({ date, estimate, latestPlan: plan, timeline, hasFullAccess });
+  const targetCalories = goals.energy_kcal;
+  const todayTracking = tracking?.entry_date !== undefined && tracking.entry_date !== date ? null : tracking;
+  const consumedCalories = recordedNutritionCalories(todayTracking?.actual_totals);
   const status = plan !== null && plan !== undefined && plan.physician_review_required === true && !plan.physician_approved
     ? "pending"
     : targetCalories === null
       ? "empty"
-      : tracking?.check_in_status === "on_plan"
+      : todayTracking?.check_in_status === "on_plan"
         ? "on_plan"
-        : tracking?.check_in_status === "off_plan"
+        : todayTracking?.check_in_status === "off_plan"
           ? "off_plan"
           : "ready";
 
   return {
-    carbohydrate: numberValue(actual?.carbohydrate_g),
+    carbohydrate: goals.carbohydrate_g,
     consumedCalories,
-    fat: numberValue(actual?.total_fat_g),
-    protein: numberValue(actual?.protein_g),
+    fat: goals.total_fat_g,
+    protein: goals.protein_g,
     progress: nutritionIntakeToTargetRatio(consumedCalories, targetCalories),
     status,
     targetCalories,
-    estimatedDailyExpenditureCalories,
+    estimatedDailyExpenditureCalories: goals.estimatedDailyExpenditureCalories,
   };
-}
-
-function firstTarget(target: NutritionEstimate["targets"][string] | undefined): number | null {
-  for (const value of [target?.preferred, target?.minimum, target?.preferred_maximum, target?.maximum]) {
-    const normalized = numberValue(value);
-    if (normalized !== null) return normalized;
-  }
-  return null;
-}
-
-function numberValue(value: number | undefined | null): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
 }

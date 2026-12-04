@@ -334,8 +334,11 @@ export async function getCurrentNutritionEstimate(): Promise<NutritionEstimate |
   }
 }
 
-export function createWeeklyNutritionPlan(): Promise<WeeklyPlanGeneration> {
-  return request<WeeklyPlanGeneration>(`${nutritionPath}/plans`, { method: "POST" });
+export function createWeeklyNutritionPlan(newVersion = false, operationId?: string): Promise<WeeklyPlanGeneration> {
+  return request<WeeklyPlanGeneration>(`${nutritionPath}/plans${newVersion ? "?new_version=true" : ""}`, {
+    method: "POST",
+    headers: operationId ? { "Idempotency-Key": operationId } : undefined,
+  });
 }
 
 export async function getLatestWeeklyNutritionPlan(): Promise<WeeklyPlan | null> {

@@ -5,7 +5,8 @@ import { AppState, Platform } from "react-native";
 
 import { ApiError } from "@fitician/core";
 
-jest.mock("expo-router", () => ({ useRouter: jest.fn() }));
+jest.mock("expo-router", () => ({ useRouter: jest.fn(), useLocalSearchParams: jest.fn() }));
+jest.mock("@tanstack/react-query", () => ({ useQueryClient: jest.fn() }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({}) }));
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("../auth/MobileAuthProvider", () => ({ useMobileAuth: jest.fn() }));
@@ -18,7 +19,8 @@ jest.mock("expo-secure-store", () => ({
   setItemAsync: jest.fn(async () => undefined),
 }));
 
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
@@ -28,6 +30,8 @@ import { createPurchaseService } from "./purchaseService";
 import { PlansScreen } from "./PlansScreen";
 
 const mockPush = jest.fn();
+const mockReplace = jest.fn();
+const mockInvalidate = jest.fn(async () => undefined);
 const mockUseRouter = jest.mocked(useRouter);
 const mockUseAuth = jest.mocked(useMobileAuth);
 const mockUseEntitlements = jest.mocked(useMobileEntitlements);
@@ -68,6 +72,10 @@ const offers = packageCodes.flatMap((packageCode) => [4, 6, 8].map((duration) =>
 
 beforeEach(() => {
   mockPush.mockClear();
+  mockReplace.mockClear();
+  mockInvalidate.mockClear();
+  jest.mocked(useLocalSearchParams).mockReturnValue({});
+  jest.mocked(useQueryClient).mockReturnValue({ invalidateQueries: mockInvalidate } as never);
   mockRefresh.mockClear();
   mockGetOffers.mockReset();
   mockCreateOrder.mockReset();
@@ -77,7 +85,7 @@ beforeEach(() => {
   mockGetPendingCheckouts.mockReset().mockResolvedValue([] as never);
   mockVerifyPayment.mockReset();
   configureRuntime("development", false);
-  mockUseRouter.mockReturnValue({ push: mockPush } as never);
+  mockUseRouter.mockReturnValue({ push: mockPush, replace: mockReplace } as never);
   mockUseAuth.mockReturnValue({ request: jest.fn(), status: "signed_in", user: { id: "member-1" } } as never);
   mockUseEntitlements.mockReturnValue({
     error: null,
@@ -99,7 +107,7 @@ beforeEach(() => {
     provider_reference: "fake-payment:transaction-1",
     transaction_id: "transaction-1",
   } as never);
-  mockCompleteCheckout.mockResolvedValue({ verified: true } as never);
+  mockCompleteCheckout.mockResolvedValue({ verified: true, order_id: "order-1" } as never);
   mockCreateBillingApi.mockReturnValue({
     getCheckoutMethods: mockGetCheckoutMethods,
     getPendingCheckouts: mockGetPendingCheckouts,
@@ -122,6 +130,9 @@ test("direct Android buys with TetraPay and refreshes access after foreground ve
   });
   try {
     configureRuntime("production", true);
+    jest.mocked(useLocalSearchParams).mockReturnValue({
+      required: "training.plan.generate", planId: "workout-preview", reason: "day",
+    });
     mockCreateOrder.mockResolvedValue({ id: "order-1", provider: "tetrapay" } as never);
     const checkout = {
       order_id: "order-1",
@@ -144,14 +155,18 @@ test("direct Android buys with TetraPay and refreshes access after foreground ve
     foreground?.();
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
     expect(screen.getByText("پرداخت در انتظار تأیید")).toBeTruthy();
-    expect(screen.queryByText("دسترسی فعال است")).toBeNull();
+    expect(screen.queryByText("دسترسی‌ات فعاله")).toBeNull();
+    expect(mockReplace).not.toHaveBeenCalled();
 
     mockRefresh.mockClear();
     mockVerifyPayment.mockResolvedValue({ verified: true, order_id: "order-1", order_status: "paid" } as never);
     foreground?.();
     await waitFor(() => expect(mockVerifyPayment).toHaveBeenCalledWith("tetrapay", { transaction_id: "transaction-1" }));
     await waitFor(() => expect(mockRefresh).toHaveBeenCalled());
-    expect(await screen.findByText("دسترسی فعال است")).toBeTruthy();
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
+      pathname: "/member/workouts",
+      params: { planId: "workout-preview" },
+    }));
   } finally {
     listener.mockRestore();
     platform.restore();
@@ -165,7 +180,7 @@ test("direct Android distinguishes a missing gateway from the version restrictio
     configureRuntime("production", true);
     mockGetCheckoutMethods.mockResolvedValue({ providers: [], default_provider: null } as never);
     renderPlans();
-    expect(await screen.findByText("درگاه پرداخت فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.")).toBeTruthy();
+    expect(await screen.findByText("درگاه پرداخت فعلاً در دسترس نیست. کمی بعد دوباره امتحان کن.")).toBeTruthy();
     expect(screen.queryByText("خرید در این نسخه فعال نیست")).toBeNull();
   } finally {
     listener.mockRestore();
@@ -249,7 +264,7 @@ test("disables an unavailable selected offer and expands features inline", async
   expect(screen.getByText("ویدئوی اجرای حرکات، نکات مهم و حرکات جایگزین")).toBeTruthy();
   fireEvent.press(screen.getByRole("button", { name: "مدت ۶ هفته برای تمرین هوشمند" }));
   expect(screen.getByRole("button", { name: "خرید تمرین هوشمند، ۶ هفته" })).toBeDisabled();
-  expect(screen.getByText("این پیشنهاد در دسترس نیست")).toBeTruthy();
+  expect(screen.getByText("این بسته فعلاً برای خرید در دسترس نیست")).toBeTruthy();
 });
 
 test("defaults to the current package category and marks its card active", async () => {
@@ -282,7 +297,26 @@ test("shows the shared member billing error instead of a generic load message", 
 
   renderPlans();
 
-  expect(await screen.findByText("درگاه پرداخت فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.")).toBeTruthy();
+  expect(await screen.findByText("درگاه پرداخت فعلاً در دسترس نیست. کمی بعد دوباره امتحان کن.")).toBeTruthy();
   expect(screen.queryByText("provider secret")).toBeNull();
   expect(screen.queryByText("billing-member-1")).toBeNull();
+});
+
+test("returns to the same nutrition preview after a verified checkout", async () => {
+  jest.mocked(useLocalSearchParams).mockReturnValue({
+    required: "nutrition.plan.generate",
+    planId: "nutrition-preview",
+    reason: "pdf",
+  });
+  renderPlans();
+  const offerCard = await screen.findByTestId("billing-package-nutrition");
+  expect(offerCard).toBeTruthy();
+  expect(screen.queryByTestId("billing-package-training")).toBeNull();
+
+  fireEvent.press(screen.getByRole("button", { name: /خرید تغذیه هوشمند/ }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({
+    pathname: "/member/nutrition-plan",
+    params: { planId: "nutrition-preview" },
+  }));
+  expect(mockInvalidate).toHaveBeenCalledWith({ queryKey: ["nutrition"] });
 });

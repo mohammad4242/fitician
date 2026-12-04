@@ -1,9 +1,12 @@
-import { useEffect, useState } from "react";
+import { completePlanOperation, pendingPlanOperation } from "../billing/planUpgrade";
+import { PlanPickerProvider, usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
+import { type ReactNode, useEffect, useRef, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError, ERROR_CATALOG, formatIsoDate, formatPersianDateWithWeekday, resolveAppError } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
+import { dailyCalorieProgress, memberNutritionPlan } from "@fitician/core/nutrition";
 import type { ProgramTimelineToday, TimelineNutrition } from "@fitician/core/program-timeline";
 
 import { AppIcon } from "../../shared/AppIcon";
@@ -12,6 +15,7 @@ import { DualProgressRing } from "../../shared/DualProgressRing";
 import { PersianDatePicker } from "../../shared/PersianDatePicker";
 import { ProgressRing } from "../../shared/ProgressRing";
 import { useEntitlements } from "../entitlements/EntitlementContext";
+import { useAuthIdentity, useAuthIsAdmin } from "../auth/AuthContext";
 import * as nutritionApi from "./api";
 import type {
   DailyTrackingSummary,
@@ -30,11 +34,22 @@ import "./nutritionEstimate.css";
 type ViewState = "loading" | "ready" | "empty" | "error";
 
 export function NutritionEstimatePage() {
+  const userId = useAuthIdentity();
+  return <PlanPickerProvider key={userId ?? "guest"}><NutritionEstimatePageContent /></PlanPickerProvider>;
+}
+
+function NutritionEstimatePageContent() {
   const { i18n } = useTranslation();
+  const openPicker = usePlanPicker();
+  const returned = usePlanReturn("nutrition");
+  const resumedOperation = useRef<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const returnPlanId = searchParams.get("planId");
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
-  const canGeneratePlan = hasEntitlement("nutrition.plan.generate");
-  const canManagePlan = hasEntitlement("nutrition.plan.manage");
+  const isAdmin = useAuthIsAdmin();
+  const hasFullAccess = isAdmin || hasEntitlement("nutrition.plan.generate");
+  const canManagePlan = isAdmin || hasEntitlement("nutrition.plan.manage");
   const [state, setState] = useState<ViewState>("loading");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [calculationError, setCalculationError] = useState<unknown>(null);
@@ -42,7 +57,10 @@ export function NutritionEstimatePage() {
   const [generationRequestError, setGenerationRequestError] = useState<unknown>(null);
   const [estimate, setEstimate] = useState<NutritionEstimate | null>(null);
   const [plan, setPlan] = useState<WeeklyPlan | null>(null);
+  const canGeneratePlan = hasFullAccess || plan === null;
   const [effectivePlan, setEffectivePlan] = useState<WeeklyPlan | null>(null);
+  const visiblePlan = useMemo(() => plan && memberNutritionPlan(plan, hasFullAccess), [plan, hasFullAccess]);
+  const visibleEffectivePlan = useMemo(() => effectivePlan && memberNutritionPlan(effectivePlan, hasFullAccess), [effectivePlan, hasFullAccess]);
   const [budgetPlan, setBudgetPlan] = useState<WeeklyPlan | null>(null);
   const [idealPlan, setIdealPlan] = useState<WeeklyPlan | null>(null);
   const [bundleId, setBundleId] = useState<string | null>(null);
@@ -64,10 +82,10 @@ export function NutritionEstimatePage() {
     let active = true;
     void Promise.all([
       nutritionApi.getCurrentNutritionEstimate(),
-      nutritionApi.getLatestWeeklyNutritionPlan(),
+      returnPlanId === null ? nutritionApi.getLatestWeeklyNutritionPlan() : nutritionApi.getWeeklyNutritionPlan(returnPlanId),
       Promise.resolve(nutritionApi.getActiveWeeklyNutritionPlan()).catch(() => null),
       nutritionApi.getDailyTracking(localIsoDate()).catch(() => null),
-      nutritionApi.getLatestPlanBundle().catch(() => null),
+      returnPlanId === null ? nutritionApi.getLatestPlanBundle().catch(() => null) : Promise.resolve(null),
       getProgramTimelineToday(deviceTimezone).catch(() => null),
     ])
       .then(([result, latestPlan, activePlan, dailyTracking, latestBundle, currentTimeline]) => {
@@ -103,6 +121,10 @@ export function NutritionEstimatePage() {
               : (latestBundle.budget_plan ?? latestPlan)
           );
         } else {
+          setBundleId(null);
+          setBudgetPlan(null);
+          setIdealPlan(null);
+          setComparison(null);
           setPlan(latestPlan);
         }
         setLoadError(null);
@@ -115,7 +137,7 @@ export function NutritionEstimatePage() {
         }
       });
     return () => { active = false; };
-  }, [deviceTimezone]);
+  }, [deviceTimezone, hasFullAccess, returnPlanId]);
 
   async function refreshTimeline() {
     try {
@@ -154,8 +176,8 @@ export function NutritionEstimatePage() {
         setPlan(resp.plan);
         setFeedbackMessage(
           role === "ideal"
-            ? l("برنامه ایده‌آل برای شما انتخاب شد.", "Ideal plan selected.")
-            : l("برنامه با بودجه شما انتخاب شد.", "Budget plan selected.")
+            ? l("برنامه ایده‌آل به‌عنوان انتخابت ذخیره شد.", "Ideal plan selected.")
+            : l("برنامه متناسب با بودجه‌ات به‌عنوان انتخابت ذخیره شد.", "Budget plan selected.")
         );
         void refreshTimeline();
       })
@@ -185,17 +207,37 @@ export function NutritionEstimatePage() {
     }
   }
 
-  function generatePlan() {
-    if (generatingPlan || !canGeneratePlan) return;
+  useEffect(() => {
+    const operationId = pendingPlanOperation(returned);
+    if (!operationId || !hasFullAccess
+      || entitlementsLoading || state === "loading" || generatingPlan || resumedOperation.current === operationId) return;
+    resumedOperation.current = operationId;
+    generatePlan(operationId);
+  });
+
+  useEffect(() => {
+    if (!returned || (returned.intent.planId && plan?.id !== returned.intent.planId)) return;
+    if (returned.scrollY > 0) window.scrollTo(0, returned.scrollY);
+  }, [plan?.id, returned]);
+
+  function generatePlan(operationId = pendingPlanOperation(returned)) {
+    if (generatingPlan || entitlementsLoading) return;
+    if (plan && !hasFullAccess) {
+      openPicker({ product: "nutrition", planId: plan.id, reason: "generation", operationId });
+      return;
+    }
+    if (!canGeneratePlan) return;
     setGeneratingPlan(true);
     setPlanOutcome(null);
     setGenerationRequestError(null);
     setFeedbackMessage(null);
-    void nutritionApi.createWeeklyNutritionPlan()
+    const newVersion = operationId !== undefined || plan !== null;
+    void nutritionApi.createWeeklyNutritionPlan(newVersion, operationId)
       .then(async (result) => {
         setPlanOutcome(result);
         const resolvedPlan = result.budget_plan ?? result.plan ?? null;
         if (result.outcome === "success" && resolvedPlan !== null) {
+          completePlanOperation(returned, operationId);
           setBundleId(result.bundle_id ?? null);
           const isTwoPlan = Boolean(result.comparison?.show_ideal_plan && result.ideal_plan);
           const resolvedRole = (result.selected_plan_role as "budget" | "ideal" | null) ?? (isTwoPlan ? null : "budget");
@@ -203,6 +245,7 @@ export function NutritionEstimatePage() {
           setBudgetPlan(result.budget_plan ?? result.plan ?? null);
           setIdealPlan(result.ideal_plan ?? null);
           setPlan(result.plan ?? resolvedPlan);
+          if ((result.plan ?? resolvedPlan).lifecycle_status === "active") setEffectivePlan(result.plan ?? resolvedPlan);
           setComparison(result.comparison ?? null);
           setFeedbackMessage(l("برنامه با اطلاعات جدیدت ساخته شد.", "Plan rebuilt with your latest details."));
           void nutritionApi.getCurrentNutritionEstimate()
@@ -215,7 +258,13 @@ export function NutritionEstimatePage() {
           await refreshTimeline();
         }
       })
-      .catch((cause) => {
+      .catch((cause: unknown) => {
+        if (cause instanceof ApiError && cause.code === "ENTITLEMENT_REQUIRED" && cause.meta?.entitlement === "nutrition.plan.generate") {
+          void nutritionApi.getLatestWeeklyNutritionPlan().catch(() => null).then((latest) => {
+            openPicker({ product: "nutrition", planId: latest?.id ?? null, reason: "generation", operationId });
+          });
+          return;
+        }
         setGenerationRequestError(cause);
         setPlanOutcome({
           generation_id: "",
@@ -233,33 +282,32 @@ export function NutritionEstimatePage() {
       <section className="nutrition-estimate-hero">
         <div><p className="eyebrow eyebrow--accent">{l("امروز", "Today")}</p><h1 className="fitician-display">{l("تغذیه", "Nutrition")}</h1></div>
         <nav className="nutrition-estimate-tools" aria-label={l("ابزارهای تغذیه", "Nutrition tools")}>
-          <Link className="nutrition-tool-link nutrition-tool-link--primary" to="/nutrition-tracking"><strong>{l("ثبت تغذیه", "Track food")}</strong><small>{l("دستی یا با عکس", "Manual or photo")}</small></Link>
-          <Link className="nutrition-tool-link" to="/food-catalogue"><strong>{l("کاتالوگ", "Catalogue")}</strong><small>{l("مرجع مواد غذایی", "Food reference")}</small></Link>
+          <Link className="nutrition-tool-link nutrition-tool-link--primary" to="/nutrition-tracking"><AppIcon name="nutrition" /><strong>{l("ثبت تغذیه", "Track food")}</strong><small>{l("دستی یا با عکس", "Manual or photo")}</small></Link>
+          <Link className="nutrition-tool-link" to="/food-catalogue"><AppIcon name="catalogue" /><strong>{l("کاتالوگ غذا", "Food catalogue")}</strong><small>{l("جست‌وجوی مواد غذایی", "Search foods")}</small></Link>
         </nav>
       </section>
 
       {state === "loading" && <p className="nutrition-estimate-state" role="status">{calculating ? l("در حال محاسبه…", "Calculating…") : l("در حال دریافت برآورد…", "Loading estimate…")}</p>}
-      {state === "empty" && <section className="nutrition-estimate-state"><h2>{l("هنوز برآوردی ثبت نشده", "No estimate yet")}</h2><p>{l("اطلاعات پروفایل فعلی را به یک برآورد شفاف تبدیل کن.", "Turn your current profile into a transparent estimate.")}</p><button className="primary-button" type="button" onClick={calculate}>{l("محاسبه هدف‌ها", "Calculate targets")}</button></section>}
+      {state === "empty" && <section className="nutrition-estimate-state"><h2>{l("هنوز برآوردی برای تغذیه‌ات نداریم", "No estimate yet")}</h2><p>{l("اطلاعات پروفایل فعلی را به یک برآورد شفاف تبدیل کن.", "Turn your current profile into a transparent estimate.")}</p><button className="primary-button" type="button" onClick={calculate}>{l("محاسبه هدف‌ها", "Calculate targets")}</button></section>}
       {state === "error" && <section className="nutrition-estimate-state"><AppErrorNotice audience="member" context="nutrition" error={calculationError ?? loadError} locale={language} onRetry={calculationError ? calculate : undefined} /><p>{l("اطلاعات ضروری یا وضعیت ایمنی را در پروفایل بررسی کن.", "Review required profile details and your safety status.")}</p><Link className="secondary-button" to="/profile">{l("رفتن به پروفایل", "Open profile")}</Link></section>}
       {state === "ready" && estimate !== null && (
-        <>
-          <EstimateContent effectivePlan={effectivePlan} estimate={estimate} language={language} onRefresh={calculate} plan={plan} timeline={timeline} tracking={tracking} />
-          <DoctorSupervision language={language} plan={plan} />
+        <EstimateContent effectivePlan={visibleEffectivePlan} estimate={estimate} language={language} onRefresh={calculate} plan={visiblePlan} timeline={timeline} tracking={tracking} hasFullAccess={hasFullAccess}>
           <PlanArea
+            key={String(hasFullAccess)}
             bundleId={bundleId}
-            budgetPlan={budgetPlan}
-            comparison={comparison}
+            budgetPlan={hasFullAccess ? budgetPlan : null}
+            comparison={hasFullAccess ? comparison : null}
             feedbackMessage={feedbackMessage}
             generating={generatingPlan}
-            idealPlan={idealPlan}
+            idealPlan={hasFullAccess ? idealPlan : null}
             isSelectingPlan={isSelectingPlan}
             language={language}
-            onGenerate={generatePlan}
+            onGenerate={() => generatePlan()}
             onSelectPlan={handleSelectPlan}
             outcome={planOutcome}
             generationRequestError={generationRequestError}
             selectionError={selectionError}
-            plan={plan}
+            plan={visiblePlan}
             timeline={timeline?.nutrition ?? null}
             localDate={timeline?.local_date ?? localIsoDate()}
             onStart={startNutritionPlan}
@@ -274,7 +322,8 @@ export function NutritionEstimatePage() {
             setPlan={setPlan}
             refreshTimeline={refreshTimeline}
           />
-        </>
+          <DoctorSupervision language={language} plan={visiblePlan} />
+        </EstimateContent>
       )}
     </main>
   );
@@ -345,6 +394,15 @@ function PlanArea({
   if (plan !== null) {
     const isTwoPlan = comparison?.show_ideal_plan && idealPlan !== null;
     const activeBudgetPlan = budgetPlan ?? plan;
+    const startCard = isNutritionPlanStartable(plan, timeline) && (
+      <NutritionPlanStartCard
+        language={language}
+        localDate={localDate}
+        onStart={onStart}
+        startError={startError}
+        starting={starting}
+      />
+    );
     return (
       <div className="weekly-plan-area-container">
         {plan.preference_refresh_required && (
@@ -363,15 +421,7 @@ function PlanArea({
             )}
           </p>
         )}
-        {isNutritionPlanStartable(plan, timeline) && (
-          <NutritionPlanStartCard
-            language={language}
-            localDate={localDate}
-            onStart={onStart}
-            startError={startError}
-            starting={starting}
-          />
-        )}
+        {isTwoPlan && startCard}
         {comparison && (
           <PlanComparisonSection
             budgetPlan={activeBudgetPlan}
@@ -391,8 +441,8 @@ function PlanArea({
             <details className="weekly-plan-accordion" open={selectedPlanRole === "budget" || selectedPlanRole === null}>
               <summary className="weekly-plan-accordion__summary">
                 <span>
-                  {l("برنامه پیشنهادی با بودجه شما", "Recommended Plan with Your Budget")}
-                  {selectedPlanRole === "budget" && ` (${l("برنامه فعال شما", "Active Plan")})`}
+                  {l("برنامه پیشنهادی با بودجه تو", "Recommended Plan with Your Budget")}
+                  {selectedPlanRole === "budget" && ` (${l("برنامه فعلی‌ات", "Active Plan")})`}
                 </span>
                 <span className="weekly-plan-accordion__chevron" aria-hidden="true">▾</span>
               </summary>
@@ -406,14 +456,14 @@ function PlanArea({
                   setPlan?.(next);
                   void refreshTimeline?.();
                 }}
-                title={l("برنامه پیشنهادی با بودجه شما", "Recommended Plan with Your Budget")}
+                title={l("برنامه پیشنهادی با بودجه تو", "Recommended Plan with Your Budget")}
               />
             </details>
             <details className="weekly-plan-accordion" open={selectedPlanRole === "ideal"}>
               <summary className="weekly-plan-accordion__summary">
                 <span>
                   {l("برنامه ایده‌آل", "Ideal Plan")}
-                  {selectedPlanRole === "ideal" && ` (${l("برنامه فعال شما", "Active Plan")})`}
+                  {selectedPlanRole === "ideal" && ` (${l("برنامه فعلی‌ات", "Active Plan")})`}
                 </span>
                 <span className="weekly-plan-accordion__chevron" aria-hidden="true">▾</span>
               </summary>
@@ -435,15 +485,19 @@ function PlanArea({
           <WeeklyNutritionPlan
             language={language}
             plan={plan}
+            startCard={startCard}
             timeline={timeline}
             onPlanUpdated={(next) => {
               setPlan?.(next);
               void refreshTimeline?.();
             }}
-            title={plan.plan_role === "ideal" ? l("برنامه ایده‌آل", "Ideal Plan") : (comparison ? l("برنامه پیشنهادی با بودجه شما", "Recommended Plan with Your Budget") : undefined)}
+            title={plan.plan_role === "ideal" ? l("برنامه ایده‌آل", "Ideal Plan") : (comparison ? l("برنامه پیشنهادی با بودجه تو", "Recommended Plan with Your Budget") : undefined)}
           />
         )}
-        <PlanRegenerateAction
+        {plan.is_preview && <button className="secondary-button" disabled={generating || entitlementsLoading} onClick={onGenerate} type="button">
+          {l("به‌روزرسانی برنامه غذایی", "Update nutrition plan")}
+        </button>}
+        {!plan.is_preview && <PlanRegenerateAction
           feedbackMessage={feedbackMessage}
           generating={generating}
           canGeneratePlan={canGeneratePlan}
@@ -453,7 +507,7 @@ function PlanArea({
           onGenerate={onGenerate}
             outcome={outcome}
             generationRequestError={generationRequestError}
-        />
+        />}
       </div>
     );
   }
@@ -463,6 +517,10 @@ function PlanArea({
     : generationMessage(outcome.outcome, outcome.reason_codes, language);
   return (
     <section className="weekly-plan-empty" aria-label={l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")}>
+      <header className="weekly-plan-empty__heading">
+        <p className="eyebrow eyebrow--accent">{l("برنامه هفتگی اختصاصی", "Personal weekly plan")}</p>
+        <h2>{l("برنامه غذایی تو", "Your nutrition plan")}</h2>
+      </header>
       {generation !== null && generationRequestError === null && <p className="weekly-plan-empty__message" role="status">{generation.message}</p>}
       {generation !== null && generationRequestError === null && generation.reasons.length > 0 && (
         <ul>
@@ -489,8 +547,8 @@ function PlanArea({
         locale={language}
         onRetry={onGenerate}
       />
-      <button className="primary-button" disabled={generating || entitlementsLoading || !canGeneratePlan} onClick={onGenerate} type="button">
-        {generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")}
+      <button aria-label={generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")} className="primary-button" disabled={generating || entitlementsLoading || !canGeneratePlan} onClick={onGenerate} type="button">
+        {generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه غذایی", "Build weekly nutrition plan")}
       </button>
     </section>
   );
@@ -628,7 +686,7 @@ function PlanRegenerateAction({
         <div className="nutrition-plan-regenerate__error" role="alert">
           <p className="nutrition-plan-regenerate__error-notice">
             {l(
-              "ساخت برنامه جدید کامل نشد؛ برنامه فعلی شما تغییری نکرد.",
+              "این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.",
               "Could not complete new plan; your current plan remains unchanged.",
             )}
           </p>
@@ -798,7 +856,7 @@ function PlanComparisonSection({
             <h3>{l("مقایسه و انتخاب برنامه تغذیه", "Nutrition Plan Comparison & Selection")}</h3>
             <p className="nutrition-plan-comparison-subtitle">
               {l(
-                "تفاوت هزینه، کالری و پروتئین بین دو برنامه را بررسی کرده و برنامه دلخواهتان را برای اجرا انتخاب کنید.",
+                "هزینه، کالری و پروتئین دو برنامه رو مقایسه کن و ببین کدوم برای اجرا مناسب‌تره.",
                 "Review differences in cost, calories, and protein between both plans and select your active plan."
               )}
             </p>
@@ -819,7 +877,7 @@ function PlanComparisonSection({
               <span className="nutrition-bundle-selection-prompt__icon" aria-hidden="true">👉</span>
               <strong>
                 {l(
-                  "دو نسخه برنامه برای شما آماده شده است؛ لطفاً یکی از دو گزینه زیر را برای فعال‌سازی انتخاب کنید:",
+                  "دو نسخه از برنامه‌ات آماده‌ست. یکی رو برای فعال‌کردن انتخاب کن.",
                   "Two plan versions are ready. Please select one of the options below to activate it:"
                 )}
               </strong>
@@ -838,7 +896,7 @@ function PlanComparisonSection({
                 {selectedPlanRole === "budget" && (
                   <span className="nutrition-bundle-card__badge">
                     <span className="nutrition-bundle-card__badge-dot" aria-hidden="true" />
-                    {l("برنامه فعال شما", "Active Plan")}
+                    {l("برنامه فعلی‌ات", "Active Plan")}
                   </span>
                 )}
               </div>
@@ -907,7 +965,7 @@ function PlanComparisonSection({
                 onClick={() => onSelectPlan?.("budget")}
                 type="button"
               >
-                {selectedPlanRole === "budget" ? `✓ ${l("برنامه فعال شما", "Active Plan")}` : l("انتخاب این برنامه", "Select this plan")}
+                {selectedPlanRole === "budget" ? `✓ ${l("برنامه فعلی‌ات", "Active Plan")}` : l("انتخاب این برنامه", "Select this plan")}
               </button>
             </div>
 
@@ -922,7 +980,7 @@ function PlanComparisonSection({
                 {selectedPlanRole === "ideal" && (
                   <span className="nutrition-bundle-card__badge">
                     <span className="nutrition-bundle-card__badge-dot" aria-hidden="true" />
-                    {l("برنامه فعال شما", "Active Plan")}
+                    {l("برنامه فعلی‌ات", "Active Plan")}
                   </span>
                 )}
               </div>
@@ -995,7 +1053,7 @@ function PlanComparisonSection({
                 onClick={() => onSelectPlan?.("ideal")}
                 type="button"
               >
-                {selectedPlanRole === "ideal" ? `✓ ${l("برنامه فعال شما", "Active Plan")}` : l("انتخاب این برنامه", "Select this plan")}
+                {selectedPlanRole === "ideal" ? `✓ ${l("برنامه فعلی‌ات", "Active Plan")}` : l("انتخاب این برنامه", "Select this plan")}
               </button>
             </div>
           </div>
@@ -1297,7 +1355,8 @@ function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: We
     && plan !== null
     && !plan.physician_approved
     && (pendingStatuses.has(plan.review_status) || pendingStatuses.has(plan.lifecycle_status));
-  const isApproved = reviewRequired && (plan?.physician_approved === true || plan?.lifecycle_status === "physician_approved");
+  const isApproved = reviewRequired && plan?.physician_approved === true;
+  const reviewTone = isApproved ? "approved" : reviewRequired ? "pending" : "optional";
   const approvalCopy = plan === null
     ? l("پس از ساخت برنامه", "After plan creation")
     : !reviewRequired
@@ -1332,9 +1391,9 @@ function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: We
             </div>
           </div>
           <div className="nutrition-doctor-accordion__trailing">
-            {isPending && (
-              <span className="nutrition-doctor-header-status">
-                <i />{l("در انتظار پزشک", "Pending physician")}
+            {plan !== null && (
+              <span className={`nutrition-doctor-header-status is-${reviewTone}`}>
+                <i />{isApproved ? l("تأیید پزشکی", "Approved") : !reviewRequired ? l("بدون نیاز به بررسی", "Review optional") : isPending ? l("در انتظار پزشک", "Pending physician") : approvalCopy}
               </span>
             )}
             <span className="nutrition-doctor-accordion__chevron" aria-hidden="true">▾</span>
@@ -1447,7 +1506,7 @@ function generationMessage(
   };
 }
 
-function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, timeline, tracking }: { effectivePlan: WeeklyPlan | null; estimate: NutritionEstimate; language: "fa" | "en"; onRefresh: () => void; plan: WeeklyPlan | null; timeline: ProgramTimelineToday | null; tracking: DailyTrackingSummary | null }) {
+function EstimateContent({ children, effectivePlan, estimate, hasFullAccess, language, onRefresh, plan, timeline, tracking }: { children: ReactNode; effectivePlan: WeeklyPlan | null; estimate: NutritionEstimate; hasFullAccess: boolean; language: "fa" | "en"; onRefresh: () => void; plan: WeeklyPlan | null; timeline: ProgramTimelineToday | null; tracking: DailyTrackingSummary | null }) {
   const l = (fa: string, en: string) => language === "en" ? en : fa;
   const number = new Intl.NumberFormat(language === "en" ? "en-US" : "fa-IR", { maximumFractionDigits: 1 });
   const target = (metric: string) => estimate.targets[metric];
@@ -1469,7 +1528,7 @@ function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, t
     : effectiveToday?.pattern_day_index !== null && effectiveToday?.pattern_day_index !== undefined
       ? todaySourcePlan.days.find((day) => day.day_index === effectiveToday.pattern_day_index)
       : todaySourcePlan.days.find((day) => day.plan_date === currentDate);
-  const plannedTotals = effectiveToday?.nutrient_totals ?? todayPlan?.nutrient_totals;
+  const plannedTotals = (hasFullAccess ? effectiveToday?.nutrient_totals : undefined) ?? todayPlan?.nutrient_totals;
   const energyTarget = plannedTotals?.energy_kcal
     ?? target("goal_calories")?.preferred
     ?? null;
@@ -1482,6 +1541,7 @@ function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, t
   const animatedBmr = bmrTarget === null ? null : bmrTarget * animationProgress;
   const animatedActivity = activityTarget === null ? null : activityTarget * animationProgress;
   const tracked = tracking?.actual_totals;
+  const calories = dailyCalorieProgress(tracked ? tracked.energy_kcal ?? 0 : null, energyTarget);
   const hasTrackedData = tracked !== undefined && (
     tracking?.data_status === "sufficient"
     || (tracking?.entries.length ?? 0) > 0
@@ -1494,6 +1554,10 @@ function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, t
     : preferred(estimateMetric) !== (language === "en" ? "Not set" : "تعیین نشده")
       ? preferred(estimateMetric)
       : range(estimateMetric);
+  const macroNote = (key: string) => {
+    if (hasTrackedData && tracked[key] !== undefined) return l("ثبت‌شده", "Logged");
+    return tracked !== undefined && !hasTrackedData ? l("هدف · ۰ گرم ثبت‌شده", "Goal · 0 g logged") : l("هدف", "Goal");
+  };
 
   return <>
     <section className="nutrition-today-panel" aria-label={l("خلاصه هدف‌ها", "Target summary")}>
@@ -1503,9 +1567,12 @@ function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, t
             <article className="nutrition-calorie-card" aria-label={l("کالری هدف روزانه", "Daily calorie goal")} role="region">
               <span>{l("کالری هدف", "Calorie goal")}</span>
               <strong>{animatedEnergyTarget === null ? l("تعیین نشده", "Not set") : number.format(animatedEnergyTarget)}</strong>
-              <small>{hasTrackedData ? l(`دریافت امروز ${number.format(tracked?.energy_kcal ?? 0)} کیلوکالری`, `Consumed today ${number.format(tracked?.energy_kcal ?? 0)} kcal`) : l("کیلوکالری روزانه", "daily kcal")}</small>
+              <small>{calories.consumed === null ? l("کیلوکالری روزانه", "daily kcal") : l(`دریافت امروز ${number.format(calories.consumed)} کیلوکالری`, `Consumed today ${number.format(calories.consumed)} kcal`)}</small>
+              {calories.remaining !== null && <small className={calories.excess > 0 ? "nutrition-calorie-over-goal" : undefined}>{calories.excess > 0
+                ? l(`${number.format(calories.excess)} کیلوکالری بیشتر از هدف`, `${number.format(calories.excess)} kcal over goal`)
+                : l(`${number.format(calories.remaining)} کیلوکالری باقی‌مانده`, `${number.format(calories.remaining)} kcal remaining`)}</small>}
             </article>
-            {energyTarget !== null && <ProgressRing value={animatedEnergyTarget ?? 0} max={energyTarget} label={l("پیشرفت کالری هدف", "Calorie goal progress")} />}
+            {energyTarget !== null && <ProgressRing value={Math.min(calories.consumed ?? 0, Math.max(0, energyTarget))} max={energyTarget} color={calories.excess > 0 ? "var(--fitician-amber)" : undefined} label={l("پیشرفت کالری هدف", "Calorie goal progress")} />}
           </div>
 
           {tdeeTarget !== null && (
@@ -1539,18 +1606,20 @@ function EstimateContent({ effectivePlan, estimate, language, onRefresh, plan, t
         </div>
       </div>
       <div className="nutrition-target-grid nutrition-target-grid--primary fitician-metric-strip" aria-label={l("درشت‌مغذی‌های اصلی", "Primary macronutrient targets")}>
-        <TargetCard title={l("پروتئین", "Protein")} value={macro("protein_g", "protein")} note="" />
-        <TargetCard title={l("کربوهیدرات", "Carbohydrate")} value={macro("carbohydrate_g", "carbohydrate")} note="" />
-        <TargetCard title={l("چربی", "Fat")} value={macro("total_fat_g", "total_fat")} note="" />
+        <TargetCard title={l("پروتئین", "Protein")} value={macro("protein_g", "protein")} note={macroNote("protein_g")} />
+        <TargetCard title={l("کربوهیدرات", "Carbohydrate")} value={macro("carbohydrate_g", "carbohydrate")} note={macroNote("carbohydrate_g")} />
+        <TargetCard title={l("چربی", "Fat")} value={macro("total_fat_g", "total_fat")} note={macroNote("total_fat_g")} />
       </div>
     </section>
 
-    <WeightRateCard estimate={estimate} language={language} onRefresh={onRefresh} />
+    {children}
 
     {todayPlan && <section className="nutrition-meal-summary" aria-label={l("وعده‌های امروز", "Today's meals")}>
       <header><h2>{l("وعده‌های امروز", "Today's meals")}</h2><Link to="/nutrition-tracking">{l("ثبت وعده", "Track meal")}</Link></header>
       <div>{todayPlan.meals.map((meal) => <article key={meal.id}><span>{mealLabel(meal.slot_role, meal.slot_index, language)}</span><strong>{meal.nutrient_totals.energy_kcal === undefined ? "—" : `${number.format(meal.nutrient_totals.energy_kcal)} ${l("کیلوکالری", "kcal")}`}</strong></article>)}</div>
     </section>}
+
+    <WeightRateCard estimate={estimate} language={language} onRefresh={onRefresh} />
 
     <details className="nutrition-science-details">
       <summary>{l("جزئیات علمی و حدود ایمنی", "Scientific details and safety limits")}</summary>
@@ -1618,6 +1687,7 @@ function WeightRateCard({
   onRefresh?: () => void;
 }) {
   const [switching, setSwitching] = useState(false);
+  const [modeError, setModeError] = useState<unknown>(null);
   const l = (fa: string, en: string) => (language === "en" ? en : fa);
   const number = new Intl.NumberFormat(language === "en" ? "en-US" : "fa-IR", {
     maximumFractionDigits: 1,
@@ -1650,6 +1720,7 @@ function WeightRateCard({
   async function handleSwitchMode(newMode: "safe" | "user_override") {
     if (newMode === rateMode || switching) return;
     setSwitching(true);
+    setModeError(null);
     try {
       const profile = await nutritionApi.getNutritionProfile();
       if (profile) {
@@ -1660,8 +1731,8 @@ function WeightRateCard({
         await nutritionApi.createNutritionEstimate();
         onRefresh?.();
       }
-    } catch (err) {
-      console.error("Failed to switch weight rate mode", err);
+    } catch (error) {
+      setModeError(error);
     } finally {
       setSwitching(false);
     }
@@ -1710,7 +1781,7 @@ function WeightRateCard({
       </header>
       <div className="nutrition-weight-rate-grid">
         <div className="nutrition-weight-rate-item nutrition-weight-rate-item--requested">
-          <span className="nutrition-weight-rate-label">{l("درخواست شما", "Your request")}</span>
+          <span className="nutrition-weight-rate-label">{l("نرخ درخواستی‌ات", "Your request")}</span>
           <strong className="nutrition-weight-rate-val">
             {requested != null ? `${number.format(requested)} ${l("کیلوگرم/هفته", "kg/week")}` : "—"}
           </strong>
@@ -1742,6 +1813,11 @@ function WeightRateCard({
           </strong>
         </div>
       </div>
+      <AppErrorNotice audience="member" context="nutrition" error={modeError} locale={language} />
+      <details className="nutrition-weight-rate-details">
+        <summary>{l("جزئیات تنظیم نرخ وزن", "Weight-rate settings")}</summary>
+        <p>{l("نرخ درخواستی از پروفایل می‌آید. مقدار اعمال‌شده همان نرخی است که در محاسبه هدف کالری استفاده شده و ممکن است براساس حدود ایمنی تعدیل شود.", "The requested rate comes from your profile. The applied rate is used to calculate your calorie goal and can be adjusted within safety limits.")}</p>
+      </details>
     </section>
   );
 }

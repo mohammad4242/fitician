@@ -6,6 +6,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.entitlements.enums import AccessPackageCode, GrantSource
+from app.entitlements.service import grant_package
 from app.exercises.enums import MuscleGroup
 from app.nutrition.enums import NutritionPlanLifecycleStatus
 from app.nutrition.models import NutritionWeeklyPlan
@@ -190,6 +192,7 @@ def test_workout_overdue_has_priority_over_later_sessions(db: Session) -> None:
 
 def test_completed_today_exposes_next_future_session(db: Session) -> None:
     user = _user(db, "timeline-completed@example.com")
+    grant_package(db, user.id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
     _profile(db, user.id)
     plan = _workout_plan(db, user.id, (1, 2))
     cycle = _cycle(db, user.id, plan)
@@ -206,6 +209,7 @@ def test_completed_today_exposes_next_future_session(db: Session) -> None:
 
 def test_timeline_focuses_actionable_unfinished_session_on_shared_date(db: Session) -> None:
     user = _user(db, "timeline-actionable-shared-date@example.com")
+    grant_package(db, user.id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
     _profile(db, user.id)
     plan = _workout_plan(db, user.id, (1, 2))
     cycle = _cycle(db, user.id, plan)
@@ -351,3 +355,9 @@ def test_nutrition_timeline_states_and_recurring_day(client, db: Session) -> Non
     assert active.nutrition.absolute_day_number == 8
     assert active.nutrition.pattern_day_index == 0
     assert active.nutrition.day_id == plan.days[0].id
+    assert active.nutrition.effective_today is not None
+    assert active.nutrition.effective_today.plan_id == plan.id
+    for key in ("energy_kcal", "protein_g", "carbohydrate_g", "total_fat_g"):
+        assert active.nutrition.effective_today.nutrient_totals[key] == float(
+            str(plan.days[0].nutrient_totals[key])
+        )

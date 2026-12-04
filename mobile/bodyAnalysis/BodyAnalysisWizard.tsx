@@ -329,8 +329,8 @@ export function BodyAnalysisWizard({
       <Screen scroll={false}>
         <View style={styles.errorState}>
           <Text style={styles.eyebrow}>تحلیل بدن</Text>
-          <Text style={styles.title}>ادامه این نشست ممکن نیست</Text>
-          <Notice message={error ?? "خطایی در آماده‌سازی نشست رخ داد."} variant="danger" />
+          <Text style={styles.title}>نمی‌تونیم این جلسه رو ادامه بدیم</Text>
+          <Notice message={error ?? "نتونستیم جلسه تحلیل رو آماده کنیم."} variant="danger" />
           <View style={styles.actions}>
             <Button label="شروع دوباره" onPress={() => {
               setError(null);
@@ -357,7 +357,7 @@ export function BodyAnalysisWizard({
       <Screen scroll={false}>
         <View style={styles.loading}>
           <Skeleton accessibilityLabel="در حال ساخت نشست تحلیل بدن" height={32} width="70%" />
-          <Text style={styles.body}>نشست امن تحلیل بدن در حال آماده‌سازی است.</Text>
+          <Text style={styles.body}>داریم جلسه امن تحلیل بدنت رو آماده می‌کنیم.</Text>
         </View>
       </Screen>
     );

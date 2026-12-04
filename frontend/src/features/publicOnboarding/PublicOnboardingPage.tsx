@@ -10,7 +10,14 @@ import { GoogleSignInButton } from "../auth/GoogleSignInButton";
 import { NutritionOnboardingFlow } from "../nutrition/NutritionOnboardingFlow";
 import { toProfileInput, validateStep, type ProfileValidationErrors } from "../profile/profileValidation";
 import type { ProfileFormValue, ProfileFormValues } from "../profile/types";
-import { clearOnboardingDraft, hydrateOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft, type OnboardingDraft } from "./onboardingDraft";
+import {
+  clearOnboardingDraft,
+  hasOnboardingDraftAnswers,
+  hydrateOnboardingDraft,
+  loadOnboardingDraft,
+  saveOnboardingDraft,
+  type OnboardingDraft,
+} from "./onboardingDraft";
 import { GuidedSharedProfileQuestions } from "./GuidedSharedProfileQuestions";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { GuidedTrainingQuestions } from "./GuidedTrainingQuestions";
@@ -34,41 +41,41 @@ type PhoneStep = "request" | "verify";
 
 const publicCopy = {
   fa: {
-    header: "اطلاعاتت تا زمان ساخت حساب فقط در همین تب نگه‌داری می‌شود.",
+    header: "تا حسابت رو بسازی، جواب‌هات فقط تو همین تب می‌مونن.",
     account: {
       eyebrow: "آخرین قدم",
-      title: "حالا حسابت را بساز",
-      intro: "پاسخ‌ها بعد از ورود امن به حساب فیتیشن منتقل می‌شوند.",
-      edit: "بازگشت و ویرایش پاسخ‌ها",
+      title: "حالا حسابت رو بساز",
+      intro: "وقتی وارد حسابت بشی، جواب‌هات تو فیتیشن ذخیره می‌شن.",
+      edit: "ویرایش",
       providers: "روش‌های ورود",
-      securityTitle: "مسیر امن انتقال اطلاعات",
-      securityBody: "پاسخ‌ها تا لحظه‌ی ساخت حساب در همین تب می‌مانند.",
+      securityTitle: "جواب‌هات کجا می‌مونن؟",
+      securityBody: "تا حسابت رو بسازی، جواب‌هات تو همین تب می‌مونن.",
       emailMethod: "ایمیل",
       soon: "به‌زودی",
       google: "Google",
       apple: "Apple",
-      phone: "شماره تلفن",
+      phone: "موبایل",
       phoneNumber: "شماره موبایل",
-      phoneSubtitle: "شماره موبایلت را وارد کن تا کد ورود برایت ارسال شود.",
-      phoneCodeSubtitle: "کد شش‌رقمی ارسال‌شده را وارد کن.",
+      phoneSubtitle: "شماره موبایلت رو بنویس تا کد ورود رو برات بفرستیم.",
+      phoneCodeSubtitle: "کد شش‌رقمی‌ای که برات فرستادیم رو بنویس.",
       otpCode: "کد ورود",
       divider: "یا با ایمیل ادامه بده",
       email: "ایمیل",
       password: "رمز عبور",
       confirmation: "تکرار رمز عبور",
-      registering: "در حال ثبت…",
-      register: "ساخت حساب و ذخیره پاسخ‌ها",
-      login: "ورود و ذخیره پاسخ‌ها",
+      registering: "داریم اطلاعاتت رو بررسی می‌کنیم...",
+      register: "حساب بساز و جواب‌ها رو ذخیره کن",
+      login: "وارد شو و جواب‌ها رو ذخیره کن",
       sendOtp: "ارسال کد ورود",
-      verifyOtp: "تأیید و ذخیره پاسخ‌ها",
-      phoneSubmitting: "در حال بررسی…",
+      verifyOtp: "تأیید کد و ذخیره جواب‌ها",
+      phoneSubmitting: "داریم اطلاعاتت رو بررسی می‌کنیم...",
       resend: "ارسال دوباره کد",
       resendCountdown: "ارسال دوباره تا",
       seconds: "ثانیه",
       changePhone: "تغییر شماره",
-      existing: "قبلاً حساب ساخته‌ام",
-      newAccount: "حساب جدید می‌سازم",
-      mismatch: "تکرار رمز عبور با رمز عبور یکسان نیست.",
+      existing: "از قبل حساب دارم",
+      newAccount: "حساب جدید بسازم",
+      mismatch: "رمز و تکرارش یکی نیستن.",
     },
   },
   en: {
@@ -115,11 +122,18 @@ export function PublicOnboardingPage() {
   const { i18n, t } = useTranslation();
   const language: Language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const text = publicCopy[language];
-  const [draft, setDraft] = useState<OnboardingDraft | null>(() => loadOnboardingDraft());
+  const [draft, setDraft] = useState<OnboardingDraft | null>(() => {
+    const loaded = loadOnboardingDraft();
+    if (loaded !== null && !hasOnboardingDraftAnswers(loaded)) {
+      clearOnboardingDraft();
+      return null;
+    }
+    return loaded;
+  });
 
   function updateDraft(next: OnboardingDraft | null) {
     setDraft(next);
-    if (next === null) clearOnboardingDraft();
+    if (next === null || !hasOnboardingDraftAnswers(next)) clearOnboardingDraft();
     else saveOnboardingDraft(next);
   }
 

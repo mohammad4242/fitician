@@ -161,12 +161,17 @@ def test_quick_approximation_is_explicitly_low_confidence_and_deletable(
     assert created.json()["confidence"] == "low"
     assert created.json()["warning_codes"] == ["APPROXIMATE_INTAKE"]
 
+    tracking_path = f"/api/v1/nutrition/tracking/days/{date.today().isoformat()}"
+    logged = client.get(tracking_path).json()["actual_totals"]
+    assert logged == {"energy_kcal": 550, "protein_g": 25}
+
     deleted = client.delete(
         f"/api/v1/nutrition/tracking/entries/{created.json()['id']}", headers=ORIGIN
     )
-    summary = client.get(f"/api/v1/nutrition/tracking/days/{date.today().isoformat()}")
+    summary = client.get(tracking_path)
     assert deleted.status_code == 204
     assert summary.json()["data_status"] == "insufficient_data"
+    assert summary.json()["actual_totals"] == {}
 
 
 def test_free_meal_macros_update_actual_totals_without_changing_plan_targets(
@@ -301,6 +306,8 @@ def test_member_can_edit_own_catalogue_entry_and_read_recent_foods(
     assert edited.json()["quantity_grams"] == 200
     assert edited.json()["nutrients"]["energy_kcal"] == original_energy * 2
     assert edited.json()["note"] == "مقدار واقعی"
+    summary = client.get(f"/api/v1/nutrition/tracking/days/{date.today().isoformat()}")
+    assert summary.json()["actual_totals"] == edited.json()["nutrients"]
     assert recent.status_code == 200
     assert recent.json()[0]["food_id"] == str(food.id)
     assert recent.json()[0]["last_quantity_grams"] == 200

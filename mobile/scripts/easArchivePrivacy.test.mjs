@@ -16,3 +16,18 @@ test("EAS archives exclude local secrets and signing credentials at every depth"
     assert.equal(rules.ignores(filename), false, filename);
   }
 });
+
+test("EAS archives include both Android splash references and exclude other web assets", async () => {
+  const rules = ignore().add(await readFile(new URL("../../.easignore", import.meta.url), "utf8"));
+  const officialLogo = "logo.jpg";
+  const bundledLogo = "frontend/src/assets/branding/fitician-logo.jpg";
+  assert.equal(rules.ignores(officialLogo), false);
+  assert.equal(rules.ignores(bundledLogo), false);
+  assert.equal(rules.ignores("frontend/src/assets/branding/fitician-logo-horizontal.webp"), true);
+  assert.equal(rules.ignores("frontend/src/App.tsx"), true);
+  assert.equal(rules.ignores("logo1.jpg"), true);
+  assert.deepEqual(
+    await readFile(new URL(`../../${officialLogo}`, import.meta.url)),
+    await readFile(new URL(`../../${bundledLogo}`, import.meta.url)),
+  );
+});

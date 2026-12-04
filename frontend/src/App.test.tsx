@@ -529,7 +529,7 @@ it("lets a signed-in member open plans before profile completion", async () => {
 
   renderRoute("/plans");
 
-  expect(await screen.findByRole("heading", { name: "بسته مناسب خودت را انتخاب کن" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeInTheDocument();
   fetchMock.mockRestore();
 });
 

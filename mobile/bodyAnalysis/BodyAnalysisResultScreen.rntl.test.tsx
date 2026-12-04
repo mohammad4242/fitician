@@ -190,11 +190,11 @@ test("follows the Web result story with real metrics, findings, reviews, and com
 
   fireEvent.press(progressTab);
   expect(screen.getByRole("header", { name: "روند تغییرات بدن" })).toBeTruthy();
-  expect(screen.getByText("اولین اسکن شما ثبت شد")).toBeTruthy();
+  expect(screen.getByText("اولین اسکنت ثبت شد")).toBeTruthy();
   expect(screen.getByRole("header", { name: "بازبینی متخصصان" })).toBeTruthy();
   expect(screen.queryByText("نسخه نتیجه")).toBeNull();
 
-  expect(screen.getByText(/این بررسی توسط AI انجام شده/)).toBeTruthy();
+  expect(screen.getByText(/هوش مصنوعی این تحلیل رو انجام داده/)).toBeTruthy();
 });
 
 test.each([

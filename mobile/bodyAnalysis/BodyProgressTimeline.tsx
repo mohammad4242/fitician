@@ -139,7 +139,7 @@ export function BodyProgressTimeline({
           ))}
         </View>
       ) : incompleteItems.length === 0 ? (
-        <Text style={styles.empty}>هنوز تحلیل بدنی ارسال‌شده‌ای وجود ندارد.</Text>
+        <Text style={styles.empty}>هنوز تحلیلی برای بررسی نفرستادی.</Text>
       ) : null}
     </View>
   );

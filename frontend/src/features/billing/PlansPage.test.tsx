@@ -83,7 +83,7 @@ it("groups six packages into three categories with one card and three durations 
   renderPlans();
 
   await screen.findByTestId("billing-package-training");
-  expect(screen.getByRole("heading", { name: "بسته مناسب خودت را انتخاب کن" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeInTheDocument();
   expect(screen.getAllByTestId(/^billing-package-/)).toHaveLength(2);
   expect(screen.getByTestId("billing-package-training")).toBeInTheDocument();
   expect(screen.getByTestId("billing-package-training_coach")).toBeInTheDocument();
@@ -127,7 +127,7 @@ it("disables checkout when the selected offer is unavailable", async () => {
   await screen.findByTestId("billing-package-training");
   await user.click(screen.getByRole("radio", { name: "۶ هفته" }));
   expect(screen.getByRole("button", { name: /خرید.*تمرین هوشمند.*۶ هفته/ })).toBeDisabled();
-  expect(screen.getByText("این پیشنهاد در دسترس نیست")).toBeInTheDocument();
+  expect(screen.getByText("این بسته فعلاً برای خرید در دسترس نیست")).toBeInTheDocument();
 });
 
 it("shows current and trial badges, defaults category, and highlights required entitlement", async () => {

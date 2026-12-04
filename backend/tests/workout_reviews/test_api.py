@@ -58,7 +58,13 @@ def _switch_user(client: TestClient, email: str) -> UUID:
     return _register(client, email)
 
 
-def _plan(db: Session, user_id: UUID, *, generation_method: str = "ai") -> WorkoutPlan:
+def _plan(
+    db: Session,
+    user_id: UUID,
+    *,
+    generation_method: str = "ai",
+    status: WorkoutPlanStatus = WorkoutPlanStatus.ACTIVE,
+) -> WorkoutPlan:
     if db.get(UserProfile, user_id) is None:
         db.add(
             UserProfile(
@@ -114,7 +120,7 @@ def _plan(db: Session, user_id: UUID, *, generation_method: str = "ai") -> Worko
     }
     plan = WorkoutPlan(
         user_id=user_id,
-        status=WorkoutPlanStatus.ACTIVE,
+        status=status,
         generation_signature="a" * 64,
         profile_snapshot={
             "plan_duration_weeks": 4,

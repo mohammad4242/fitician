@@ -1910,6 +1910,23 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/checkout-methods": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Checkout Methods */
+        get: operations["checkout_methods_api_v1_billing_checkout_methods_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/offers": {
         parameters: {
             query?: never;
@@ -1979,6 +1996,23 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/pending-checkouts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending Checkouts */
+        get: operations["pending_checkouts_api_v1_billing_pending_checkouts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/providers/{provider}/refund": {
         parameters: {
             query?: never;
@@ -2007,6 +2041,40 @@ export type paths = {
         put?: never;
         /** Verify Billing Payment */
         post: operations["verify_billing_payment_api_v1_billing_providers__provider__verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/tetrapay/return": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tetrapay Return */
+        post: operations["tetrapay_return_api_v1_billing_tetrapay_return_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/webhooks/tetrapay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Tetrapay Webhook */
+        post: operations["tetrapay_webhook_api_v1_billing_webhooks_tetrapay_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7471,14 +7539,27 @@ export type components = {
              * Format: uuid
              */
             id: string;
+            /** Next Reconcile At */
+            next_reconcile_at?: string | null;
             /**
              * Order Id
              * Format: uuid
              */
             order_id: string;
             provider: components["schemas"]["PaymentProviderCode"];
+            /** Provider Evidence */
+            provider_evidence?: {
+                [key: string]: string | null;
+            } | null;
+            /** Provider Mode */
+            provider_mode?: string | null;
             /** Provider Reference */
             provider_reference: string | null;
+            /**
+             * Reconcile Attempts
+             * @default 0
+             */
+            reconcile_attempts: number;
             /** Refunded At */
             refunded_at: string | null;
             status: components["schemas"]["BillingTransactionStatus"];
@@ -8800,6 +8881,12 @@ export type components = {
             /** Value Per 100G */
             value_per_100g: number;
         };
+        /** CheckoutMethods */
+        CheckoutMethods: {
+            default_provider: components["schemas"]["PaymentProviderCode"] | null;
+            /** Providers */
+            providers: components["schemas"]["PaymentProviderCode"][];
+        };
         /** CIStatusRequest */
         CIStatusRequest: {
             /**
@@ -9471,7 +9558,7 @@ export type components = {
          * EntitlementCode
          * @enum {string}
          */
-        EntitlementCode: "training.plan.generate" | "training.cycle.manage" | "training.coach_review" | "nutrition.plan.generate" | "nutrition.plan.manage" | "nutrition.food_photo.analyze" | "nutrition.physician_review" | "nutrition.labs.manage" | "nutrition.supplements.manage" | "body_analysis.run";
+        EntitlementCode: "training.plan.preview" | "training.plan.generate" | "training.cycle.manage" | "training.coach_review" | "nutrition.plan.preview" | "nutrition.plan.generate" | "nutrition.plan.manage" | "nutrition.food_photo.analyze" | "nutrition.physician_review" | "nutrition.labs.manage" | "nutrition.supplements.manage" | "body_analysis.run";
         /** EntitlementSnapshotResponse */
         EntitlementSnapshotResponse: {
             /** Active Packages */
@@ -12723,7 +12810,7 @@ export type components = {
          * PaymentProviderCode
          * @enum {string}
          */
-        PaymentProviderCode: "fake";
+        PaymentProviderCode: "fake" | "tetrapay";
         /** PhoneOtpSentResponse */
         PhoneOtpSentResponse: {
             /** Message */
@@ -15083,6 +15170,11 @@ export type components = {
             /** Passed */
             passed: boolean;
         };
+        /** TetraPayReturn */
+        TetraPayReturn: {
+            /** Token */
+            token: string;
+        };
         /** TicketDetail */
         TicketDetail: {
             /** Messages */
@@ -15678,6 +15770,8 @@ export type components = {
             cost_irr: number;
             /** Day Index */
             day_index: number;
+            /** Is Locked */
+            is_locked?: boolean;
             /** Meals */
             meals: components["schemas"]["WeeklyPlanMealResponse"][];
             /** Nutrient Totals */
@@ -15883,10 +15977,14 @@ export type components = {
             input_snapshot: {
                 [key: string]: unknown;
             };
+            /** Is Preview */
+            is_preview?: boolean;
             /** Is User Visible */
             is_user_visible: boolean;
             /** Lifecycle Status */
             lifecycle_status: string;
+            /** Locked Day Indexes */
+            locked_day_indexes?: number[];
             /** Nutrients */
             nutrients: {
                 [key: string]: components["schemas"]["WeeklyPlanNutrientResponse"];
@@ -16321,6 +16419,8 @@ export type components = {
              * Format: uuid
              */
             id: string;
+            /** Is Locked */
+            is_locked?: boolean;
             /**
              * Main Exercise Count
              * @default 0
@@ -16609,6 +16709,8 @@ export type components = {
              * Format: uuid
              */
             id: string;
+            /** Is Preview */
+            is_preview?: boolean;
             /** Is Stale */
             is_stale: boolean;
             /** Plan Duration Weeks */
@@ -21079,6 +21181,26 @@ export interface operations {
             };
         };
     };
+    checkout_methods_api_v1_billing_checkout_methods_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutMethods"];
+                };
+            };
+        };
+    };
     offers_api_v1_billing_offers_get: {
         parameters: {
             query?: never;
@@ -21218,6 +21340,26 @@ export interface operations {
             };
         };
     };
+    pending_checkouts_api_v1_billing_pending_checkouts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingCheckoutResponse"][];
+                };
+            };
+        };
+    };
     refund_billing_payment_api_v1_billing_providers__provider__refund_post: {
         parameters: {
             query?: never;
@@ -21284,6 +21426,61 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tetrapay_return_api_v1_billing_tetrapay_return_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TetraPayReturn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingPaymentResultResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tetrapay_webhook_api_v1_billing_webhooks_tetrapay_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
         };
@@ -24714,7 +24911,9 @@ export interface operations {
     };
     generate_plan_api_v1_nutrition_plans_post: {
         parameters: {
-            query?: never;
+            query?: {
+                new_version?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -27990,7 +28189,9 @@ export interface operations {
     };
     generate_plan_api_v1_workout_plans_generate_post: {
         parameters: {
-            query?: never;
+            query?: {
+                new_version?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };

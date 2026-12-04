@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Image, Pressable, Text, useWindowDimensions, View } from "react-native";
 
+import fa from "@fitician/core/i18n/fa";
 import {
   equipmentForHomeTrainingSetup,
   homeTrainingSetups,
@@ -12,11 +13,16 @@ import {
   type UserSelectablePriorityMuscle,
 } from "@fitician/core/profile";
 
+import { trainingLocationArtwork, trainingLocationChoices } from "../../../onboarding/trainingLocationPresentation";
 import { Button, TextField } from "../../ui/components";
 import { PublicChoiceCard, PublicQuestionFrame } from "./PublicQuestionFrame";
 import { TrainingDaysChoices } from "./TrainingDaysChoices";
 import { publicOnboardingStyles as styles } from "./publicOnboardingStyles";
 import { usePublicAutoAdvance } from "./usePublicAutoAdvance";
+
+const trainingLocationImage = require("../../../onboarding/F-home-gym.webp");
+const locationLabels = fa.translation.onboarding.options.trainingLocation;
+const artworkAspectRatio = trainingLocationArtwork.width / trainingLocationArtwork.height;
 
 type TrainingField =
   | "experience_level"
@@ -50,6 +56,7 @@ export interface GuidedTrainingQuestionsProps {
     value: string | ProfileFormValues["training_cautions"] | ProfileFormValues["available_equipment"],
   ) => void;
   readonly onComplete: (values: ProfileFormValues) => void;
+  readonly onQuestionChange?: (question: TrainingQuestion) => void;
   readonly onRegisterBack?: (handler: () => void) => () => void;
   readonly values: ProfileFormValues;
 }
@@ -108,9 +115,11 @@ export function GuidedTrainingQuestions({
   onBack,
   onChange,
   onComplete,
+  onQuestionChange,
   onRegisterBack,
   values,
 }: GuidedTrainingQuestionsProps) {
+  const { height } = useWindowDimensions();
   const [index, setIndex] = useState(0);
   const [trainingAgeError, setTrainingAgeError] = useState<string | null>(null);
   const { resetAdvancing, selectAndAdvance } = usePublicAutoAdvance();
@@ -137,6 +146,10 @@ export function GuidedTrainingQuestions({
   );
   const safeIndex = Math.min(index, questions.length - 1);
   const question = questions[safeIndex];
+
+  useEffect(() => {
+    onQuestionChange?.(question);
+  }, [onQuestionChange, question]);
   const activeStage = ["experience", "trainingAge"].includes(question)
     ? 0
     : ["days", "location", "home", "duration", "intensity", "priority"].includes(question)
@@ -153,7 +166,7 @@ export function GuidedTrainingQuestions({
     if (question === "trainingAge") {
       const raw = values.training_age_months.trim();
       if (raw !== "" && (!/^\d+$/u.test(raw) || Number(raw) > 900)) {
-        setTrainingAgeError("سابقه تمرین باید عددی بین ۰ تا ۹۰۰ ماه باشد.");
+        setTrainingAgeError("سابقه تمرینت رو به ماه بنویس. حداکثر ۹۰۰ ماه.");
         return;
       }
       setTrainingAgeError(null);
@@ -190,12 +203,12 @@ export function GuidedTrainingQuestions({
   return (
     <PublicQuestionFrame
       activeStage={activeStage}
-      compact={question === "days"}
+      compact={question === "days" || question === "location"}
       footer={question === "trainingAge" || question === "cautions" ? (
         <>
           {question === "cautions" ? (
             <Pressable accessibilityRole="button" onPress={submit}>
-              <Text style={styles.textButton}>رد کردن این سؤال</Text>
+              <Text style={styles.textButton}>فعلاً ردش کن</Text>
             </Pressable>
           ) : null}
           {continueButton}
@@ -203,9 +216,7 @@ export function GuidedTrainingQuestions({
       ) : undefined}
       onBack={handleBack}
       onRegisterBack={onRegisterBack}
-      progressLabel={question === "days"
-        ? `تمرین ${faNumber(safeIndex + 1)} از ${faNumber(questions.length)}`
-        : `تمرین ${safeIndex + 1} از ${questions.length}`}
+      progressLabel={`تمرین ${faNumber(safeIndex + 1)} از ${faNumber(questions.length)}`}
       question={safeIndex}
       stageLabel="بخش‌های تمرین"
       stages={stages}
@@ -233,7 +244,7 @@ export function GuidedTrainingQuestions({
       {question === "trainingAge" ? (
         <TextField
           error={trainingAgeError ?? undefined}
-          hint="اختیاری است؛ اگر مطمئن نیستی خالی بگذار."
+          hint="اختیاریه. اگه مطمئن نیستی، خالی بذار."
           inputMode="numeric"
           keyboardType="number-pad"
           label="سابقه تمرین به ماه"
@@ -256,25 +267,45 @@ export function GuidedTrainingQuestions({
         />
       ) : null}
       {question === "location" ? (
-        <View style={styles.choiceGrid}>
-          <PublicChoiceCard
-            label="خانه"
-            onPress={() => selectAndAdvance(
-              () => onChange("training_location", "home"),
-              () => setIndex((current) => current + 1),
-            )}
-            selected={values.training_location === "home"}
-            value="home"
-          />
-          <PublicChoiceCard
-            label="باشگاه"
-            onPress={() => selectAndAdvance(
-              () => onChange("training_location", "gym"),
-              () => setIndex((current) => current + 1),
-            )}
-            selected={values.training_location === "gym"}
-            value="gym"
-          />
+        <View style={[
+          styles.trainingLocationHero,
+          { maxWidth: Math.max(216, (height - 318) * artworkAspectRatio) },
+        ]}>
+          <View style={[styles.trainingLocationPanel, { aspectRatio: artworkAspectRatio }]}>
+            <Image
+              accessible
+              accessibilityLabel="فیتیشن در کنار تصویر باشگاه و خانه"
+              accessibilityRole="image"
+              fadeDuration={0}
+              resizeMode="contain"
+              source={trainingLocationImage}
+              style={styles.trainingLocationArtwork}
+            />
+            {trainingLocationChoices.map(({ value, ...area }) => {
+              const selected = values.training_location === value;
+              return (
+                <Pressable
+                  accessibilityLabel={locationLabels[value]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  key={value}
+                  onPress={() => selectAndAdvance(
+                    () => onChange("training_location", value),
+                    () => setIndex((current) => current + 1),
+                  )}
+                  style={({ pressed }) => [
+                    styles.trainingLocationChoice,
+                    area,
+                    (pressed || selected) && styles.trainingLocationChoiceActive,
+                  ]}
+                >
+                  <Text style={[styles.trainingLocationLabel, selected && styles.trainingLocationLabelSelected]}>
+                    {selected ? `${locationLabels[value]} ✓` : locationLabels[value]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
       ) : null}
       {question === "home" ? (
@@ -335,7 +366,7 @@ export function GuidedTrainingQuestions({
       {question === "priority" ? (
         <View style={styles.choiceGrid}>
           <PublicChoiceCard
-            label="تمرکز ویژه‌ای ندارم"
+            label="عضله خاصی مدنظرم نیست"
             onPress={() => selectAndAdvance(
               () => onChange("priority_muscle", ""),
               () => setIndex((current) => current + 1),
@@ -393,15 +424,15 @@ export function GuidedTrainingQuestions({
 
 function questionTitle(question: TrainingQuestion): string {
   return {
-    cautions: "برای تمرین مورد احتیاطی داری؟",
+    cautions: "درد، آسیب‌دیدگی یا محدودیت خاصی داری؟",
     days: "چند روز در هفته تمرین می‌کنی؟",
     duration: "برای هر جلسه چقدر زمان داری؟",
-    experience: "چقدر سابقه تمرین مداوم داری؟",
-    home: "در خانه چه امکاناتی داری؟",
-    intensity: "شدت معمول تمرینت چقدر است؟",
-    location: "کجا تمرین می‌کنی؟",
-    priority: "دوست داری در برنامه روی کدام عضله بیشتر تمرکز شود؟",
-    trainingAge: "چند ماه است منظم تمرین می‌کنی؟",
-    weeks: "این برنامه چند هفته باشد؟",
+    experience: "چقدر تجربه تمرین داری؟",
+    home: "چه وسایلی برای تمرین در اختیار داری؟",
+    intensity: "معمولاً چقدر پرفشار تمرین می‌کنی؟",
+    location: "معمولاً کجا تمرین می‌کنی؟",
+    priority: "دوست داری روی کدوم عضله بیشتر کار کنی؟",
+    trainingAge: "چند ماهه منظم تمرین می‌کنی؟",
+    weeks: "دوست داری برنامه چند هفته باشه؟",
   }[question];
 }

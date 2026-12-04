@@ -1,3 +1,5 @@
+import type { TimelineNutrition } from "./program-timeline.js";
+
 export type MedicalConditionCode =
   | "controlled_hypertension"
   | "lipid_disorder"
@@ -197,6 +199,8 @@ export type NutritionPlanLifecycleStatus =
 
 export type WeeklyPlan = {
   id: string;
+  is_preview?: boolean;
+  locked_day_indexes?: number[];
   revision: number;
   lifecycle_status: NutritionPlanLifecycleStatus;
   is_user_visible: boolean;
@@ -228,6 +232,7 @@ export type WeeklyPlan = {
   nutrients: Record<string, WeeklyPlanNutrient>;
   days: Array<{
     day_index: number;
+    is_locked?: boolean;
     plan_date: string;
     nutrient_totals: Record<string, number>;
     cost_irr: number;
@@ -251,6 +256,121 @@ export type WeeklyPlan = {
   created_at: string;
   started_at: string | null;
 };
+
+const previewLockedDays = [1, 2, 3, 4, 5, 6];
+
+type PlanCalendar = {
+  is_preview?: boolean;
+  locked_day_indexes?: number[];
+  days: { day_index: number; is_locked?: boolean; plan_date: string }[];
+};
+
+export function nutritionPlanDayTabs(plan: PlanCalendar) {
+  const locked = new Set(plan.is_preview ? plan.locked_day_indexes ?? previewLockedDays : []);
+  const days = new Map(plan.days.map((day) => [day.day_index, day]));
+  return [...new Set([...days.keys(), ...locked])].sort((a, b) => a - b).map((index) => {
+    const day = days.get(index);
+    const isLocked = locked.has(index) || day?.is_locked === true;
+    return { index, isLocked, date: isLocked ? null : day?.plan_date ?? null };
+  });
+}
+
+/** Limit previously fetched plans while a subscription is expired or unverified. */
+export function memberNutritionPlan<T extends PlanCalendar>(plan: T, hasFullAccess: boolean): T {
+  if (hasFullAccess && !plan.is_preview) return plan;
+  return {
+    ...plan,
+    is_preview: true,
+    locked_day_indexes: previewLockedDays,
+    days: plan.days.filter((day) => day.day_index === 0 && !day.is_locked),
+    weekly_cost_irr: 0,
+    budget_status: "unavailable",
+    input_snapshot: {},
+    price_snapshot: {},
+    food_data_manifest: {},
+    repair_actions: [],
+    nutrients: {},
+    physician_user_visible_notes: null,
+    physician_change_summary: [],
+  };
+}
+
+type NutritionTotals = Readonly<Record<string, number | null | undefined>>;
+type DailyGoalPlan = Pick<WeeklyPlan, "is_preview" | "locked_day_indexes"> & {
+  lifecycle_status: string;
+  days: readonly (Pick<WeeklyPlan["days"][number], "day_index" | "plan_date" | "is_locked"> & {
+    nutrient_totals: NutritionTotals;
+  })[];
+};
+
+export function dailyNutritionGoals({ date, estimate, latestPlan, timeline, hasFullAccess }: {
+  date: string;
+  estimate?: Pick<NutritionEstimate, "targets"> & Partial<Pick<NutritionEstimate, "is_stale" | "status">> | null;
+  latestPlan?: DailyGoalPlan | null;
+  timeline?: TimelineNutrition | null;
+  hasFullAccess: boolean;
+}) {
+  // The timeline resolves the plan that is active on this date, including during handoffs.
+  const effective = timeline?.effective_today;
+  const effectiveTotals = effective && (hasFullAccess || effective.absolute_day_number === 1)
+    ? effective.nutrient_totals : undefined;
+  const timelineTotals = timeline?.state === "active"
+    && (effective == null || effective.plan_id === timeline.plan_id)
+    && (hasFullAccess || timeline.absolute_day_number === 1)
+    ? timeline.nutrient_totals : undefined;
+  const planTotals = timeline == null && latestPlan?.lifecycle_status === "active"
+    ? latestPlan.days.find((day) => day.plan_date === date
+      && !day.is_locked
+      && !latestPlan.locked_day_indexes?.includes(day.day_index)
+      && ((hasFullAccess && !latestPlan.is_preview) || day.day_index === 0))?.nutrient_totals
+    : undefined;
+  const estimateTargets = estimate?.is_stale === true ? undefined : estimate?.targets;
+  const goals = estimate?.status === "review_required" ? undefined : estimateTargets;
+
+  function planned(code: string) {
+    return positiveNutritionValue(effectiveTotals?.[code])
+      ?? positiveNutritionValue(timelineTotals?.[code])
+      ?? positiveNutritionValue(planTotals?.[code]);
+  }
+
+  return {
+    energy_kcal: planned("energy_kcal") ?? preferredDailyTarget(goals?.goal_calories),
+    protein_g: planned("protein_g") ?? preferredDailyTarget(goals?.protein),
+    carbohydrate_g: planned("carbohydrate_g") ?? preferredDailyTarget(goals?.carbohydrate),
+    total_fat_g: planned("total_fat_g") ?? preferredDailyTarget(goals?.total_fat),
+    estimatedDailyExpenditureCalories: preferredDailyTarget(estimateTargets?.tdee),
+  };
+}
+
+function preferredDailyTarget(target: NutritionTarget | null | undefined): number | null {
+  return positiveNutritionValue(target?.preferred) ?? positiveNutritionValue(target?.minimum);
+}
+
+function positiveNutritionValue(value: number | null | undefined): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : null;
+}
+
+export function recordedNutritionCalories(totals: NutritionTotals | null | undefined): number | null {
+  const value = totals?.energy_kcal;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export function dailyCalorieProgress(actual: number | null, target: number | null) {
+  const consumed = actual === null || !Number.isFinite(actual) ? null : Math.max(0, actual);
+  const goal = target !== null && Number.isFinite(target) && target > 0 ? target : null;
+  const difference = consumed !== null && goal !== null ? goal - consumed : null;
+  return {
+    consumed,
+    progress: consumed === null || goal === null ? 0 : Math.min(1, consumed / goal),
+    remaining: difference === null ? null : Math.max(0, difference),
+    excess: difference === null ? 0 : Math.max(0, -difference),
+  };
+}
+
+export const nutritionPlanPreviewCopy = {
+  fa: "برنامه‌ات آماده‌ست! روز اول رو رایگان برات باز گذاشتیم. با فعال‌کردن اشتراک، ۶ روز بعدی، لیست خرید و نسخه کامل PDF برات باز می‌شن.",
+  en: "Your plan is ready! Day one is free. Unlock the next six days, shopping list, and complete PDF with a subscription.",
+} as const;
 
 export type WeeklyPlanHistoryItem = Pick<
   WeeklyPlan,

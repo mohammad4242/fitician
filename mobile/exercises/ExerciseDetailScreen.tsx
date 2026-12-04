@@ -297,7 +297,7 @@ export function ExerciseDetailScreen() {
         <>
           {detailState.status === "offline" ? (
             <Notice
-              message={language === "en" ? "Showing saved exercise details; the internet is unavailable." : "نمایش جزئیات ذخیره‌شده؛ اتصال اینترنت برقرار نیست."}
+              message={language === "en" ? "Showing saved exercise details; the internet is unavailable." : "الان آفلاینی. جزئیات ذخیره‌شده این حرکت رو می‌بینی."}
               variant="offline"
             />
           ) : null}

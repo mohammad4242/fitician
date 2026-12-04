@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
@@ -196,7 +196,7 @@ it("uses the current scientific estimate when no weekly plan exists", async () =
       goal_calories: { preferred: 2200 },
       tdee: { preferred: 2557 },
       protein: { preferred: 130 },
-      carbohydrate: { preferred: 280 },
+      carbohydrate: { preferred: null, minimum: 280 },
       total_fat: { preferred: 68 },
     },
   });
@@ -209,7 +209,10 @@ it("uses the current scientific estimate when no weekly plan exists", async () =
   render(<MemoryRouter><DashboardPage /></MemoryRouter>);
 
   expect(await screen.findByText("۲٬۲۰۰")).toBeInTheDocument();
-  expect(screen.getByText("هدف روزانه")).toBeInTheDocument();
+  expect(screen.getByText("۱۳۰")).toBeInTheDocument();
+  expect(screen.getByText("۲۸۰")).toBeInTheDocument();
+  expect(screen.getByText("۶۸")).toBeInTheDocument();
+  expect(screen.getByText("کالری هدف")).toBeInTheDocument();
   expect(screen.queryByText("۱٬۱۰۰")).not.toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" })).toHaveAttribute(
     "aria-valuenow",
@@ -221,10 +224,11 @@ it("uses the current scientific estimate when no weekly plan exists", async () =
   );
 });
 
-it("shows the target calories while retaining tracked macro totals", async () => {
+it("shows planned macro targets while using tracked calories for progress", async () => {
   profile.productMode = "both";
   workoutApi.getActiveWorkoutPlan.mockResolvedValue(null);
   nutritionApi.getLatestWeeklyNutritionPlan.mockResolvedValue({
+    lifecycle_status: "active",
     physician_approved: true,
     days: [{ plan_date: localIsoDate(), nutrient_totals: { energy_kcal: 2400, protein_g: 160, carbohydrate_g: 250, total_fat_g: 70 }, meals: [] }],
   });
@@ -238,8 +242,69 @@ it("shows the target calories while retaining tracked macro totals", async () =>
 
   expect(await screen.findByText("۲٬۴۰۰")).toBeInTheDocument();
   expect(screen.queryByText("۱٬۲۰۰")).not.toBeInTheDocument();
-  expect(screen.getByText("۸۰g")).toBeInTheDocument();
+  expect(screen.getByText("۱۶۰")).toBeInTheDocument();
+  expect(screen.getByText("۲۵۰")).toBeInTheDocument();
+  expect(screen.getByText("۷۰")).toBeInTheDocument();
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" })).toHaveAttribute("aria-valuemax", "2400");
+});
+
+it("keeps active nutrition goals when returning from recording and deleting food", async () => {
+  profile.productMode = "nutrition";
+  workoutApi.getProgramTimelineToday.mockResolvedValue(workoutTimeline({ state: "no_plan" }, {
+    state: "active",
+    effective_today: {
+      plan_id: "active-plan",
+      absolute_day_number: 8,
+      nutrient_totals: { energy_kcal: 2622, protein_g: 150, carbohydrate_g: 290, total_fat_g: 78 },
+    },
+  }));
+  nutritionApi.getCurrentNutritionEstimate.mockResolvedValue({ targets: { tdee: { preferred: 3049 } } });
+  const emptyTracking = { actual_totals: {}, entries: [], data_status: "insufficient_data" };
+  nutritionApi.getDailyTracking.mockResolvedValue(emptyTracking);
+  const user = userEvent.setup();
+  render(<MemoryRouter initialEntries={["/dashboard"]}><Routes>
+    <Route path="/dashboard" element={<DashboardPage />} />
+    <Route path="/nutrition-tracking" element={<Link to="/dashboard">بازگشت به امروز</Link>} />
+  </Routes></MemoryRouter>);
+
+  const ringName = { name: "پیشرفت کالری امروز" };
+  expect(await screen.findByRole("progressbar", ringName)).toHaveTextContent("0%");
+  expect(screen.getByText("۲٬۶۲۲")).toBeInTheDocument();
+  expect(screen.getByText("۱۵۰")).toBeInTheDocument();
+  expect(screen.getByText("۲۹۰")).toBeInTheDocument();
+  expect(screen.getByText("۷۸")).toBeInTheDocument();
+  expect(await screen.findByText("۳٬۰۴۹")).toBeInTheDocument();
+  expect(screen.getByText("کالری مورد نیاز فعلی")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("link", { name: /food analys/i }));
+  nutritionApi.getDailyTracking.mockResolvedValue({
+    actual_totals: { energy_kcal: 1311 }, entries: [{ id: "logged-food" }], data_status: "sufficient",
+  });
+  await user.click(screen.getByRole("link", { name: "بازگشت به امروز" }));
+  expect(await screen.findByRole("progressbar", ringName)).toHaveTextContent("50%");
+  expect(screen.getByText(/ثبت‌شده: ۱٬۳۱۱/)).toBeInTheDocument();
+  expect(screen.getByText("۱۵۰")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("link", { name: /food analys/i }));
+  nutritionApi.getDailyTracking.mockResolvedValue(emptyTracking);
+  await user.click(screen.getByRole("link", { name: "بازگشت به امروز" }));
+  expect(await screen.findByRole("progressbar", ringName)).toHaveTextContent("0%");
+  expect(screen.getByText("۱۵۰")).toBeInTheDocument();
+});
+
+it("does not render a fabricated target from an inactive plan or a missing estimate", async () => {
+  profile.productMode = "nutrition";
+  nutritionApi.getLatestWeeklyNutritionPlan.mockResolvedValue({
+    lifecycle_status: "ready_to_start",
+    days: [{ plan_date: localIsoDate(), nutrient_totals: { energy_kcal: 2500, protein_g: 150 } }],
+  });
+  nutritionApi.getCurrentNutritionEstimate.mockResolvedValue({ targets: { goal_calories: { preferred: 0 } } });
+  render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+
+  expect(await screen.findByText("آمادهٔ ساخت")).toBeInTheDocument();
+  expect(screen.queryByRole("progressbar", { name: "پیشرفت کالری امروز" })).not.toBeInTheDocument();
+  expect(screen.queryByText("۲٬۵۰۰")).not.toBeInTheDocument();
+  expect(screen.queryByText("۰")).not.toBeInTheDocument();
 });
 
 it("uses the effective nutrition plan for today during a future handoff", async () => {
@@ -306,14 +371,15 @@ it("starts generating a plan when the member has no active plan", async () => {
   expect(workoutApi.generateWorkoutPlan).toHaveBeenCalledOnce();
 });
 
-it("does not start workout generation without the entitlement", async () => {
+it("lets a free member request a workout preview from the dashboard", async () => {
   entitlements.value.hasEntitlement.mockReturnValue(false);
   workoutApi.getActiveWorkoutPlan.mockResolvedValue(null);
+  workoutApi.generateWorkoutPlan.mockResolvedValue({ plan: { id: "preview", is_preview: true } });
 
   render(<MemoryRouter><DashboardPage /></MemoryRouter>);
 
-  expect(await screen.findByText("این قابلیت در دسترسی فعلی تو نیست.")).toBeInTheDocument();
-  expect(workoutApi.generateWorkoutPlan).not.toHaveBeenCalled();
+  await userEvent.setup().click(await screen.findByRole("button", { name: "شروع کن" }));
+  expect(workoutApi.generateWorkoutPlan).toHaveBeenCalledOnce();
 });
 
 it("links the primary CTA to the active workout plan", async () => {
@@ -490,7 +556,14 @@ it("shows estimated daily expenditure beside the calorie goal", async () => {
   render(<MemoryRouter><DashboardPage /></MemoryRouter>);
 
   expect(await screen.findByText("۲٬۸۳۴")).toBeInTheDocument();
-  expect(screen.getByText("مصرف تقریبی روزانه")).toBeInTheDocument();
+  const calorieGoal = screen.getByText("کالری هدف");
+  const energyNeed = screen.getByText("کالری مورد نیاز فعلی");
+  expect(calorieGoal.parentElement).toHaveTextContent("۲٬۵۶۷");
+  expect(energyNeed.parentElement).toHaveTextContent("۲٬۸۳۴");
+  const protein = screen.getByText("پروتئین", { selector: "dt" });
+  const macros = Array.from(protein.closest("dl")!.children);
+  expect(macros.map((cell) => cell.querySelector("dt")?.textContent)).toEqual(["پروتئین", "کربوهیدرات", "چربی"]);
+  expect(macros.map((cell) => cell.querySelector("dd")?.textContent?.replace(/\s+/g, ""))).toEqual(["۱۳۰g", "۲۸۰g", "۶۸g"]);
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" })).toHaveAttribute("aria-valuenow", "0");
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" })).toHaveAttribute("aria-valuemax", "2567");
 });
@@ -511,7 +584,7 @@ it("hides estimated daily expenditure when TDEE is unavailable", async () => {
   render(<MemoryRouter><DashboardPage /></MemoryRouter>);
 
   expect(await screen.findByText("۲٬۵۶۷")).toBeInTheDocument();
-  expect(screen.queryByText("مصرف تقریبی روزانه")).not.toBeInTheDocument();
+  expect(screen.queryByText("کالری مورد نیاز فعلی")).not.toBeInTheDocument();
 });
 
 it("routes the minimal body and food analysis shortcuts to their real flows", async () => {

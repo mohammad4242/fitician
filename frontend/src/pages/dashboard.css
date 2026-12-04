@@ -230,35 +230,51 @@ html[dir="rtl"] .command-card--primary::after {
 
 .command-card__calories {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: .8rem;
+  gap: .625rem;
   margin: .55rem 0 .75rem;
 }
 
 .command-card__calorie-values {
   display: flex;
-  align-items: flex-start;
-  gap: 1rem;
+  flex: 1 1 10rem;
+  gap: .65rem;
   min-width: 0;
 }
 
 .command-card__calorie-values > div {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .25rem;
   min-width: 0;
 }
 
-.command-card__calorie-values > div + div {
+.command-card__calorie-target {
+  color: var(--fitician-success);
+}
+
+.command-card__calorie-requirement {
   border-inline-start: 1px solid var(--fitician-line);
-  padding-inline-start: 1rem;
+  padding-inline-start: .65rem;
+  color: var(--fitician-danger);
 }
 
-.command-card__calorie-values > div strong {
-  font: 850 clamp(1.65rem, 4vw, 2.3rem)/1 "Sora Variable", sans-serif;
+.command-card__calorie-values strong {
+  font-size: clamp(1.5rem, 2.8vw, 2rem);
+  font-weight: 850;
+  line-height: 1.15;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
-.command-card__calorie-values > div span,
+.command-card__calorie-values span {
+  font-size: .75rem;
+  font-weight: 650;
+  line-height: 1.45;
+}
+
 .command-card__empty {
   margin-block-start: .3rem;
   color: var(--fitician-muted);
@@ -273,7 +289,9 @@ html[dir="rtl"] .command-card--primary::after {
 
 .command-card--nutrition .fitician-progress-ring,
 .command-card--nutrition .fitsho-progress-ring {
-  width: 5.3rem;
+  flex: none;
+  width: clamp(4.5rem, 7vw, 5.3rem);
+  margin-inline-start: auto;
   border: 1px solid rgb(80 223 206 / 12%);
   background:
     radial-gradient(circle, var(--fitician-palette-surface, rgb(6 23 24 / 100%)) 57%, transparent 59%),
@@ -298,9 +316,56 @@ html[dir="rtl"] .command-card--primary::after {
   font-size: .9rem;
 }
 
-.command-card--nutrition .fitician-metric-strip,
-.command-card--nutrition .fitsho-metric-strip {
-  margin-block-start: auto;
+.command-card__macros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-width: 0;
+  margin: auto 0 0;
+  border: 1px solid var(--fitician-line);
+  border-radius: var(--fitician-radius-md);
+  background: var(--fitician-surface-subtle);
+}
+
+.command-card__macros > div {
+  display: grid;
+  align-content: start;
+  gap: .25rem;
+  min-width: 0;
+  padding: .65rem .4rem;
+  text-align: center;
+}
+
+.command-card__macros > div + div {
+  border-inline-start: 1px solid var(--fitician-line);
+}
+
+.command-card__macros dt {
+  color: var(--fitician-muted);
+  font-size: .75rem;
+  font-weight: 550;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.command-card__macros dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  column-gap: .25rem;
+  margin: 0;
+  color: var(--fitician-ink);
+  font-size: 1.18rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.command-card__macros small {
+  color: var(--fitician-muted);
+  font-size: .72rem;
+  font-weight: 550;
 }
 
 .command-card__arrow {
@@ -504,11 +569,6 @@ html[dir="rtl"] .command-card--primary::after {
   .command-card__action {
     min-width: 7.5rem;
     min-height: 2.5rem;
-  }
-
-  .command-card--nutrition .fitician-progress-ring,
-  .command-card--nutrition .fitsho-progress-ring {
-    width: 4.75rem;
   }
 
   .command-center__quick {

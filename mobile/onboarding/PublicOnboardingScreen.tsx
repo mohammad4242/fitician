@@ -28,6 +28,7 @@ import {
 } from "./onboardingForms";
 import { OnboardingHeader } from "./OnboardingHeader";
 import { OnboardingModeHero } from "./OnboardingModeHero";
+import { hasSavedOnboardingAnswers } from "./onboardingController";
 import { SecurePublicOnboardingDraftStore } from "./publicOnboardingDraftStore";
 import { GuidedSharedProfileQuestions } from "./public/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "./public/GuidedTrainingQuestions";
@@ -38,7 +39,7 @@ import {
 } from "./public/PublicNutritionOnboardingFlow";
 
 const copy = {
-  header: "اطلاعاتت تا زمان ساخت حساب فقط در همین تب نگه‌داری می‌شود.",
+  header: "تا حسابت رو بسازی، جواب‌هات فقط روی همین دستگاه می‌مونن.",
   mode: {
     eyebrow: "شروع با مربی فیتیشن",
     title: "سلام، خوش اومدی!",
@@ -65,7 +66,18 @@ export function PublicOnboardingScreen() {
     void store.load()
       .then((result) => {
         if (!active) return;
-        setState(result.status === "valid" ? result.state : createInitialOnboardingState());
+        if (
+          result.status === "valid"
+          && result.state.step !== "complete"
+          && hasSavedOnboardingAnswers(result.state)
+        ) {
+          setState(result.state);
+          return;
+        }
+        if (result.status === "valid") {
+          void store.clear().catch(() => undefined);
+        }
+        setState(createInitialOnboardingState());
       })
       .catch(() => {
         if (!active) return;
@@ -108,7 +120,8 @@ export function PublicOnboardingScreen() {
     setError(null);
     void (async () => {
       const next = transitionOnboardingState(state, event);
-      await store.save(next);
+      if (hasSavedOnboardingAnswers(next)) await store.save(next);
+      else await store.clear();
       setState(next);
     })()
       .catch((transitionError: unknown) => setError(publicOnboardingErrorMessage(transitionError)))
@@ -122,7 +135,8 @@ export function PublicOnboardingScreen() {
     setError(null);
     void (async () => {
       const previous = transitionOnboardingState(state, { type: "back" });
-      await store.save(previous);
+      if (hasSavedOnboardingAnswers(previous)) await store.save(previous);
+      else await store.clear();
       setState(previous);
     })()
       .catch((backError: unknown) => setError(publicOnboardingErrorMessage(backError)))
@@ -201,8 +215,8 @@ export function PublicOnboardingScreen() {
     return (
       <Screen contentWidth="reading" contentContainerStyle={styles.loadingScreen}>
         <StateSkeleton style={styles.loadingSkeleton} variant="hero" />
-        <ActivityIndicator accessibilityLabel="در حال آماده‌سازی" color={fiticianTokens.colors.aqua} />
-        <Text style={styles.loadingText}>در حال آماده‌سازی مسیر شخصی تو…</Text>
+        <ActivityIndicator accessibilityLabel="داریم مسیرت رو آماده می‌کنیم..." color={fiticianTokens.colors.aqua} />
+        <Text style={styles.loadingText}>داریم مسیرت رو آماده می‌کنیم...</Text>
       </Screen>
     );
   }
@@ -278,7 +292,7 @@ export function PublicOnboardingScreen() {
           onEdit={editAnswers}
         />
       ) : null}
-      {state.step === "complete" ? <Notice message="این مسیر قبلاً تکمیل شده است." variant="success" /> : null}
+      {state.step === "complete" ? <Notice message="این مسیر رو قبلاً کامل کردی." variant="success" /> : null}
     </Screen>
   );
 }

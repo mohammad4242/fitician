@@ -9,6 +9,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.entitlements.plan_preview import NUTRITION, require_full_plan_access
 from app.nutrition.calendar import effective_nutrition_plan_for_date, nutrition_pattern_day_index
 from app.nutrition.enums import (
     EstimateConfidence,
@@ -82,6 +83,8 @@ def submit_check_in(
         plan = _active_plan_for_date(db, user_id, entry_date)
         if plan is None:
             raise TrackingError("ACTIVE_PLAN_REQUIRED")
+        if entry_date != plan.start_date:
+            require_full_plan_access(db, user_id, NUTRITION)
         plan_revision_id = plan.id
         day_index = nutrition_pattern_day_index(plan.start_date, entry_date)
         day = next((row for row in plan.days if row.day_index == day_index), None)
@@ -252,6 +255,8 @@ def save_free_meal(
     plan = _active_plan_for_date(db, user_id, entry_date)
     if plan is None:
         raise TrackingError("ACTIVE_PLAN_REQUIRED")
+    if entry_date != plan.start_date:
+        require_full_plan_access(db, user_id, NUTRITION)
     day_index = nutrition_pattern_day_index(plan.start_date, entry_date)
     day = next((candidate for candidate in plan.days if candidate.day_index == day_index), None)
     meal = (
@@ -458,6 +463,8 @@ def adjust_planned_meal(
     plan = _active_plan_for_date(db, user_id, entry_date)
     if plan is None:
         raise TrackingError("ACTIVE_PLAN_REQUIRED")
+    if entry_date != plan.start_date:
+        require_full_plan_access(db, user_id, NUTRITION)
     day_index = nutrition_pattern_day_index(plan.start_date, entry_date)
     day = next((candidate for candidate in plan.days if candidate.day_index == day_index), None)
     meal = (

@@ -93,7 +93,7 @@ export function PublicQuestionFrame({
         <>
           {!onRegisterBack && (
             <Pressable
-              accessibilityLabel="بازگشت"
+              accessibilityLabel="برگشت"
               accessibilityRole="button"
               onPress={onBack}
               style={styles.backButton}

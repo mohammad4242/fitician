@@ -165,7 +165,7 @@ test("shows the shared member error when exercise details are unavailable", asyn
 
   renderDetail();
 
-  expect(await screen.findByText("حرکت موردنظر پیدا نشد.")).toBeTruthy();
+  expect(await screen.findByText("این حرکت رو پیدا نکردیم. می‌تونی به فهرست حرکت‌ها برگردی.")).toBeTruthy();
   expect(screen.queryByText("private exercise detail")).toBeNull();
 });
 

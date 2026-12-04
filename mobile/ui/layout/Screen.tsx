@@ -33,6 +33,7 @@ export interface ScreenProps {
   readonly keyboardDismissMode?: ScrollViewProps["keyboardDismissMode"];
   readonly keyboardVerticalOffset?: number;
   readonly scrollRef?: RefObject<ScrollView | null>;
+  readonly onScroll?: ScrollViewProps["onScroll"];
   readonly scroll?: boolean;
   readonly style?: StyleProp<ViewStyle>;
 }
@@ -47,6 +48,7 @@ export function Screen({
   keyboardDismissMode = "on-drag",
   keyboardVerticalOffset,
   scrollRef,
+  onScroll,
   scroll = true,
   style,
 }: ScreenProps) {
@@ -86,6 +88,8 @@ export function Screen({
     <ScrollView
       {...scrollProps}
       ref={scrollRef}
+      onScroll={onScroll}
+      scrollEventThrottle={onScroll ? 32 : undefined}
     >
       {children}
     </ScrollView>

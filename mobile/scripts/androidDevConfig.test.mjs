@@ -85,3 +85,22 @@ test("Metro watches the shared onboarding modules used by Android DEV", () => {
 
   assert.ok(watchFolders.includes(fileURLToPath(new URL("../../onboarding", import.meta.url))));
 });
+
+test("the Android DEV client can target a separate backend on the same Tailnet host", () => {
+  const config = JSON.parse(execFileSync(process.execPath, [
+    "../node_modules/expo/bin/cli", "config", "--json",
+  ], {
+    cwd: mobileRoot,
+    env: {
+      ...process.env,
+      APP_VARIANT: "development",
+      FITICIAN_ANDROID_DEV: "1",
+      FITICIAN_ANDROID_DEV_API_PORT: "8003",
+      EXPO_NO_DOTENV: "1",
+    },
+    encoding: "utf8",
+  }));
+
+  assert.equal(config.extra.apiBaseUrl, "http://100.97.78.5:8003");
+  assert.equal(config.extra.frontendOrigin, "http://100.97.78.5:5174");
+});

@@ -1,3 +1,4 @@
+import { usePlanPickerScroll } from "../../../billing/PlanPicker";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
@@ -11,6 +12,7 @@ import { NutritionPlanSection } from "../../../nutrition/NutritionPlanSection";
 import { createNutritionApi } from "../../../nutrition/nutritionApi";
 
 export default function MemberNutritionPlanRoute() {
+  const pickerScroll = usePlanPickerScroll();
   const auth = useMobileAuth();
   const api = useMemo(() => createNutritionApi(auth.request), [auth.request]);
   const safetyQuery = useQuery({
@@ -24,7 +26,7 @@ export default function MemberNutritionPlanRoute() {
 
   return (
     <RouteGuard kind="member" requiredCapability="nutrition">
-      <Screen contentWidth="reading">
+      <Screen contentWidth="reading" onScroll={pickerScroll.onScroll} scrollRef={pickerScroll.scrollRef}>
         <PageHeading
           compact
           eyebrow="تغذیه"
@@ -34,7 +36,7 @@ export default function MemberNutritionPlanRoute() {
         {safetyState.status === "loading" ? <Skeleton height={180} /> : null}
         {safetyState.status === "error" ? <Notice message={safetyState.error.message} variant="danger" /> : null}
         {safetyState.status !== "loading" && safetyState.status !== "error" ? (
-          <NutritionPlanSection safety={safetyQuery.data ?? null} />
+          <NutritionPlanSection scroll={pickerScroll} origin="nutrition-plan" safety={safetyQuery.data ?? null} />
         ) : null}
       </Screen>
     </RouteGuard>

@@ -254,7 +254,7 @@ function NormalizedResult({ analysis }: { readonly analysis: BodyAnalysis }) {
       <Card style={styles.card}>
         <Text style={styles.cardTitle}>خلاصه تحلیل</Text>
         <Text style={styles.body}>اعتماد کلی: {formatPercent(result.overall_confidence)}</Text>
-        <Text style={styles.muted}>نتیجهٔ استاندارد و اعتبارسنجی‌شدهٔ این تحلیل نمایش داده می‌شود.</Text>
+        <Text style={styles.muted}>اینجا نتیجه‌ای رو می‌بینی که بررسی‌های اعتبارسنجی رو گذرونده.</Text>
       </Card>
       {result.findings.slice(0, 13).map((finding) => (
         <Card key={finding.body_area} style={styles.card}>

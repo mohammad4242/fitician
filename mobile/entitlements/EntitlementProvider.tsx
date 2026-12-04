@@ -9,12 +9,15 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppState } from "react-native";
+import { onlineManager } from "@tanstack/react-query";
 
 import type {
   EntitlementCode,
   EntitlementSnapshot,
   QuotaStatus,
 } from "@fitician/core/entitlements";
+import { nextAccessGrantExpiry } from "@fitician/core/entitlements";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { createEntitlementApi } from "./entitlementApi";
@@ -25,6 +28,7 @@ export interface EntitlementContextValue {
   readonly error: unknown | null;
   readonly retry: () => void;
   readonly refresh: () => void;
+  readonly refreshAndWait?: () => Promise<void>;
   readonly hasEntitlement: (entitlement: EntitlementCode) => boolean;
   readonly quotaFor: (entitlement: EntitlementCode) => QuotaStatus | null;
 }
@@ -47,6 +51,17 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
   const requestGeneration = useRef(0);
   const loadedUserId = useRef<string | null>(null);
   const inFlightRequest = useRef<InFlightRequest | null>(null);
+  const refreshResolvers = useRef<Array<() => void>>([]);
+
+  const refresh = useCallback(() => {
+    if (userId === null) return Promise.resolve();
+    const completion = new Promise<void>((resolve) => {
+      refreshResolvers.current.push(resolve);
+    });
+    setRetryAttempt((attempt) => attempt + 1);
+    return completion;
+  }, [userId]);
+
 
   useEffect(() => {
     const generation = ++requestGeneration.current;
@@ -58,6 +73,7 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
       setSnapshot(null);
       setError(null);
       setLoading(false);
+      refreshResolvers.current.splice(0).forEach((resolve) => resolve());
       return () => {
         active = false;
       };
@@ -101,6 +117,7 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
         }
         if (active && generation === requestGeneration.current) {
           setLoading(false);
+          refreshResolvers.current.splice(0).forEach((resolve) => resolve());
         }
       });
 
@@ -109,22 +126,43 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
     };
   }, [api, retryAttempt, userId]);
 
-  const retry = useCallback(() => {
-    setRetryAttempt((attempt) => attempt + 1);
-  }, []);
+  const retry = useCallback(() => { void refresh(); }, [refresh]);
+  const memberSnapshot = loadedUserId.current === userId ? snapshot : null;
+  const expiresAt = nextAccessGrantExpiry(memberSnapshot);
+  const currentSnapshot = expiresAt !== null && Date.now() >= expiresAt ? null : memberSnapshot;
+
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const timer = setTimeout(retry, Math.max(0, Math.min(2_147_483_647, expiresAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [expiresAt, memberSnapshot, retry]);
+
+  useEffect(() => {
+    if (userId === null) return;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") retry();
+    });
+    const unsubscribe = onlineManager.subscribe((online) => { if (online) retry(); });
+    return () => {
+      subscription.remove();
+      unsubscribe();
+    };
+  }, [retry, userId]);
+
   const value = useMemo<EntitlementContextValue>(
     () => ({
-      snapshot,
+      snapshot: currentSnapshot,
       loading,
       error,
       retry,
       refresh: retry,
-      hasEntitlement: (entitlement) => snapshot?.entitlements.granted.includes(entitlement) ?? false,
-      quotaFor: (entitlement) => snapshot?.entitlements.quotas.find(
+      refreshAndWait: refresh,
+      hasEntitlement: (entitlement) => currentSnapshot?.entitlements.granted.includes(entitlement) ?? false,
+      quotaFor: (entitlement) => currentSnapshot?.entitlements.quotas.find(
         (quota) => quota.entitlement === entitlement,
       ) ?? null,
     }),
-    [error, loading, retry, snapshot],
+    [currentSnapshot, error, loading, refresh, retry],
   );
 
   return <EntitlementContext.Provider value={value}>{children}</EntitlementContext.Provider>;

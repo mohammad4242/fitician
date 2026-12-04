@@ -46,6 +46,30 @@ function Probe() {
 
 afterEach(() => vi.restoreAllMocks());
 
+it("drops expired access while revalidating the grant", async () => {
+  vi.useFakeTimers();
+  try {
+    vi.spyOn(auth, "useAuth").mockReturnValue({ user: authUser } as ReturnType<typeof auth.useAuth>);
+    const now = Date.now();
+    const read = vi.spyOn(api, "getEntitlementSnapshot").mockResolvedValueOnce({
+      ...snapshot,
+      grants: [{
+        id: "grant-1", package_code: "training", source: "subscription", term_weeks: 4,
+        starts_at: new Date(now - 1000).toISOString(), ends_at: new Date(now + 1000).toISOString(), revoked_at: null,
+      }],
+    }).mockReturnValueOnce(new Promise(() => {}));
+    render(<EntitlementProvider><Probe /></EntitlementProvider>);
+    await act(async () => {});
+    expect(screen.getByText("can-generate")).toBeInTheDocument();
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("locked")).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
 it("loads once per signed-in user and exposes capability/quota helpers", async () => {
   vi.spyOn(auth, "useAuth").mockReturnValue({ user: authUser } as ReturnType<typeof auth.useAuth>);
   const getSnapshot = vi.spyOn(api, "getEntitlementSnapshot").mockResolvedValue(snapshot);

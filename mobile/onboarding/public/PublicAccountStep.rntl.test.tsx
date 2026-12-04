@@ -78,17 +78,17 @@ test("matches the Web final account hierarchy and email registration handoff", a
   renderAccount(onAuthenticated, onEdit);
 
   expect(screen.getByText("آخرین قدم")).toBeTruthy();
-  expect(screen.getByRole("header", { name: "حالا حسابت را بساز" })).toBeTruthy();
-  expect(screen.getByText("مسیر امن انتقال اطلاعات")).toBeTruthy();
+  expect(screen.getByRole("header", { name: "حالا حسابت رو بساز" })).toBeTruthy();
+  expect(screen.getByText("جواب‌هات کجا می‌مونن؟")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Apple به‌زودی" })).toBeDisabled();
 
-  fireEvent.press(screen.getByRole("button", { name: "بازگشت و ویرایش پاسخ‌ها" }));
+  fireEvent.press(screen.getByRole("button", { name: "ویرایش" }));
   expect(onEdit).toHaveBeenCalledTimes(1);
 
   fireEvent.changeText(screen.getAllByLabelText("ایمیل")[1], "person@example.com");
   fireEvent.changeText(screen.getByLabelText("رمز عبور"), "abcdefgh");
   fireEvent.changeText(screen.getByLabelText("تکرار رمز عبور"), "abcdefgh");
-  fireEvent.press(screen.getByRole("button", { name: "ساخت حساب و ذخیره پاسخ‌ها" }));
+  fireEvent.press(screen.getByRole("button", { name: "حساب بساز و جواب‌ها رو ذخیره کن" }));
 
   await waitFor(() => expect(mockAuth.register).toHaveBeenCalledWith({ email: "person@example.com", password: "abcdefgh" }));
   expect(onAuthenticated).toHaveBeenCalledTimes(1);
@@ -109,14 +109,14 @@ test("supports existing-account login, Google, and inline phone OTP resend", asy
     const onAuthenticated = jest.fn();
     renderAccount(onAuthenticated);
 
-    fireEvent.press(screen.getByRole("button", { name: "قبلاً حساب ساخته‌ام" }));
+    fireEvent.press(screen.getByRole("button", { name: "از قبل حساب دارم" }));
     expect(screen.queryByLabelText("تکرار رمز عبور")).toBeNull();
     fireEvent.changeText(screen.getAllByLabelText("ایمیل")[1], "person@example.com");
     fireEvent.changeText(screen.getByLabelText("رمز عبور"), "abcdefgh");
-    fireEvent.press(screen.getByRole("button", { name: "ورود و ذخیره پاسخ‌ها" }));
+    fireEvent.press(screen.getByRole("button", { name: "وارد شو و جواب‌ها رو ذخیره کن" }));
     await waitFor(() => expect(mockAuth.signInWithPassword).toHaveBeenCalledWith({ email: "person@example.com", password: "abcdefgh" }));
 
-    fireEvent.press(screen.getByRole("tab", { name: "شماره تلفن" }));
+    fireEvent.press(screen.getByRole("tab", { name: "موبایل" }));
     fireEvent.changeText(screen.getByPlaceholderText("۰۹۱۲۳۴۵۶۷۸۹"), "09123456789");
     fireEvent.press(screen.getByRole("button", { name: "ارسال کد ورود" }));
     await waitFor(() => expect(screen.getByLabelText("کد ورود")).toBeTruthy());
@@ -128,7 +128,7 @@ test("supports existing-account login, Google, and inline phone OTP resend", asy
     await waitFor(() => expect(mockAuth.sendPhoneOtp).toHaveBeenCalledTimes(2));
 
     fireEvent.changeText(screen.getByLabelText("کد ورود"), "123456");
-    fireEvent.press(screen.getByRole("button", { name: "تأیید و ذخیره پاسخ‌ها" }));
+    fireEvent.press(screen.getByRole("button", { name: "تأیید کد و ذخیره جواب‌ها" }));
     await waitFor(() => expect(mockAuth.verifyPhoneOtp).toHaveBeenCalledWith("09123456789", "123456"));
 
     fireEvent.press(screen.getByRole("tab", { name: "ایمیل" }));
@@ -175,13 +175,13 @@ test("restored public registration uses a scroll container and content-height ac
   expect(surfaceStyle.flex).toBeUndefined();
   expect(surfaceStyle.justifyContent).toBe("flex-start");
 
-  fireEvent.press(screen.getByRole("tab", { name: "شماره تلفن" }));
+  fireEvent.press(screen.getByRole("tab", { name: "موبایل" }));
   fireEvent.changeText(screen.getByPlaceholderText("۰۹۱۲۳۴۵۶۷۸۹"), "09123456789");
   fireEvent.press(screen.getByRole("button", { name: "ارسال کد ورود" }));
   await screen.findByLabelText("کد ورود");
   expect(screen.getByLabelText("کد ورود").props.autoFocus).toBe(true);
   fireEvent.changeText(screen.getByLabelText("کد ورود"), "123456");
-  fireEvent.press(screen.getByRole("button", { name: "تأیید و ذخیره پاسخ‌ها" }));
+  fireEvent.press(screen.getByRole("button", { name: "تأیید کد و ذخیره جواب‌ها" }));
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith({ pathname: "/onboarding", params: { source: "public-onboarding" } }));
   expect(mockLoadDraft).toHaveBeenCalledTimes(1);
 });
@@ -190,11 +190,11 @@ test("keeps phone verification retryable after validation and backend errors", a
   const onAuthenticated = jest.fn();
   mockAuth.verifyPhoneOtp.mockRejectedValueOnce(new Error("network unavailable"));
   renderAccount(onAuthenticated);
-  fireEvent.press(screen.getByRole("tab", { name: "شماره تلفن" }));
+  fireEvent.press(screen.getByRole("tab", { name: "موبایل" }));
   fireEvent.changeText(screen.getByPlaceholderText("۰۹۱۲۳۴۵۶۷۸۹"), "09123456789");
   fireEvent.press(screen.getByRole("button", { name: "ارسال کد ورود" }));
   await screen.findByLabelText("کد ورود");
-  const confirm = () => screen.getByRole("button", { name: "تأیید و ذخیره پاسخ‌ها" });
+  const confirm = () => screen.getByRole("button", { name: "تأیید کد و ذخیره جواب‌ها" });
   fireEvent.press(confirm());
   expect(mockAuth.verifyPhoneOtp).not.toHaveBeenCalled();
   expect(onAuthenticated).not.toHaveBeenCalled();

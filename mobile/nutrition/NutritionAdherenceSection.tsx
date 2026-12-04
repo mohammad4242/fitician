@@ -192,7 +192,7 @@ function AdherenceBody({
     <View style={styles.body}>
       <Text style={styles.bodyText}>دقت ثبت، وضعیت وعده‌ها و فاصله مصرف واقعی از برنامه را در یک بازه ببین.</Text>
       {adherenceState === "offline" || adherenceState === "stale" ? (
-        <Notice message="آخرین روند ذخیره‌شده نمایش داده می‌شود." variant="offline" />
+        <Notice message="آخرین نسخه ذخیره‌شده روندت رو می‌بینی." variant="offline" />
       ) : null}
       {adherence.days.length === 0 ? (
         <EmptyState title="روندی برای این بازه نیست">با ثبت وعده‌ها و وضعیت روز، روند پایبندی ساخته می‌شود.</EmptyState>
@@ -208,7 +208,7 @@ function AdherenceBody({
       <View style={styles.historyBlock}>
         <Text style={styles.cardSubtitle}>تاریخچه ثبت‌ها</Text>
         {historyState === "error" && history.length === 0 ? (
-          <Notice actionLabel="تلاش دوباره" message={historyError ?? "تاریخچه ثبت‌ها دریافت نشد."} onAction={() => void historyQuery.refetch()} variant="danger" />
+          <Notice actionLabel="تلاش دوباره" message={historyError ?? "نتونستیم ثبت‌های قبلی‌ات رو بگیریم. دوباره امتحان کن."} onAction={() => void historyQuery.refetch()} variant="danger" />
         ) : history.length === 0 ? (
           <Text style={styles.bodyText}>در این بازه ثبتی وجود ندارد.</Text>
         ) : (

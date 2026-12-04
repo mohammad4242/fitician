@@ -126,3 +126,8 @@ export function useAuth(): AuthContextValue {
 export function useAuthIdentity(): string | null {
   return useContext(AuthContext)?.user?.id ?? null;
 }
+
+
+export function useAuthIsAdmin(): boolean {
+  return useContext(AuthContext)?.user?.is_admin === true;
+}

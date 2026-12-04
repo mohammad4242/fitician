@@ -8,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.auth.cookies import require_trusted_origin
+from app.entitlements.plan_preview import TRAINING, has_full_plan_access
 from app.profile.models import UserProfile
 from app.profile.photo import authorized_profile_photo_url
 from app.profile.review_summary import build_review_profile_summary
@@ -45,7 +46,7 @@ from app.workouts.candidate_selector import (
     current_generation_profile,
     exercise_is_eligible_for_profile,
 )
-from app.workouts.router import to_plan_response
+from app.workouts.router import to_member_plan_response, to_plan_response
 
 router = APIRouter(prefix="/api/v1/coach/workout-reviews", tags=["coach-workout-reviews"])
 member_router = APIRouter(prefix="/api/v1/workout-reviews", tags=["workout-reviews"])
@@ -365,8 +366,9 @@ def _member_detail_response(
     review: WorkoutPlanReview,
 ) -> WorkoutReviewMemberDetailResponse:
     proposed = review.proposed_plan
+    full = has_full_plan_access(db, review.user_id, TRAINING)
     difference_summary: list[dict[str, object]] = []
-    if proposed is not None and review.claimed_by_user_id is not None:
+    if full and proposed is not None and review.claimed_by_user_id is not None:
         difference_summary = build_coach_diff(
             review.source_plan,
             proposed,
@@ -382,10 +384,10 @@ def _member_detail_response(
         source_plan_id=review.source_plan_id,
         status=review.status,
         draft_revision=review.draft_revision,
-        coach_note=review.coach_note,
+        coach_note=review.coach_note if full else None,
         member_rejection_note=review.member_rejection_note,
-        source_plan=to_plan_response(review.source_plan, db=db),
-        proposed_plan=to_plan_response(proposed, db=db) if proposed is not None else None,
+        source_plan=to_member_plan_response(db, review.source_plan),
+        proposed_plan=to_member_plan_response(db, proposed) if proposed is not None else None,
         difference_summary=difference_summary,
         coach_display_name=_coach_display_name(db, review.claimed_by_user_id),
     )

@@ -6,6 +6,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.entitlements.plan_preview import TRAINING, has_full_plan_access, require_full_plan_access
 from app.exercises.enums import MuscleGroup
 from app.exercises.models import ExerciseAlternative
 from app.profile.enums import FitnessGoal, TrainingLocation
@@ -192,12 +193,19 @@ def workout_cycle_start_date(
     return local_date_for_timezone(timezone_name, now=cycle.started_at)
 
 
-def get_actionable_workout_session(cycle: WorkoutCycle) -> WorkoutCycleSession | None:
+def is_preview_session(session: WorkoutCycleSession) -> bool:
+    return session.week_number == 1 and session.workout_day.day_number == 1
+
+
+def get_actionable_workout_session(
+    cycle: WorkoutCycle, *, preview: bool = False
+) -> WorkoutCycleSession | None:
     return min(
         (
             session
             for session in cycle.sessions
             if session.status is WorkoutCycleSessionStatus.SCHEDULED
+            and (not preview or is_preview_session(session))
         ),
         key=lambda session: session.session_number,
         default=None,
@@ -230,7 +238,9 @@ def _ensure_actionable_session(
     now: datetime | None,
     require_due: bool,
 ) -> None:
-    actionable = get_actionable_workout_session(session.cycle)
+    actionable = get_actionable_workout_session(
+        session.cycle, preview=not has_full_plan_access(db, user_id, TRAINING)
+    )
     local_date = _cycle_local_date(db, user_id=user_id, cycle=session.cycle, now=now)
     if (
         actionable is None
@@ -1126,6 +1136,8 @@ def _locked_current_session(
     )
     if session is None:
         raise WorkoutCycleSessionNotFoundError
+    if not is_preview_session(session):
+        require_full_plan_access(db, user_id, TRAINING)
     return session
 
 
@@ -1250,8 +1262,16 @@ def reschedule_current_cycle_session(
     if scheduled_date in terminal_dates:
         raise WorkoutCycleSessionDateConflictError
 
+    preview = not has_full_plan_access(db, user_id, TRAINING)
+    if preview and any(
+        item.id != session.id and item.scheduled_date == scheduled_date for item in all_sessions
+    ):
+        raise WorkoutCycleSessionDateConflictError
     unresolved = [
-        item for item in all_sessions if item.status is WorkoutCycleSessionStatus.SCHEDULED
+        item
+        for item in all_sessions
+        if item.status is WorkoutCycleSessionStatus.SCHEDULED
+        and (not preview or item.id == session.id)
     ]
     if not unresolved or unresolved[0].id != session.id:
         raise WorkoutCycleSessionNotActionableError("Workout cycle session is not actionable")

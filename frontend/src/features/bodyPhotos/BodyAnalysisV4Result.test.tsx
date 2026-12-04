@@ -179,7 +179,7 @@ it("renders key weaknesses and key strengths summary cards", async () => {
   expect(screen.getByRole("heading", { name: /key strengths|important strengths/i })).toBeInTheDocument();
 
   await user.click(screen.getByRole("tab", { name: /progress & reviews|روند و تخصصی/i }));
-  expect(screen.getByText(/AI analysis can be wrong/i)).toBeInTheDocument();
+  expect(screen.getByText(/AI produced this analysis and can make mistakes/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/Coach review pending/i)).toBeInTheDocument();
   expect(screen.getByLabelText(/Doctor review pending/i)).toBeInTheDocument();
 });

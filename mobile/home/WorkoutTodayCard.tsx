@@ -95,23 +95,23 @@ export function WorkoutTodayCard({ day, errorMessage, state, summary }: WorkoutT
           ) : null}
           {timelineState === "completed" ? (
             <Text style={styles.stateText}>
-              تمرین امروز کامل شد{nextSession ? ` · بعدی: ${formatWorkoutDate(nextSession.scheduled_date)}` : ""}
+              تمرین امروزت تموم شد{nextSession ? ` · بعدی: ${formatWorkoutDate(nextSession.scheduled_date)}` : ""}
             </Text>
           ) : null}
           {timelineState === "legacy" ? (
             <Text style={styles.stateText}>اطلاعات دقیق جلسه‌های روزانه برای این برنامه قدیمی در دسترس نیست.</Text>
           ) : null}
           {timelineState === "ready" ? (
-            <Text style={styles.stateText}>تاریخ شروع را از بخش تمرین انتخاب کن.</Text>
+            <Text style={styles.stateText}>تاریخ شروع رو از بخش تمرین انتخاب کن.</Text>
           ) : null}
           {timelineState === "scheduled" ? (
-            <Text style={styles.stateText}>با رسیدن تاریخ شروع، جلسه‌های برنامه نمایش داده می‌شوند.</Text>
+            <Text style={styles.stateText}>وقتی تاریخ شروع برسه، جلسه‌هات رو همین‌جا می‌بینی.</Text>
           ) : null}
           {timelineState === undefined && state === "error" ? (
-            <Text style={styles.stateText}>{errorMessage ?? "دریافت برنامه انجام نشد؛ از بخش تمرین دوباره تلاش کن."}</Text>
+            <Text style={styles.stateText}>{errorMessage ?? "نتونستیم برنامه‌ات رو بگیریم. توی بخش تمرین دوباره امتحان کن."}</Text>
           ) : null}
           {timelineState === undefined && state === "locked" ? (
-            <Text style={styles.stateText}>برنامه‌ای وجود ندارد؛ ساخت برنامه با دسترسی فعلی ممکن نیست.</Text>
+            <Text style={styles.stateText}>هنوز برنامه تمرینی نداری. ساخت برنامه در بسته فعلی‌ات در دسترس نیست.</Text>
           ) : null}
           <Button
             label={timelineState === "ready" ? "شروع برنامه" : canStart ? "شروع تمرین" : state === "locked" ? "مشاهده وضعیت دسترسی" : "مشاهده برنامه"}
@@ -133,11 +133,11 @@ function formatWorkoutDate(value: string): string {
 }
 
 function emptyMediaMessage(timelineState: HomeWorkoutSummary["state"] | undefined, state: WorkoutHomeState): string {
-  if (timelineState === "ready") return "برنامه آماده است؛ تاریخ شروع را انتخاب کن.";
-  if (timelineState === "rest") return "امروز روز استراحت است.";
+  if (timelineState === "ready") return "تاریخ شروع رو انتخاب کن تا بریم سراغ اولین جلسه.";
+  if (timelineState === "rest") return "بدنت به استراحت هم نیاز داره. امروز برای ریکاوری وقت بذار.";
   if (timelineState === "legacy") return "جزئیات دقیق جلسه‌های این برنامه قدیمی در دسترس نیست.";
   if (state === "locked") return "برای ساخت برنامه تمرینی، دسترسی فعال لازم است.";
-  return "جلسه بعدی پس از آماده‌شدن برنامه اینجا دیده می‌شود.";
+  return "وقتی برنامه آماده بشه، جلسه بعدی‌ات رو همین‌جا می‌بینی.";
 }
 
 function timelineStateLabel(state: HomeWorkoutSummary["state"]): string {
@@ -152,11 +152,11 @@ function timelineStateLabel(state: HomeWorkoutSummary["state"]): string {
 }
 
 function timelineTitle(state: HomeWorkoutSummary["state"]): string {
-  if (state === "ready") return "برنامه آماده شروع است";
+  if (state === "ready") return "برنامه‌ات آماده‌ست";
   if (state === "scheduled") return "شروع برنامه زمان‌بندی شده است";
   if (state === "rest") return "روز استراحت";
   if (state === "legacy") return "برنامه تمرینی";
-  if (state === "completed") return "تمرین امروز کامل شد";
+  if (state === "completed") return "تمرین امروزت تموم شد";
   return "تمرین امروز";
 }
 

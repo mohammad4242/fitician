@@ -49,11 +49,11 @@ export function NutritionExerciseQuestions({ initialValue, fitnessGoal, onBack, 
   const question = questions[Math.min(index, questions.length - 1)];
   const l = (fa: string, en: string) => language === "en" ? en : fa;
   const titles = {
-    trains: l("در حال حاضر تمرین منظم داری؟", "Do you currently train regularly?"),
-    type: l("نوع اصلی تمرینت چیست؟", "What is your main type of exercise?"),
-    days: l("چند روز در هفته تمرین می‌کنی؟", "How many days do you train each week?"),
-    duration: l("هر جلسه معمولاً چقدر طول می‌کشد؟", "How long is a typical session?"),
-    intensity: l("شدت معمول تمرینت چقدر است؟", "What is your usual training intensity?"),
+    trains: l("این روزها منظم تمرین می‌کنی؟", "Do you currently train regularly?"),
+    type: l("بیشتر چه جور تمرینی می‌کنی؟", "What is your main type of exercise?"),
+    days: l("معمولاً هفته‌ای چند روز تمرین می‌کنی؟", "How many days do you train each week?"),
+    duration: l("هر جلسه معمولاً چقدر طول می‌کشه؟", "How long is a typical session?"),
+    intensity: l("معمولاً چقدر پرفشار تمرین می‌کنی؟", "What is your usual training intensity?"),
   } as const;
 
   function submit(event: FormEvent) {
@@ -90,13 +90,13 @@ export function NutritionExerciseQuestions({ initialValue, fitnessGoal, onBack, 
 
   return (
     <section className="guided-question" aria-labelledby="nutrition-exercise-title">
-      <OnboardingBackAction label={l("بازگشت", "Back")} onBack={handleBack} />
+      <OnboardingBackAction label={l("برگشت", "Back")} onBack={handleBack} />
       <div className="public-onboarding-progress">
-        <span>{l(`تمرین ${index + 1} از ${questions.length}`, `Exercise ${index + 1} of ${questions.length}`)}</span>
+        <span>{l(`تمرین ${(index + 1).toLocaleString("fa-IR")} از ${questions.length.toLocaleString("fa-IR")}`, `Exercise ${index + 1} of ${questions.length}`)}</span>
         <progress value={index + 1} max={questions.length} />
       </div>
       <h1 className="fitician-display" id="nutrition-exercise-title">{titles[question]}</h1>
-      <p>{l("فقط همین اطلاعات برای جلوگیری از دوباره‌شماری انرژی لازم است.", "We only use these details to avoid double-counting your energy needs.")}</p>
+      <p>{l("این جواب‌ها کمک می‌کنن انرژی تمرینت رو دوبار حساب نکنیم.", "We only use these details to avoid double-counting your energy needs.")}</p>
       <form className="guided-question__form" onSubmit={submit}>
         <div className="guided-choice-grid">
           {question === "trains" && (
@@ -187,7 +187,7 @@ export function NutritionExerciseQuestions({ initialValue, fitnessGoal, onBack, 
           ))}
         </div>
         {blockedGoal && (
-          <p role="alert">{l("برای این هدف باید هدفت را تغییر بدهی یا مسیر تمرینی را انتخاب کنی.", "For this goal, choose a different goal or select a training path.")}</p>
+          <p role="alert">{l("برای ادامه، یه هدف دیگه یا مسیر تمرین رو انتخاب کن.", "For this goal, choose a different goal or select a training path.")}</p>
         )}
       </form>
     </section>

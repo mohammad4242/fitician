@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react-native";
+import { fireEvent, render, screen, within } from "@testing-library/react-native";
 import { expect, jest, test } from "@jest/globals";
 import React from "react";
 import { Circle } from "react-native-svg";
@@ -13,14 +13,18 @@ import { fiticianTokens } from "../ui/tokens";
 
 const mockPush = jest.fn();
 
-function findAncestorStyle(node: ReactTestInstance, key: string): Record<string, unknown> {
+function findAncestorWithStyle(node: ReactTestInstance, key: string): ReactTestInstance {
   let current = node.parent;
   while (current !== null) {
     const style = StyleSheet.flatten(current.props.style) as Record<string, unknown> | undefined;
-    if (style?.[key] !== undefined) return style;
+    if (style?.[key] !== undefined) return current;
     current = current.parent;
   }
   throw new Error(`Ancestor style ${key} not found`);
+}
+
+function findAncestorStyle(node: ReactTestInstance, key: string): Record<string, unknown> {
+  return StyleSheet.flatten(findAncestorWithStyle(node, key).props.style) as Record<string, unknown>;
 }
 
 function findAncestorStyleWithFlexDirection(node: ReactTestInstance): Record<string, unknown> {
@@ -113,10 +117,20 @@ test("shows target calories and estimated expenditure without tracked calories",
 
   expect(screen.queryByText("۷۵۰")).toBeNull();
   expect(screen.queryByText("مصرف امروز")).toBeNull();
-  expect(screen.getByText("۲٬۰۰۰")).toBeTruthy();
-  expect(screen.getByText("هدف کالری روزانه")).toBeTruthy();
-  expect(screen.getByText("۲٬۵۵۷")).toBeTruthy();
-  expect(screen.getByText("مصرف تقریبی روزانه")).toBeTruthy();
+  for (const text of ["۲٬۰۰۰", "کالری هدف"]) {
+    expect(screen.getByText(text)).toHaveStyle({ color: fiticianTokens.colors.success });
+  }
+  for (const text of ["۲٬۵۵۷", "کالری مورد نیاز فعلی"]) {
+    expect(screen.getByText(text)).toHaveStyle({ color: fiticianTokens.colors.danger });
+  }
+  for (const [label, value] of [["پروتئین", "۱۳۰ g"], ["کربوهیدرات", "۱۸۰ g"], ["چربی", "۶۲ g"]]) {
+    const heading = screen.getByText(label);
+    const column = findAncestorWithStyle(heading, "flex");
+    const firstItem = column.children[0];
+    expect(typeof firstItem !== "string" && within(firstItem).queryByText(label) !== null).toBe(true);
+    expect(within(column).getByText(value)).toBeTruthy();
+    expect(findAncestorStyle(heading, "flexDirection")).toMatchObject({ direction: "rtl", flexDirection: "row" });
+  }
   expect(findAncestorStyle(screen.getByText("تغذیه روزانه"), "flexDirection")).toMatchObject({ flexDirection: "row" });
 });
 
@@ -158,7 +172,7 @@ test("omits estimated daily expenditure when the estimate has no TDEE", () => {
     />,
   );
 
-  expect(screen.queryByText("مصرف تقریبی روزانه")).toBeNull();
+  expect(screen.queryByText("کالری مورد نیاز فعلی")).toBeNull();
 });
 
 test("does not render a decorative empty day number or stale snapshot sentence", () => {

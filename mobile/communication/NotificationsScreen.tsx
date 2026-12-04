@@ -29,7 +29,7 @@ export function NotificationsScreen() {
     if (!identity) return;
     void Promise.all([api.inbox(), api.preferences()]).then(([items, preferences]) => {
       if (epoch.current === current) { setInbox(items); setSettings(preferences); }
-    }).catch(() => { if (epoch.current === current) setError("دریافت اعلان‌ها ناموفق بود."); });
+    }).catch(() => { if (epoch.current === current) setError("نتونستیم اعلان‌هات رو بگیریم. دوباره امتحان کن."); });
     const timer = setInterval(() => {
       if (AppState.currentState === "active") void api.inbox().then(page => {
         if (epoch.current === current) setInbox(previous => previous ? { ...page, older_cursor: previous.older_cursor, items: [...page.items, ...previous.items.filter(item => !page.items.some(next => next.id === item.id))] } : page);
@@ -42,8 +42,8 @@ export function NotificationsScreen() {
     setRegistration("در حال بررسی مجوز…");
     try {
       const result = await registerNotifications({ prepare: prepareNotifications, getToken: getNativePushToken, register: async token => { await createNotificationApi(auth.request).registerCurrentDevice(token.token, token.provider); } });
-      if (epoch.current === current) setRegistration(result === "registered" ? "دستگاه برای دریافت اعلان ثبت شد." : result === "permission_denied" ? "مجوز اعلان داده نشده؛ تنظیمات گوشی را بررسی کن." : "شناسه اعلان دستگاه دریافت نشد.");
-    } catch { if (epoch.current === current) setRegistration("فعال‌سازی اعلان گوشی ناموفق بود."); }
+      if (epoch.current === current) setRegistration(result === "registered" ? "گوشی‌ات برای دریافت اعلان ثبت شد." : result === "permission_denied" ? "اجازه اعلان فعال نیست. تنظیمات گوشی رو بررسی کن." : "شناسه اعلان دستگاه دریافت نشد.");
+    } catch { if (epoch.current === current) setRegistration("نتونستیم اعلان گوشی رو فعال کنیم. دوباره امتحان کن."); }
   }
   async function save() {
     if (!settings || busy) return;
@@ -61,18 +61,18 @@ export function NotificationsScreen() {
     try {
       await api.readNotification(id);
       if (epoch.current === current) setInbox(previous => previous ? { ...previous, unread_count: Math.max(0, previous.unread_count - (previous.items.find(i => i.id === id)?.read_at ? 0 : 1)), items: previous.items.map(i => i.id === id ? { ...i, read_at: new Date().toISOString() } : i) } : previous);
-    } catch { if (epoch.current === current) setError("ثبت خواندن اعلان ناموفق بود."); }
+    } catch { if (epoch.current === current) setError("نتونستیم اعلان رو به‌عنوان خوانده‌شده ثبت کنیم. دوباره امتحان کن."); }
   }
   async function older() {
     if (!inbox?.older_cursor) return;
     const current = epoch.current;
     try { const page = await api.inbox(inbox.older_cursor); if (epoch.current === current) setInbox(previous => previous ? { ...page, items: [...previous.items, ...page.items.filter(i => !previous.items.some(p => p.id === i.id))] } : page); }
-    catch { if (epoch.current === current) setError("دریافت اعلان‌های قبلی ناموفق بود."); }
+    catch { if (epoch.current === current) setError("اعلان‌های قبلی باز نشدن. دوباره امتحان کن."); }
   }
   return <Screen><PageHeading title={`اعلان‌ها و یادآوری‌ها${inbox?.unread_count ? ` (${inbox.unread_count})` : ""}`} />
     {error && <><Text accessibilityRole="alert" style={{ color: fiticianTokens.colors.danger }}>{error}</Text><Button label="تلاش دوباره" onPress={() => setAttempt(value => value + 1)} /></>}
     {!inbox && !error && <Text>در حال دریافت…</Text>}
-    {inbox?.items.length === 0 && <Text>اعلانی وجود ندارد.</Text>}
+    {inbox?.items.length === 0 && <Text>هنوز اعلانی نداری.</Text>}
     {inbox?.items.map(item => {
       const data = item.payload.data as Record<string, unknown> | undefined;
       const destination = supportTicketDestination(item.event_type,data,"mobile") ?? (item.event_type === "program_message" && (data?.kind === "workout" || data?.kind === "nutrition") && typeof data.review_id === "string" ? `/conversation?kind=${data.kind}&reviewId=${encodeURIComponent(data.review_id)}` : item.event_type === "training_reminder" ? "/member/workouts" : item.event_type === "nutrition_reminder" ? "/member/nutrition" : "/member");
@@ -87,8 +87,8 @@ export function NotificationsScreen() {
       <TextField label="ساعت تمرین" accessibilityLabel="ساعت تمرین" value={settings.training_time ?? "09:00"} onChangeText={value => setSettings({ ...settings, training_time: value || null })} textDirection="ltr" />
       <TextField label="ساعت تغذیه" accessibilityLabel="ساعت تغذیه" value={settings.nutrition_time ?? "09:00"} onChangeText={value => setSettings({ ...settings, nutrition_time: value || null })} textDirection="ltr" />
       <TextField label="منطقه زمانی" accessibilityLabel="منطقه زمانی" value={settings.reminder_timezone ?? resolvedIanaTimeZone()} onChangeText={value => setSettings({ ...settings, reminder_timezone: value })} textDirection="ltr" />
-      <Button disabled={busy} label="ذخیره تنظیمات" onPress={() => void save()} />{saved && <Text accessibilityRole="alert">تنظیمات ذخیره شد.</Text>}
-      <Text style={{ color: fiticianTokens.colors.ink }}>اعلان بیرون اپ با اجازهٔ سیستم‌عامل و ثبت دستگاه ارسال می‌شود. یادآوری‌های جدید اختیاری هستند.</Text>
+      <Button disabled={busy} label="ذخیره تنظیمات" onPress={() => void save()} />{saved && <Text accessibilityRole="alert">تنظیمات یادآوری‌ات ذخیره شد.</Text>}
+      <Text style={{ color: fiticianTokens.colors.ink }}>برای دریافت اعلان بیرون از برنامه، باید توی گوشی اجازه بدی و دستگاه رو ثبت کنی. روشن‌کردن یادآوری‌ها اختیاریه.</Text>
     </View></Card>}
   </Screen>;
 }

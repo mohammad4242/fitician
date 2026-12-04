@@ -60,7 +60,7 @@ test("shows safe purchase history fields", async () => {
   expect(await screen.findByText("تاریخچه خرید")).toBeTruthy();
   expect(screen.getByText("۱۲۵٬۰۰۰ IRR")).toBeTruthy();
   expect(screen.getByText(/۴ هفته/)).toBeTruthy();
-  expect(screen.getByText("پرداخت موفق بود")).toBeTruthy();
+  expect(screen.getByText("پرداختت تأیید شد")).toBeTruthy();
   expect(screen.queryByText(/شماره کارت|بانک|card/i)).toBeNull();
 });
 

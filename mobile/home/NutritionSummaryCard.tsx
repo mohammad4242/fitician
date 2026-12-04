@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AppIcon, Button, MetricRing, MetricStrip, StateSkeleton } from "../ui/components";
+import { RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import { fiticianTokens } from "../ui/tokens";
 import type { HomeNutritionSummary } from "./homeModel";
 
@@ -23,10 +24,11 @@ const nutritionRingColors: Record<NutritionProgressTone, string> = {
 
 export function NutritionSummaryCard({ error = false, errorMessage, loading, summary, timeline }: NutritionSummaryCardProps) {
   const router = useRouter();
-  const hasTarget = summary.targetCalories !== null;
+  const { targetCalories, consumedCalories } = summary;
+  const hasMacroTargets = summary.protein !== null || summary.carbohydrate !== null || summary.fat !== null;
+  const hasGoals = targetCalories !== null || hasMacroTargets;
 
-
-  if (loading && !hasTarget) return <StateSkeleton variant="card" />;
+  if (loading && !hasGoals) return <StateSkeleton variant="card" />;
 
   return (
     <Pressable
@@ -58,17 +60,19 @@ export function NutritionSummaryCard({ error = false, errorMessage, loading, sum
           </View>
         </View>
 
-        {hasTarget ? (
+        {targetCalories !== null && (
           <>
             <View style={styles.calorieRow}>
               <View style={styles.calorieValues}>
                 <CalorieMetric
-                  label="هدف کالری روزانه"
-                  value={summary.targetCalories ?? 0}
+                  color={fiticianTokens.colors.success}
+                  label="کالری هدف"
+                  value={targetCalories}
                 />
                 {summary.estimatedDailyExpenditureCalories !== null ? (
                   <CalorieMetric
-                    label="مصرف تقریبی روزانه"
+                    color={fiticianTokens.colors.danger}
+                    label="کالری مورد نیاز فعلی"
                     value={summary.estimatedDailyExpenditureCalories}
                     withDivider
                   />
@@ -80,21 +84,31 @@ export function NutritionSummaryCard({ error = false, errorMessage, loading, sum
                 color={nutritionRingColors[nutritionProgressTone(summary.progress)]}
                 label="پیشرفت کالری امروز"
                 progress={summary.progress}
+                size={76}
+                style={styles.calorieRing}
               />
             </View>
-            <Text style={styles.overageText}>{summary.consumedCalories === null ? "مصرف امروز ثبت نشده" : `ثبت‌شده: ${formatNumber(summary.consumedCalories)} · باقی‌مانده: ${formatNumber(Math.max(0, (summary.targetCalories ?? 0) - summary.consumedCalories))} · بالاتر از هدف: ${formatNumber(Math.max(0, summary.consumedCalories - (summary.targetCalories ?? 0)))} کالری`}</Text>
+            <Text style={styles.overageText}>{consumedCalories === null ? "هنوز غذایی برای امروز ثبت نکردی." : `ثبت‌شده: ${formatNumber(consumedCalories)} · باقی‌مانده: ${formatNumber(Math.max(0, targetCalories - consumedCalories))} · بالاتر از هدف: ${formatNumber(Math.max(0, consumedCalories - targetCalories))} کالری`}</Text>
+          </>
+        )}
+        {hasGoals ? (
+          <>
             <MetricStrip
               items={[
-                { accent: fiticianTokens.colors.aqua, label: "پروتئین", value: formatMetric(summary.protein) },
-                { accent: fiticianTokens.colors.blue, label: "کربوهیدرات", value: formatMetric(summary.carbohydrate) },
-                { accent: fiticianTokens.colors.amber, label: "چربی", value: formatMetric(summary.fat) },
-              ]}
+                { label: "پروتئین", value: summary.protein },
+                { label: "کربوهیدرات", value: summary.carbohydrate },
+                { label: "چربی", value: summary.fat },
+              ].map(({ label, value }) => ({
+                label,
+                value: value === null ? "—" : formatNumber(value),
+                unit: value === null ? undefined : "g",
+              }))}
             />
-            {error ? <Text style={styles.errorText}>{errorMessage ?? "بخشی از اطلاعات تغذیه به‌روز نشد."}</Text> : null}
+            {error ? <Text style={styles.errorText}>{errorMessage ?? "نتونستیم همه اطلاعات تغذیه‌ات رو به‌روز کنیم."}</Text> : null}
           </>
         ) : (
           <View style={styles.emptyBlock}>
-            <Text style={styles.emptyTitle}>هدف غذایی هنوز آماده نیست</Text>
+            <Text style={styles.emptyTitle}>هنوز هدف تغذیه‌ات آماده نیست</Text>
             <Text style={styles.emptyText}>پروفایل تغذیه‌ات را کامل کن تا هدف روزانه را ببینی.</Text>
             <Button label="رفتن به تغذیه" onPress={() => router.push("/member/nutrition")} variant="secondary" />
           </View>
@@ -105,18 +119,20 @@ export function NutritionSummaryCard({ error = false, errorMessage, loading, sum
 }
 
 function CalorieMetric({
+  color,
   label,
   value,
   withDivider = false,
 }: {
+  readonly color: string;
   readonly label: string;
   readonly value: number;
   readonly withDivider?: boolean;
 }) {
   return (
     <View style={[styles.calorieMetric, withDivider && styles.calorieMetricDivider]}>
-      <Text style={styles.calorieValue}>{formatNumber(value)}</Text>
-      <Text style={styles.calorieLabel}>{label}</Text>
+      <Text adjustsFontSizeToFit minimumFontScale={0.75} numberOfLines={1} style={[styles.calorieValue, { color }]}>{formatNumber(value)}</Text>
+      <Text style={[styles.calorieLabel, { color }]}>{label}</Text>
     </View>
   );
 }
@@ -125,38 +141,36 @@ function formatNumber(value: number): string {
   return Math.round(value).toLocaleString("fa-IR");
 }
 
-function formatMetric(value: number | null): string {
-  return value === null ? "—" : `${formatNumber(value)}g`;
-}
-
 const styles = StyleSheet.create({
   calorieMetric: { flex: 1, gap: fiticianTokens.spacing[1], minWidth: 0 },
   calorieMetricDivider: {
-    borderRightColor: fiticianTokens.colors.line,
-    borderRightWidth: 1,
-    paddingRight: fiticianTokens.spacing[3],
+    borderStartColor: fiticianTokens.colors.line,
+    borderStartWidth: 1,
+    paddingStart: fiticianTokens.spacing[2],
   },
   calorieLabel: {
-    color: fiticianTokens.colors.muted,
+    ...RTL_TEXT,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.xs,
-    lineHeight: 19,
-    textAlign: "auto",
-    writingDirection: "rtl",
+    fontWeight: fiticianTokens.typography.fontWeight.bold,
+    lineHeight: 18,
   },
+  calorieRing: { marginStart: "auto" },
   calorieValues: {
-    flex: 1,
-    flexDirection: "row",
+    ...RTL_ROW,
+    flexBasis: 160,
+    flexGrow: 1,
+    flexShrink: 1,
     gap: fiticianTokens.spacing[2],
     minWidth: 0,
   },
-  calorieRow: { alignItems: "center", flexDirection: "row", gap: fiticianTokens.spacing[3] },
+  calorieRow: { ...RTL_ROW, alignItems: "center", flexWrap: "wrap", gap: fiticianTokens.spacing[2] },
   calorieValue: {
-    color: fiticianTokens.colors.ink,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyEnglish,
+    ...RTL_TEXT,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.metric,
+    fontVariant: ["tabular-nums"],
     fontWeight: fiticianTokens.typography.fontWeight.extraBold,
-    textAlign: "right",
     writingDirection: "ltr",
   },
   card: {

@@ -20,6 +20,7 @@ jest.mock("expo-router", () => ({ useRouter: jest.fn() }));
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({}) }));
 jest.mock("../auth/MobileAuthProvider", () => ({ useMobileAuth: jest.fn() }));
+jest.mock("../entitlements/EntitlementProvider", () => ({ useMobileEntitlements: () => ({ hasEntitlement: () => true }) }));
 jest.mock("../platform/connectivity", () => ({
   connectivityMonitor: {
     getSnapshot: () => ({ status: "online" }),
@@ -81,15 +82,15 @@ test("keeps only web-equivalent daily navigation actions above the nutrition sum
   );
 
   expect(screen.getByRole("button", { name: "ثبت تغذیه" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: "کاتالوگ" })).toBeTruthy();
-  expect(screen.getByText("هنوز برآوردی ثبت نشده")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "کاتالوگ غذا" })).toBeTruthy();
+  expect(screen.getByText("هنوز برآوردی برای تغذیه‌ات نداریم")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "برنامه غذایی" })).toBeNull();
   expect(findAncestorStyle(screen.getByText("ثبت تغذیه"), "alignItems")).toMatchObject({ alignItems: "stretch" });
   expect(findAncestorStyle(screen.getByText("ثبت تغذیه"), "flexDirection")).toMatchObject({ flexDirection: "row" });
 
   fireEvent.press(screen.getByRole("button", { name: "ثبت تغذیه" }));
   expect(mockPush).toHaveBeenCalledWith("/member/nutrition-tracking");
-  fireEvent.press(screen.getByRole("button", { name: "کاتالوگ" }));
+  fireEvent.press(screen.getByRole("button", { name: "کاتالوگ غذا" }));
   expect(mockPush).toHaveBeenCalledWith("/member/food-catalogue");
 
 });

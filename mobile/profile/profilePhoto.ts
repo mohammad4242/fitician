@@ -112,7 +112,7 @@ export function profilePhotoErrorMessage(error: unknown): string {
     return "برای تغییر عکس به اینترنت وصل شو.";
   }
   if (error instanceof Error && /permission|denied/i.test(error.message)) {
-    return "دسترسی به تصویر داده نشد. می‌توانی بعداً دوباره تلاش کنی.";
+    return "دسترسی به عکس‌هات فعال نیست. می‌تونی بعداً دوباره امتحان کنی.";
   }
-  return "ذخیره عکس انجام نشد. دوباره تلاش کن.";
+  return "عکس پروفایلت ذخیره نشد. دوباره امتحان کن.";
 }

@@ -384,6 +384,7 @@ export function OnboardingScreen() {
     void controller.complete()
       .then((completed) => {
         setState(completed);
+        void publicDraftStore.clear().catch(() => undefined);
         return refreshProfileStatus();
       })
       .then(() => router.replace("/member"))
@@ -394,8 +395,8 @@ export function OnboardingScreen() {
   if (loading || state === null) {
     return (
       <Screen contentWidth="reading" contentContainerStyle={styles.loadingScreen}>
-        <ActivityIndicator accessibilityLabel="در حال آماده‌سازی" color={fiticianTokens.colors.aqua} />
-        <Text style={styles.loadingText}>در حال آماده‌سازی مسیر شخصی تو…</Text>
+        <ActivityIndicator accessibilityLabel="داریم مسیرت رو آماده می‌کنیم..." color={fiticianTokens.colors.aqua} />
+        <Text style={styles.loadingText}>داریم مسیرت رو آماده می‌کنیم...</Text>
         {error ? <Notice message={error} variant="danger" /> : null}
       </Screen>
     );
@@ -403,8 +404,8 @@ export function OnboardingScreen() {
 
   const persistedProgress = getOnboardingStageProgress(state.mode, state.step);
   const progressSummary = persistedProgress.total === 0
-    ? "شروع شخصی‌سازی"
-    : `پاسخ‌های ثبت‌شده ${persistedProgress.completed} از ${persistedProgress.total}`;
+    ? "شروع با مربی فیتیشن"
+    : `${formatPersianNumber(persistedProgress.completed)} از ${formatPersianNumber(persistedProgress.total)} بخش کامل شده`;
 
   return (
     <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
@@ -538,27 +539,28 @@ export function SharedProfileStage({
 
   return (
     <StageFrame
-      description="اطلاعات پایه کمک می‌کند برنامه با بدن و هدف واقعی تو هماهنگ شود."
-      eyebrow="اطلاعات پایه"
+      description="فقط چند تا سؤال کوتاه داریم تا برنامه‌ات دقیق‌تر بشه."
+      eyebrow="اطلاعات اولیه"
       onBack={onBack}
       progress="۱ از ۲"
-      title="اول خودت را معرفی کن"
+      title="بذار یه برنامه مخصوص خودت بسازیم"
     >
       <GuidedQuestionFlow busy={busy} nextLabel="ادامه" onBack={onBack} onSubmit={submit}>
         {[
           <View key="identity" style={styles.formStack}>
-            <ControlledTextField control={control} label="نام نمایشی" name="display_name" />
+            <ControlledTextField control={control} label="چی صدات کنم؟" hint="اسمت رو بنویس تا با هم شخصی‌تر جلو بریم." name="display_name" placeholder="اسمت رو اینجا بنویس" />
             <ControlledPersianDatePicker control={control} label="تاریخ تولد" name="birth_date" />
             <ControlledChoice control={control} label="جنسیت" name="sex" options={sexOptions} />
           </View>,
           <View key="body" style={styles.formStack}>
-            <Text style={styles.questionTitle}>بدنت را بهتر بشناسیم</Text>
-            <Text style={styles.helper}>اعداد را با واحد مشخص وارد کن تا برنامه دقیق‌تر تنظیم شود.</Text>
+            <Text style={styles.questionTitle}>اطلاعات بدنی</Text>
+            <Text style={styles.helper}>قدت رو به سانتی‌متر و وزنت رو به کیلوگرم بنویس.</Text>
             <View style={styles.twoColumns}>
               <ControlledTextField
                 control={control}
                 keyboardType="decimal-pad"
-                label="قد (سانتی‌متر)"
+                label="قد"
+                placeholder="قدت چقدره؟"
                 name="height_cm"
                 textDirection="ltr"
                 normalizeInput
@@ -566,7 +568,8 @@ export function SharedProfileStage({
               <ControlledTextField
                 control={control}
                 keyboardType="decimal-pad"
-                label="وزن (کیلوگرم)"
+                label="وزن"
+                placeholder="الان چند کیلویی؟"
                 name="current_weight_kg"
                 textDirection="ltr"
                 normalizeInput
@@ -574,9 +577,9 @@ export function SharedProfileStage({
             </View>
           </View>,
           <View key="goal" style={styles.formStack}>
-            <Text style={styles.questionTitle}>هدف تو چیست؟</Text>
+            <Text style={styles.questionTitle}>بگو دوست داری به چی برسی؟</Text>
             <Text style={styles.sectionLabel}>اندازه‌های اختیاری</Text>
-            <Text style={styles.helper}>برای دقت بیشتر، اندازه را با حداکثر دو رقم اعشار وارد کن.</Text>
+            <Text style={styles.helper}>برای دقت بیشتر، اندازه رو با حداکثر دو رقم اعشار بنویس.</Text>
             <View style={styles.twoColumns}>
               <ControlledTextField
                 control={control}
@@ -603,7 +606,7 @@ export function SharedProfileStage({
               textDirection="ltr"
               normalizeInput
             />
-            <ControlledChoice control={control} label="هدف اصلی" name="fitness_goal" options={fitnessGoalOptions} />
+            <ControlledChoice control={control} label="هدف تمرینی" name="fitness_goal" options={fitnessGoalOptions} />
           </View>,
         ]}
       </GuidedQuestionFlow>
@@ -638,19 +641,19 @@ export function TrainingProfileStage({
 
   return (
     <StageFrame
-      description="جزئیات تمرین، ساختار برنامه را به زمان و امکانات واقعی تو وصل می‌کند."
+      description="برنامه تمرینت رو با وقت و امکاناتت هماهنگ می‌کنیم."
       eyebrow="مسیر تمرین"
       onBack={onBack}
       progress="۲ از ۲"
-      title="برنامه تمرینت را تنظیم کن"
+      title="اطلاعات تمرینی"
     >
       <GuidedQuestionFlow busy={busy} nextLabel="ذخیره و ادامه" onBack={onBack} onSubmit={submit}>
         {[
           <View key="experience" style={styles.formStack}>
-            <ControlledChoice control={control} label="سطح تجربه" name="experience_level" options={experienceOptions} />
+            <ControlledChoice control={control} label="سابقه تمرین" name="experience_level" options={experienceOptions} />
             <ControlledTextField
               control={control}
-              hint="اگر تمرین منظم نداشتی، خالی بگذار."
+              hint="اگه منظم تمرین نکردی، خالی بذار."
               keyboardType="number-pad"
               label="سابقه تمرین (ماه، اختیاری)"
               name="training_age_months"
@@ -662,7 +665,8 @@ export function TrainingProfileStage({
             <ControlledTextField
               control={control}
               keyboardType="number-pad"
-              label="روزهای تمرین در هفته"
+              label="تعداد روزهای تمرین"
+              placeholder="هفته‌ای چند روز می‌تونی تمرین کنی؟"
               name="training_days_per_week"
               onChangeValue={(value) => {
                 const primaryPreset = getPrimaryTrainingWeekdayPreset(Number(value));
@@ -681,7 +685,7 @@ export function TrainingProfileStage({
             ) : Number(trainingDays) === 6 ? (
               <ControlledMultiChoice
                 control={control}
-                label="روزهای ترجیحی (اختیاری)"
+                label="روزهای دلخواه تمرین (اختیاری)"
                 name="preferred_weekdays"
                 options={weekdayOptions}
                 numericValues
@@ -703,7 +707,7 @@ export function TrainingProfileStage({
               <>
                 <ControlledChoice
                   control={control}
-                  label="امکانات اصلی خانه"
+                  label="تجهیزات"
                   name="home_training_setup"
                   options={homeSetupOptions}
                   onChangeValue={(value) => {
@@ -727,7 +731,7 @@ export function TrainingProfileStage({
             <ControlledMultiChoice
               allowEmpty
               control={control}
-              label="موارد احتیاط"
+              label="آسیب‌دیدگی یا محدودیت"
               name="training_cautions"
               options={cautionOptions}
               emptyLabel="موردی ندارم"
@@ -757,15 +761,15 @@ export function SafetyStage({
 
   return (
     <StageFrame
-      description="پاسخ‌های ایمنی مسیر تغذیه را مشخص می‌کنند؛ اطلاعات حساس فقط برای تصمیم‌گیری ایمن استفاده می‌شود."
+      description="از جواب‌های سلامتی فقط برای انتخاب مسیر امن‌تر استفاده می‌کنیم."
       eyebrow="بررسی ایمنی"
       onBack={onBack}
       progress="۱ از ۴"
-      title="قبل از تغذیه، ایمنی مهم‌تر است"
+      title="بیماری یا مشکل پزشکی خاصی داری؟"
     >
       {blocked ? (
         <Notice
-          message="برای حفظ ایمنی، ادامه این مسیر به بررسی پزشک فیتیشن نیاز دارد. پاسخ‌های مجاز ذخیره شده‌اند."
+          message="برای اینکه مسیرت امن باشه، پزشک فیتیشن باید جواب‌هات رو بررسی کنه. جواب‌هایی که می‌شد ذخیره کرد، ثبت شدن."
           variant="warning"
         />
       ) : null}
@@ -777,10 +781,10 @@ export function SafetyStage({
       >
         {[
           <View key="medical" style={styles.formStack}>
-            <ControlledMultiChoice control={control} label="شرایط پزشکی" name="conditions" options={conditionOptions} csvValues />
+            <ControlledMultiChoice control={control} label="وضعیت سلامتی" name="conditions" options={conditionOptions} csvValues />
             <ControlledTextField
               control={control}
-              hint="نام داروها را با ویرگول جدا کن."
+              hint="اسم داروها رو با ویرگول جدا کن."
               label="داروهای مصرفی"
               name="medications"
             />
@@ -797,13 +801,13 @@ export function SafetyStage({
             <ToggleField control={control} label="تداخل پیچیده دارو و غذا" name="complex_medication_food_interaction" />
             <ControlledTextField
               control={control}
-              label="محدودیت غذایی پزشک (اختیاری)"
+              label="محدودیت غذایی‌ای که پزشکت گفته (اختیاری)"
               name="physician_dietary_restrictions"
               multiline
             />
             <ControlledTextField
               control={control}
-              label="توضیح مهم دیگر (اختیاری)"
+              label="نکته دیگه‌ای درباره سلامتی‌ات (اختیاری)"
               name="other_relevant_condition"
               multiline
             />
@@ -829,7 +833,7 @@ export function ExerciseStage({
   const trains = useWatch({ control, name: "trains" });
   return (
     <StageFrame
-      description="برای برآورد بهتر نیازهای تغذیه، فعالیت خارج از فیتیشن را هم در نظر می‌گیریم."
+      description="تمرین بیرون از فیتیشن رو هم حساب می‌کنیم تا نیاز غذاییت رو دقیق‌تر بسنجیم."
       eyebrow="فعالیت روزمره"
       onBack={onBack}
       progress="۲ از ۴"
@@ -894,38 +898,38 @@ export function NutritionBasicsStage({
     const budgetText = normalizeOnboardingDigits(values.monthly_food_budget_toman.replaceAll(",", "").trim());
     const budget = Number(budgetText);
     if (budgetText === "" || !Number.isFinite(budget) || !Number.isInteger(budget) || budget < 0) {
-      setError("monthly_food_budget_toman", { message: "بودجه ماهانه را وارد کن." });
+      setError("monthly_food_budget_toman", { message: "بودجه ماهانه غذات رو بنویس." });
       return;
     }
     onSubmit(nutritionBasicsFromForm(values));
   };
   return (
     <StageFrame
-      description="بودجه و عادت‌های پایه، ورودی برنامه غذایی هستند؛ محاسبات نهایی در بک‌اند انجام می‌شود."
-      eyebrow="پایه تغذیه"
+      description="با بودجه و عادت‌هات، برنامه غذایی رو به زندگی روزمره‌ات نزدیک‌تر می‌کنیم."
+      eyebrow="تغذیه"
       onBack={onBack}
       progress="۳ از ۴"
-      title="شرایط واقعی زندگی‌ات را بگو"
+      title="رژیم و عادت غذاییت چطوره؟"
     >
       <GuidedQuestionFlow busy={busy} nextLabel="ادامه" onBack={onBack} onSubmit={submit}>
         {[
           <View key="budget" style={styles.formStack}>
-            <ControlledChoice control={control} label="فعالیت روزانه" name="daily_activity_level" options={activityOptions} />
+            <ControlledChoice control={control} label="میزان فعالیت روزانه" name="daily_activity_level" options={activityOptions} />
             <ControlledTextField
               control={control}
-              hint="مبلغ را به تومان وارد کن."
+              hint="مبلغ رو به تومان بنویس."
               keyboardType="number-pad"
               label="بودجه ماهانه غذا"
               name="monthly_food_budget_toman"
               textDirection="ltr"
               normalizeInput
             />
-            <ControlledChoice control={control} label="نوع بودجه" name="budget_style" options={budgetStyleOptions} />
+            <ControlledChoice control={control} label="انعطاف بودجه" name="budget_style" options={budgetStyleOptions} />
           </View>,
           <View key="preferences" style={styles.formStack}>
             <ControlledTextField
               control={control}
-              hint="اختیاری؛ مقدار امن پیش‌فرض در صورت خالی بودن استفاده می‌شود."
+              hint="اختیاریه. اگه خالی بذاری، مقدار پیش‌فرض امن رو در نظر می‌گیریم."
               keyboardType="decimal-pad"
               label="تغییر وزن هفتگی (کیلوگرم)"
               name="target_weight_change_kg_per_week"
@@ -934,7 +938,7 @@ export function NutritionBasicsStage({
             />
             <ControlledChoice
               control={control}
-              label="الگوی تغذیه"
+              label="نوع تغذیه"
               name="dietary_pattern"
               options={dietaryOptions}
             />
@@ -957,7 +961,7 @@ export function NutritionBasicsStage({
               render={({ field }) => (
                 <CatalogueTargetPicker
                   includeDetails
-                  label="عدم تحمل غذایی"
+                  label="غذاهایی که بدنت باهاشون سازگار نیست"
                   onChange={field.onChange}
                   searchOptions={searchOptions}
                   value={field.value}
@@ -993,15 +997,15 @@ export function NutritionPreferencesStage({
     const meals = Number(normalizeOnboardingDigits(values.meals_per_day));
     const snacks = Number(normalizeOnboardingDigits(values.snacks_per_day));
     if (!Number.isInteger(meals) || meals < 2 || meals > 6) {
-      setError("meals_per_day", { message: "تعداد وعده اصلی باید بین ۲ تا ۶ باشد." });
+      setError("meals_per_day", { message: "تعداد وعده‌های اصلی رو بین ۲ تا ۶ بنویس." });
       return;
     }
     if (!Number.isInteger(snacks) || snacks < 0 || snacks > 3) {
-      setError("snacks_per_day", { message: "تعداد میان‌وعده باید بین ۰ تا ۳ باشد." });
+      setError("snacks_per_day", { message: "تعداد میان‌وعده‌ها رو بین ۰ تا ۳ بنویس." });
       return;
     }
     if (basics === null) {
-      setError("meals_per_day", { message: "ابتدا اطلاعات پایه تغذیه را کامل کن." });
+      setError("meals_per_day", { message: "ابتدا اطلاعات تغذیه را کامل کن." });
       return;
     }
     onSubmit(nutritionInputFromForms({
@@ -1020,13 +1024,13 @@ export function NutritionPreferencesStage({
 
   return (
     <StageFrame
-      description="جزئیات وعده‌ها و ترجیحات، شکل برنامه را مشخص می‌کنند. پیشنهادهای قیمت فقط از داده‌های تأییدشده بک‌اند می‌آیند."
+      description="بگو چند وعده می‌خوری و چه غذاهایی رو دوست داری. پیشنهادهای قیمت از اطلاعات بررسی‌شده میان."
       eyebrow="ترجیحات تغذیه"
       onBack={onBack}
       progress="۴ از ۴"
-      title="برنامه غذایی را برای زندگی‌ات تنظیم کن"
+      title="برنامه غذایی چطور با روزت جور درمیاد؟"
     >
-      <GuidedQuestionFlow busy={busy} nextLabel="بازبینی برنامه" onBack={onBack} onSubmit={submit}>
+      <GuidedQuestionFlow busy={busy} nextLabel="مرور اطلاعات" onBack={onBack} onSubmit={submit}>
         {[
           <View key="schedule" style={styles.formStack}>
             <ControlledTextField
@@ -1047,7 +1051,7 @@ export function NutritionPreferencesStage({
             />
             <ControlledChoice
               control={control}
-              label="شروع هفته برنامه"
+              label="روز شروع برنامه"
               name="preferred_plan_start_day"
               options={planStartDayOptions}
             />
@@ -1058,7 +1062,7 @@ export function NutritionPreferencesStage({
               name="favourite_foods"
               render={({ field }) => (
                 <CatalogueTargetPicker
-                  label="غذاهای مورد علاقه"
+                  label="غذاهایی که دوست داری"
                   onChange={field.onChange}
                   searchOptions={searchOptions}
                   value={field.value}
@@ -1070,7 +1074,7 @@ export function NutritionPreferencesStage({
               name="disliked_foods"
               render={({ field }) => (
                 <CatalogueTargetPicker
-                  label="غذاهای نامطلوب"
+                  label="غذاهایی که دوست نداری"
                   onChange={field.onChange}
                   searchOptions={searchOptions}
                   value={field.value}
@@ -1078,10 +1082,10 @@ export function NutritionPreferencesStage({
               )}
             />
             <ControlledTextField control={control} label="محدودیت فرهنگی یا مذهبی" name="religious_cultural_exclusions" />
-            <ControlledTextField control={control} label="شرایط کاری یا شیفت (اختیاری)" name="work_shift_context" />
+            <ControlledTextField control={control} label="ساعت کاری یا شیفتت (اختیاری)" name="work_shift_context" />
           </View>,
           <View key="check-in" style={styles.formStack}>
-            <ToggleField control={control} label="یادآوری ثبت روزانه فعال باشد" name="daily_check_in_enabled" />
+            <ToggleField control={control} label="برای ثبت روزانه یادآوری می‌خوام" name="daily_check_in_enabled" />
             {checkIn ? (
               <ControlledTextField
                 control={control}
@@ -1112,20 +1116,20 @@ export function ReviewStage({
 }) {
   return (
     <StageFrame
-      description="پاسخ‌ها ثبت شده‌اند. بعد از تأیید، فیتیشن مسیرت را بر اساس اطلاعات بک‌اند ادامه می‌دهد."
-      eyebrow="یک نگاه آخر"
-      title="آماده‌ای شروع کنیم؟"
+      description="همه‌چی درسته؟ یه بار جواب‌هات رو مرور کن."
+      eyebrow="خلاصه اطلاعاتت"
+      title="بیا اطلاعاتت رو نهایی کنیم"
     >
       <Card variant="raised">
         <View style={styles.reviewList}>
           <ReviewRow label="مسیر انتخابی" value={mode === "training" ? "تمرین" : mode === "nutrition" ? "تغذیه" : "تمرین و تغذیه"} />
-          <ReviewRow label="اطلاعات پایه" value={state.shared === null ? "کامل نشده" : "ثبت شده"} />
+          <ReviewRow label="اطلاعات اولیه" value={state.shared === null ? "کامل نشده" : "ثبت شده"} />
           {mode !== "training" ? <ReviewRow label="ایمنی تغذیه" value={state.safety === null ? "کامل نشده" : "ثبت شده"} /> : null}
           {mode !== "nutrition" ? <ReviewRow label="برنامه تمرین" value={state.training === null ? "کامل نشده" : "ثبت شده"} /> : null}
           {mode !== "training" ? <ReviewRow label="ترجیحات تغذیه" value={state.nutrition === null ? "کامل نشده" : "ثبت شده"} /> : null}
         </View>
       </Card>
-      <ActionBar busy={busy} onNext={onComplete} nextLabel="تأیید و شروع" />
+      <ActionBar busy={busy} onNext={onComplete} nextLabel="بزن بریم" />
     </StageFrame>
   );
 }
@@ -1133,11 +1137,11 @@ export function ReviewStage({
 export function CompletedStage({ onContinue }: { readonly onContinue: () => void }) {
   return (
     <StageFrame
-      description="پروفایل تو آماده است. از خانه می‌توانی برنامه و پیشرفتت را دنبال کنی."
+      description="از صفحه خانه می‌تونی برنامه و پیشرفتت رو دنبال کنی."
       eyebrow="شروع شد"
-      title="مسیر شخصی تو آماده است"
+      title="پروفایلت آماده‌ست!"
     >
-      <Notice message="پروفایل با موفقیت ثبت شد." variant="success" />
+      <Notice message="همه‌چی ثبت شد." variant="success" />
       <Button label="ورود به خانه" onPress={onContinue} />
     </StageFrame>
   );
@@ -1169,7 +1173,7 @@ function StageFrame({
         {description ? <Text style={styles.description}>{description}</Text> : null}
       </View>
       {children}
-      {onBack && progress === undefined ? <Button label="بازگشت" onPress={onBack} variant="ghost" /> : null}
+      {onBack && progress === undefined ? <Button label="برگشت" onPress={onBack} variant="ghost" /> : null}
     </View>
   );
 }
@@ -1188,7 +1192,7 @@ function ActionBar({
   return (
     <View style={styles.actions}>
       <Button disabled={busy} label={nextLabel} loading={busy} onPress={() => void onNext()} style={styles.nextButton} />
-      {onBack ? <Button disabled={busy} label="قبلی" onPress={onBack} variant="secondary" /> : null}
+      {onBack ? <Button disabled={busy} label="برگشت" onPress={onBack} variant="secondary" /> : null}
     </View>
   );
 }
@@ -1233,8 +1237,8 @@ function GuidedQuestionFlow({
   return (
     <View style={styles.questionFlow}>
       <View style={styles.questionMeta}>
-        <Text style={styles.questionEyebrow}>مسیر هدایت‌شده</Text>
-        <Text style={styles.questionProgress}>سؤال {progress.current} از {progress.total}</Text>
+        <Text style={styles.questionEyebrow}>قدم‌به‌قدم</Text>
+        <Text style={styles.questionProgress}>سؤال {formatPersianNumber(progress.current)} از {formatPersianNumber(progress.total)}</Text>
       </View>
       <ProgressBar label="پیشرفت سؤال‌ها" progress={progress.progress} />
       <Card variant="glass" style={styles.questionCard}>
@@ -1331,7 +1335,7 @@ function ControlledPersianDatePicker<TFieldValues extends FieldValues>({
           maxError={birthDateBounds === undefined ? undefined : birthDateCopy.birthDateUnder18}
           min={birthDateBounds?.min}
           variant={name === "birth_date" ? "birth-date" : undefined}
-          minError={birthDateBounds === undefined ? undefined : birthDateCopy.birthDateOutOfRange}
+          minError={birthDateBounds === undefined ? undefined : "تاریخ تولدت باید با سن ۱۸ تا ۱۰۰ سال جور دربیاد."}
           onChange={field.onChange}
           testID={`onboarding-${String(name)}`}
           value={String(field.value ?? "")}
@@ -1526,6 +1530,23 @@ function ChoiceButtons({
   );
 }
 
+const onboardingValidationCopy: Readonly<Record<string, string>> = {
+  required: "این قسمت رو باید پر کنی",
+  displayNameLength: "اسمت باید بین ۲ تا ۸۰ حرف باشه.",
+  birthDateInvalid: "تاریخ تولدت درست نیست.",
+  ageRange: "سنت باید بین ۱۸ تا ۱۰۰ سال باشه.",
+  heightRange: "قدت باید بین ۱۲۰ تا ۲۳۰ سانتی‌متر باشه.",
+  weightRange: "وزنت باید بین ۳۵ تا ۳۰۰ کیلوگرم باشه.",
+  weightPrecision: "وزنت رو با حداکثر دو رقم اعشار بنویس.",
+  circumferenceRange: "اندازه باید بین ۴۰ تا ۲۵۰ سانتی‌متر باشه.",
+  circumferencePrecision: "اندازه رو با حداکثر دو رقم اعشار بنویس.",
+  trainingDaysRange: "برای هر هفته بین ۲ تا ۶ روز تمرین انتخاب کن.",
+  trainingAgeRange: "سابقه تمرینت رو به ماه بنویس. حداکثر ۹۰۰ ماه.",
+  preferredWeekdaysInvalid: "به تعداد روزهایی که گفتی می‌تونی تمرین کنی، روز انتخاب کن.",
+  sessionDurationInvalid: "زمان هر جلسه رو از بین گزینه‌ها انتخاب کن.",
+  planDurationInvalid: "مدت برنامه رو از بین گزینه‌ها انتخاب کن.",
+};
+
 function setProfileErrors(
   setError: (name: keyof ProfileFormValues, error: { type?: string; message?: string }) => void,
   errors: Partial<Record<keyof ProfileFormValues, string>>,
@@ -1533,7 +1554,7 @@ function setProfileErrors(
   for (const [field, code] of Object.entries(errors)) {
     if (code !== undefined) {
       setError(field as keyof ProfileFormValues, {
-        message: profileValidationMessage(code),
+        message: onboardingValidationCopy[code] ?? profileValidationMessage(code),
         type: "manual",
       });
     }

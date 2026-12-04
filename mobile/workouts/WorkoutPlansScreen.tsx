@@ -1,3 +1,5 @@
+import { memberWorkoutPlan, workoutWeek } from "@fitician/core/workouts";
+import { PlanPickerProvider, usePlanPicker, usePlanPickerScroll, type PickerScroll } from "../billing/PlanPicker";
 import { ConversationPanel } from "../communication/ConversationPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, resolveAppError, workoutExecutionGuidance, cardioGuidance, formatTehranDateTime, localIsoDate, resolvedIanaTimeZone } from "@fitician/core";
@@ -81,13 +83,21 @@ type MemberReviewAction =
 
 const generationErrorMessages: Record<WorkoutGenerationErrorKind, string> = {
   cooldown: "ساخت برنامه به‌تازگی انجام شده است؛ کمی بعد دوباره تلاش کن.",
-  failed: "ساخت برنامه انجام نشد. وضعیت پروفایل و اتصال اینترنت را بررسی کن.",
+  failed: "این بار برنامه‌ات ساخته نشد. پروفایل و اتصال اینترنتت رو بررسی کن.",
   in_progress: "ساخت یک برنامهٔ دیگر در حال انجام است؛ کمی بعد وضعیت برنامه را بررسی کن.",
   quota: "سهم بازبینی مربی در این بازه تمام شده است.",
   unsupported: "با تنظیمات فعلی، برنامه امن و قابل ساختی پیدا نشد. پروفایل تمرینی را بررسی کن.",
 };
 
 export function WorkoutPlansScreen() {
+  const { user } = useMobileAuth();
+  const scroll = usePlanPickerScroll();
+  return <PlanPickerProvider product="training" scroll={scroll} key={user?.id}><WorkoutPlansContent scroll={scroll} /></PlanPickerProvider>;
+}
+
+function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
+  const { openPicker, returned } = usePlanPicker();
+  const resumedOperation = useRef<string | null>(null);
   const auth = useMobileAuth();
   const entitlements = useMobileEntitlements();
   const params = useLocalSearchParams<{ cycleId?: string | string[]; planId?: string | string[] }>();
@@ -104,7 +114,8 @@ export function WorkoutPlansScreen() {
     [auth.request],
   );
   const reviewApi = useMemo(() => createWorkoutReviewApi(auth.request), [auth.request]);
-  const pdfStore = useMemo(() => new ExpoWorkoutPlanPdfStore(), []);
+  const userId = auth.user?.id;
+  const pdfStore = useMemo(() => new ExpoWorkoutPlanPdfStore(userId), [userId]);
   const planTargetId = firstParam(params.planId);
   const cycleTargetId = firstParam(params.cycleId);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planTargetId ?? null);
@@ -140,14 +151,17 @@ export function WorkoutPlansScreen() {
     };
   }, [auth.request, generationNotice]);
   const deviceTimezone = resolvedIanaTimeZone();
-  const canGenerateEntitled = entitlements.hasEntitlement("training.plan.generate");
+  const canGenerateEntitled = auth.user?.is_admin === true || entitlements.hasEntitlement("training.plan.generate");
+  useEffect(() => {
+    setGeneratedForegroundPlan(null);
+  }, [canGenerateEntitled]);
   const coachReviewQuota = entitlements.quotaFor("training.coach_review");
   const coachQuotaExhausted = auth.user?.is_admin !== true
     && entitlements.hasEntitlement("training.coach_review")
     && coachReviewQuota !== null
     && coachReviewQuota.remaining <= 0;
   const generationAccessReady = entitlements.snapshot !== null && !entitlements.loading;
-  const canGenerate = generationAccessReady && canGenerateEntitled && !coachQuotaExhausted;
+  const canGenerate = generationAccessReady && !coachQuotaExhausted;
 
   useEffect(() => {
     setSelectedPlanId(planTargetId ?? null);
@@ -204,14 +218,15 @@ export function WorkoutPlansScreen() {
   const activePlan = viewData(activeState);
   const pendingPlan = pendingPlanId === null ? undefined : viewData(pendingState);
   const selectedPlan = selectedPlanId === null ? undefined : viewData(selectedState);
-  const memberReview = viewData(memberReviewState);
+  const memberReview = canGenerateEntitled ? viewData(memberReviewState) : null;
   const loadedCurrentPlan = activePlan !== undefined && activePlan !== null
     ? activePlan
     : pendingPlanId !== null ? pendingPlan : activePlan;
   const currentPlan = generatedForegroundPlan
     ?? loadedCurrentPlan;
   const currentPlanId = currentPlan?.id ?? pendingPlanId;
-  const displayedPlan = selectedPlanId === null ? currentPlan : selectedPlan;
+  const candidate = selectedPlanId === null ? currentPlan : selectedPlan;
+  const displayedPlan = useMemo(() => candidate && memberWorkoutPlan(candidate, canGenerateEntitled), [candidate, canGenerateEntitled]);
   const isViewingHistorical = selectedPlanId !== null && selectedPlanId !== currentPlanId;
   const timeline = timelineQuery.data ?? null;
   const timelineWorkout = !isViewingHistorical
@@ -228,15 +243,21 @@ export function WorkoutPlansScreen() {
     },
   });
   const generation = useMutation({
-    mutationFn: () => api.generate(),
-    onError: (error: unknown) => setGenerationError({
+    mutationFn: (command: { newVersion: boolean; operationId?: string }) => api.generate(undefined, command.newVersion, command.operationId),
+    onError: (error: unknown, command) => {
+      if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && !canGenerateEntitled) {
+        openPicker({ product: "training", planId: currentPlanId ?? history[0]?.id ?? null, reason: "generation", operationId: command.operationId });
+        return;
+      }
+      setGenerationError({
       kind: classifyWorkoutGenerationError(error),
       message: mobileRequestErrorMessage(
         error,
         generationErrorMessages.failed,
         { audience: "member", context: "workout_generation" },
       ),
-    }),
+      });
+    },
     onSuccess: async (result) => {
       setGenerationError(null);
       setGenerationNotice(result.notice_code === "agent_network_unavailable"
@@ -252,7 +273,6 @@ export function WorkoutPlansScreen() {
       if (result.plan.status === "active") {
         queryClient.setQueryData(workoutKeys.plan("active"), result.plan);
       } else {
-        queryClient.setQueryData(workoutKeys.plan("active"), null);
         queryClient.setQueryData(workoutKeys.plan("pending"), result.plan);
       }
       await Promise.all([
@@ -268,7 +288,7 @@ export function WorkoutPlansScreen() {
     mutationFn: (input: WorkoutCycleStartInput) => cycleApi.start(input),
     onError: (error: unknown) => setCycleStartError(mobileRequestErrorMessage(
       error,
-      "شروع برنامه انجام نشد؛ دوباره تلاش کن.",
+      "نتونستیم برنامه‌ات رو شروع کنیم. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: async (cycle) => {
@@ -286,7 +306,7 @@ export function WorkoutPlansScreen() {
     },
     onError: (error: unknown) => setSessionActionError(mobileRequestErrorMessage(
       error,
-      "تغییر وضعیت جلسه انجام نشد؛ دوباره تلاش کن.",
+      "نتونستیم تغییر جلسه رو ثبت کنیم. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: async () => {
@@ -307,7 +327,7 @@ export function WorkoutPlansScreen() {
     },
     onError: (error: unknown) => setMemberReviewActionError(mobileRequestErrorMessage(
       error,
-      "ثبت پاسخ به پیشنهاد مربی انجام نشد؛ دوباره تلاش کن.",
+      "پاسخت به پیشنهاد مربی ثبت نشد. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: async (updated: MemberWorkoutReview) => {
@@ -330,7 +350,7 @@ export function WorkoutPlansScreen() {
     mutationKey: ["workout-plan-deletion"],
     onError: (error: unknown) => setDeletionError(mobileRequestErrorMessage(
       error,
-      "حذف نسخه قدیمی برنامه انجام نشد؛ دوباره تلاش کن.",
+      "نسخه قبلی برنامه حذف نشد. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: async (_result, planId) => {
@@ -380,7 +400,7 @@ export function WorkoutPlansScreen() {
   const activeOffline = activeState.status === "offline"
     && activePlan === undefined
     && currentPlan === undefined;
-  const canUpdateDisplayedPlan = selectedPlanId === null
+  const canUpdateDisplayedPlan = !isViewingHistorical
     && !loading
     && !activeLoadError
     && !activeOffline
@@ -393,12 +413,27 @@ export function WorkoutPlansScreen() {
     void Promise.all([activeQuery.refetch(), historyQuery.refetch()]);
   }
 
-  function startGeneration() {
+  function startGeneration(operationId?: string) {
     if (generation.isPending || !canGenerate) return;
+    if (currentPlanId && !canGenerateEntitled) {
+      openPicker({ product: "training", planId: currentPlanId, reason: "generation", operationId });
+      return;
+    }
     setGenerationError(null);
     setGenerationNotice(null);
-    generation.mutate();
+    generation.mutate({ newVersion: operationId !== undefined || currentPlanId !== null, operationId });
   }
+
+  useEffect(() => {
+    if (!returned || returned.reason !== "generation" || !canGenerateEntitled || !canGenerate
+      || generation.isPending || resumedOperation.current === returned.operationId) return;
+    resumedOperation.current = returned.operationId;
+    startGeneration(returned.operationId);
+  });
+
+  useEffect(() => {
+    if (returned && returned.reason !== "generation" && returned.planId) setSelectedPlanId(returned.planId);
+  }, [returned]);
 
   function startProgram() {
     if (displayedPlan === undefined || displayedPlan === null || timelineWorkout === null
@@ -457,7 +492,7 @@ export function WorkoutPlansScreen() {
     if (!isDeletableWorkoutPlanVersion(version) || deletingPlanId === version.id) return;
     Alert.alert(
       "حذف نسخه قدیمی",
-      "این نسخه از تاریخچه برنامه‌های تمرینی شما حذف شود؟",
+      "می‌خوای این نسخه رو از تاریخچه برنامه‌های تمرینی‌ات حذف کنی؟",
       [
         { text: "انصراف", style: "cancel" },
         {
@@ -483,7 +518,7 @@ export function WorkoutPlansScreen() {
         setGenerationMethod(previousMethod);
         setGenerationMethodError(mobileRequestErrorMessage(
           error,
-          "ذخیره روش ساخت برنامه انجام نشد؛ دوباره تلاش کن.",
+          "نتونستیم روش ساخت برنامه رو ذخیره کنیم. دوباره امتحان کن.",
           { audience: "member", context: "profile" },
         ));
       },
@@ -494,14 +529,7 @@ export function WorkoutPlansScreen() {
   }
 
   return (
-    <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
-      {generationAccessReady && !canGenerateEntitled ? (
-        <Notice
-          message="برای ساخت برنامه تمرینی جدید، دسترسی تمرین لازم است. برنامه‌ها و تاریخچه قبلی همچنان قابل مشاهده‌اند."
-          title="ساخت برنامه در دسترس نیست"
-          variant="warning"
-        />
-      ) : null}
+    <Screen contentWidth="reading" contentContainerStyle={styles.screen} scrollRef={scroll.scrollRef} onScroll={scroll.onScroll}>
       {generationAccessReady && canGenerateEntitled && coachQuotaExhausted ? (
         <Notice
           message={coachQuotaMessage(coachReviewQuota?.reset_at ?? null)}
@@ -521,7 +549,7 @@ export function WorkoutPlansScreen() {
             disabled={generation.isPending || !canGenerate}
             label="به‌روزرسانی برنامه"
             loading={generation.isPending}
-            onPress={startGeneration}
+            onPress={() => startGeneration()}
             style={styles.updateButton}
             variant="primary"
           />
@@ -568,20 +596,20 @@ export function WorkoutPlansScreen() {
       ) : null}
 
       {connectivityStatus === "offline" && displayedPlan !== undefined ? (
-        <PlanInlineNotice message="اتصال اینترنت برقرار نیست؛ آخرین برنامهٔ ذخیره‌شده نمایش داده می‌شود." variant="offline" />
+        <PlanInlineNotice message="الان آفلاینی. آخرین نسخه ذخیره‌شده برنامه‌ات رو می‌بینی." variant="offline" />
       ) : null}
       {loading ? <PlanSkeleton /> : null}
       {activeLoadError ? (
         <Notice
           actionLabel="تلاش دوباره"
-          message={activeState.status === "error" ? activeState.error.message : "دریافت برنامه تمرینی انجام نشد."}
+          message={activeState.status === "error" ? activeState.error.message : "این بار نتونستیم برنامه‌ات رو بگیریم. دوباره امتحان کن."}
           onAction={retry}
           variant="danger"
         />
       ) : null}
       {activeOffline ? <Notice message="برای دریافت برنامه تمرینی به اینترنت وصل شو." variant="offline" /> : null}
       {activeState.status === "error" && activePlan !== undefined ? (
-        <PlanInlineNotice message="به‌روزرسانی برنامه انجام نشد؛ نسخهٔ ذخیره‌شده نمایش داده می‌شود." variant="warning" />
+        <PlanInlineNotice message="نتونستیم برنامه رو به‌روز کنیم. نسخه ذخیره‌شده رو می‌بینی." variant="warning" />
       ) : null}
 
       {!loading && !activeLoadError && !activeOffline && displayedPlan !== undefined && displayedPlan !== null ? (
@@ -620,7 +648,7 @@ export function WorkoutPlansScreen() {
           actionLabel="تلاش دوباره"
           message={pendingState.status === "error"
             ? pendingState.error.message
-            : "یک برنامه در انتظار تأیید مربی است؛ جزئیات آن فعلاً در دسترس نیست."}
+            : "مربی هنوز داره برنامه‌ات رو بررسی می‌کنه. جزئیات فعلاً در دسترس نیست."}
           onAction={() => void pendingQuery.refetch()}
           variant={pendingState.status === "offline" ? "offline" : "warning"}
         />
@@ -629,7 +657,7 @@ export function WorkoutPlansScreen() {
       {!loading && !activeLoadError && !activeOffline && currentPlan === null && pendingPlanId === null ? (
         <EmptyState
           actionLabel={canGenerate ? generation.isPending ? "در حال ساخت برنامه" : "ساخت برنامه تمرینی" : undefined}
-          onAction={canGenerate ? startGeneration : undefined}
+          onAction={canGenerate ? () => startGeneration() : undefined}
           title="هنوز برنامهٔ فعالی نداری"
         >
           <Text style={styles.emptyBody}>با تکمیل پروفایل تمرینی می‌توانی برنامهٔ متناسب با شرایطت بسازی.</Text>
@@ -642,7 +670,7 @@ export function WorkoutPlansScreen() {
           message={generationError.message}
           onAction={generationError.kind === "cooldown" || generationError.kind === "in_progress" || generationError.kind === "quota"
             ? undefined
-            : startGeneration}
+            : () => startGeneration()}
           variant={generationError.kind === "unsupported" || generationError.kind === "quota" ? "warning" : "danger"}
         />
       ) : null}
@@ -766,7 +794,7 @@ function PlanContextStrip({
   const cells = [
     { label: "برنامه فعلی", value: statusLabel, valueStyle: statusStyle },
     { label: "پیش‌برنامه", value: workoutGenerationSourceLabel(plan.generation_source), valueStyle: undefined },
-    { label: "روزهای تمرین", value: `${formatPersianNumber(plan.days.length, { maximumFractionDigits: 0 })} روز تمرین`, valueStyle: undefined },
+    { label: "روزهای تمرین", value: plan.is_preview ? "روز اول در دسترس" : `${formatPersianNumber(plan.days.length, { maximumFractionDigits: 0 })} روز تمرین`, valueStyle: undefined },
     { label: "زمان جلسه", value: averageDuration === null ? "—" : `${formatPersianNumber(averageDuration, { maximumFractionDigits: 0 })} دقیقه`, valueStyle: undefined },
   ];
 
@@ -875,7 +903,7 @@ function GenerationMethodSelector({
 }) {
   return (
     <View style={styles.generationMethodSection}>
-      <Text style={styles.selectorTitle}>چه کسی برنامه‌ات را بنویسد؟</Text>
+      <Text style={styles.selectorTitle}>می‌خوای برنامه‌ات چطور ساخته بشه؟</Text>
       <SegmentedControl
         accessibilityLabel="روش ساخت برنامه"
         disabled={saving}
@@ -904,6 +932,9 @@ function PlanView({
   readonly timelineWorkout: TimelineWorkout | null;
 }) {
   const router = useRouter();
+  const { returned, openPicker } = usePlanPicker();
+  const week = workoutWeek(plan.days, plan.is_preview === true);
+  const requestedDay = !plan.is_preview && returned?.reason === "day" && returned.planId === plan.id ? returned.day : undefined;
   const presentation = timelineWorkout === null ? null : workoutTimelinePresentation(timelineWorkout);
   const focusedDayId = presentation?.focusedSession?.workout_day_id ?? null;
   const nextDayId = presentation?.nextSession?.workout_day_id ?? null;
@@ -919,11 +950,11 @@ function PlanView({
   useEffect(() => {
     setActivePreviewId(null);
     setExpandedDay(
-      plan.days.find((day) => day.id === focusedDayId)?.day_number
-        ?? plan.days[0]?.day_number
+      requestedDay ?? week.find((slot) => slot.day?.id === focusedDayId)?.number
+        ?? week[0]?.number
         ?? null,
     );
-  }, [focusedDayId, plan]);
+  }, [focusedDayId, plan.id, plan.is_preview, requestedDay]);
 
   function togglePreview(previewId: string): void {
     setActivePreviewId((current) => current === previewId ? null : previewId);
@@ -945,15 +976,33 @@ function PlanView({
             </View>
           </View>
           <View style={styles.daysSection}>
-            {plan.days.map((day) => (
+            {week.map(({ day, number }) => day?.is_locked || (plan.is_preview && number > 1) ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`روز ${formatPersianNumber(number)}، قفل`}
+                key={number}
+                onPress={() => openPicker({ product: "training", planId: plan.id, reason: "day", day: number, week: 1 })}
+                style={[styles.dayCard, styles.secondaryDayCard, styles.lockedDay]}
+                testID={`workout-day-${day?.id ?? number}`}
+              >
+                <AppIcon name="lock" size={20} />
+                <Text style={styles.bodyText}>روز {formatPersianNumber(number)}</Text>
+              </Pressable>
+            ) : !day ? (
+              <Pressable key={number} accessibilityRole="button" accessibilityState={{ expanded: expandedDay === number }}
+                onPress={() => setExpandedDay(expandedDay === number ? null : number)} style={[styles.dayCard, styles.secondaryDayCard]}>
+                <Text style={styles.bodyText}>روز {formatPersianNumber(number)} · استراحت</Text>
+                {expandedDay === number && <Text style={styles.bodyText}>روز استراحت برنامهٔ تمرینی</Text>}
+              </Pressable>
+            ) : (
               <WorkoutDayCard
                 day={day}
                 activePreviewId={activePreviewId}
-                expanded={expandedDay === day.day_number}
+                expanded={expandedDay === number}
                 focus={day.id === focusedDayId}
                 key={day.day_number}
                 onOpenExercise={(slug) => router.push({ pathname: "/member/exercises/[slug]", params: { slug } })}
-                canReplace={executable && !pending}
+                canReplace={executable && !pending && !plan.is_preview}
                 onTogglePreview={togglePreview}
                 showNext={day.id === nextDayId
                   && executable
@@ -961,7 +1010,7 @@ function PlanView({
                   && (presentation?.state === "rest" || presentation?.state === "completed")}
                 onToggle={() => {
                   setActivePreviewId(null);
-                  setExpandedDay((current) => current === day.day_number ? null : day.day_number);
+                  setExpandedDay((current) => current === number ? null : number);
                 }}
               />
             ))}
@@ -1048,7 +1097,7 @@ function WorkoutPlanTools({
           compact
           message={mobileRequestErrorMessage(
             pdfError,
-            "دانلود PDF انجام نشد. دوباره تلاش کن.",
+            "دانلود PDF کامل نشد. دوباره امتحان کن.",
             { audience: "member", context: "workout" },
           )}
           variant="danger"
@@ -1070,6 +1119,8 @@ function WorkoutPdfTool({
   readonly plan: WorkoutPlan | null;
 }) {
   const planId = plan?.id ?? null;
+  const { openPicker } = usePlanPicker();
+  const preview = plan?.is_preview === true;
   const [pdfStatus, setPdfStatus] = useState<PdfStatus>("idle");
   const [storedPdf, setStoredPdf] = useState<StoredWorkoutPlanPdf | null>(null);
   const storageCheck = useRef<Promise<StoredWorkoutPlanPdf | null> | null>(null);
@@ -1080,14 +1131,15 @@ function WorkoutPdfTool({
     requestVersion.current = version;
     setStoredPdf(null);
     onErrorChange(null);
-    if (planId === null) {
+    if (planId === null || preview) {
       storageCheck.current = null;
       setPdfStatus("idle");
       return;
     }
 
     storageCheck.current = pdfStore.get(planId).catch(() => null);
-  }, [onErrorChange, pdfStore, planId]);
+    return () => { requestVersion.current += 1; };
+  }, [onErrorChange, pdfStore, planId, preview]);
 
   async function openPdf(uri: string, version: number) {
     if (requestVersion.current !== version) return;
@@ -1098,6 +1150,10 @@ function WorkoutPdfTool({
 
   async function handlePress() {
     if (planId === null || pdfStatus === "downloading") return;
+    if (preview) {
+      openPicker({ product: "training", planId, reason: "pdf" });
+      return;
+    }
     const version = requestVersion.current;
     onErrorChange(false);
     setPdfStatus("downloading");
@@ -1105,6 +1161,15 @@ function WorkoutPdfTool({
       const checkedPdf = storedPdf ?? (storageCheck.current === null ? null : await storageCheck.current);
       if (requestVersion.current !== version || planId !== plan?.id) return;
       if (checkedPdf !== null) {
+        const verified = await api.get(planId);
+        if (requestVersion.current !== version) return;
+        if (verified.id !== planId || verified.is_preview !== false) {
+          await pdfStore.remove(planId);
+          setStoredPdf(null);
+          setPdfStatus("idle");
+          openPicker({ product: "training", planId, reason: "pdf" });
+          return;
+        }
         setStoredPdf(checkedPdf);
         await openPdf(checkedPdf.uri, version);
         return;
@@ -1118,6 +1183,13 @@ function WorkoutPdfTool({
     } catch (error) {
       if (requestVersion.current !== version) return;
       setPdfStatus("error");
+      if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED") {
+        await pdfStore.remove(planId).catch(() => undefined);
+        setStoredPdf(null);
+        setPdfStatus("idle");
+        openPicker({ product: "training", planId, reason: "pdf" });
+        return;
+      }
       onErrorChange(error);
     }
   }
@@ -1133,7 +1205,7 @@ function WorkoutPdfTool({
       style={({ pressed }) => [styles.toolsCell, pressed && styles.toolPressed]}
       testID="workout-plan-pdf-tool"
     >
-      <AppIcon color={fiticianTokens.colors.aqua} name="document" size={fiticianTokens.iconSize.md} />
+      <AppIcon color={fiticianTokens.colors.aqua} name={preview ? "lock" : "document"} size={fiticianTokens.iconSize.md} />
       <Text style={styles.toolTitle}>دانلود PDF</Text>
       <Text numberOfLines={2} style={styles.toolSubtitle}>
         {downloading ? "در حال آماده‌سازی PDF…" : "دریافت نسخه فارسی برنامه"}
@@ -1625,6 +1697,7 @@ function firstParam(value: string | string[] | undefined): string | undefined {
 }
 
 const styles = StyleSheet.create({
+  lockedDay: { opacity: 0.75, padding: 14, gap: 6 },
   executionGuide: {
     borderRadius: fiticianTokens.radii.medium,
     borderWidth: 1,

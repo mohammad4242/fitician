@@ -245,7 +245,7 @@ beforeEach(() => {
     quotaFor: () => null,
     refresh: jest.fn(),
     retry: jest.fn(),
-    snapshot: {} as never,
+    snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
   });
   mockUseQueryClient.mockReturnValue({
     invalidateQueries: mockInvalidateQueries,
@@ -263,7 +263,7 @@ beforeEach(() => {
     deletePlan: mockDeletePlan,
     downloadPdf: mockDownloadPdf,
     generate: jest.fn(),
-    get: jest.fn(),
+    get: async () => mockActivePlan && { is_preview: false, ...mockActivePlan },
     getActive: resolved(null),
     getHistory: resolved([]),
   } as never);
@@ -341,7 +341,7 @@ test("shows an explicit start control for an active plan without a cycle", () =>
 
   renderWorkoutPlans();
 
-  expect(screen.getByText("برنامه آماده شروع است")).toBeTruthy();
+  expect(screen.getByText("برنامه‌ات آماده‌ست")).toBeTruthy();
   expect(screen.getByRole("button", { name: "شروع برنامه" })).toBeTruthy();
   expect(screen.getByText(`تاریخ شروع: ${formatPersianDateWithWeekday("2026-09-13")}`)).toBeTruthy();
 });
@@ -501,7 +501,7 @@ test("renders started-session execution inside the cycle panel", () => {
   expect(within(panel).getByText(formatTehranDateTime("2026-09-13T00:00:00Z"))).toBeTruthy();
 });
 
-test("keeps workout history readable but locks new generation without access", () => {
+test("lets a free member request the first workout preview", () => {
   mockUseMobileEntitlements.mockReturnValue({
     error: null,
     hasEntitlement: () => false,
@@ -509,13 +509,13 @@ test("keeps workout history readable but locks new generation without access", (
     quotaFor: () => null,
     refresh: jest.fn(),
     retry: jest.fn(),
-    snapshot: {} as never,
+    snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
   });
 
   renderWorkoutPlans();
 
-  expect(screen.getByText("ساخت برنامه در دسترس نیست")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "ساخت برنامه تمرینی" })).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه تمرینی" }));
+  expect(mockMutate).toHaveBeenCalled();
 });
 
 test("shows the coach quota reset without hiding existing plan data", () => {
@@ -534,7 +534,7 @@ test("shows the coach quota reset without hiding existing plan data", () => {
     } : null,
     refresh: jest.fn(),
     retry: jest.fn(),
-    snapshot: {} as never,
+    snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
   });
 
   renderWorkoutPlans();
@@ -617,6 +617,7 @@ test("opens a valid stored workout PDF without downloading it again", async () =
   const plan = makePlan("active", []);
   const stored = { byteSize: 4, fileName: "plan.pdf", planId: plan.id, uri: "file:///stored-plan.pdf" };
   mockActivePlan = plan;
+
   mockPdfGet.mockResolvedValue(stored);
   const openUrl = jest.spyOn(Linking, "openURL").mockResolvedValue(true);
 
@@ -1218,7 +1219,7 @@ test("canceling old-plan deletion confirmation does nothing", () => {
 
   expect(alert).toHaveBeenCalledWith(
     "حذف نسخه قدیمی",
-    "این نسخه از تاریخچه برنامه‌های تمرینی شما حذف شود؟",
+    "می‌خوای این نسخه رو از تاریخچه برنامه‌های تمرینی‌ات حذف کنی؟",
     expect.any(Array),
   );
   expect(mockMutate).not.toHaveBeenCalledWith("superseded-plan");
@@ -1480,11 +1481,29 @@ test("allows admin generation even when the coach review quota is exhausted", ()
   mockActivePlan = makePlan("active", []);
   mockUseMobileAuth.mockReturnValue({ user: { id: "admin", is_admin: true }, request: mockRequest, download: mockDownload, status: "signed_in" } as never);
   mockUseMobileEntitlements.mockReturnValue({
-    hasEntitlement: () => true, loading: false, snapshot: {} as never,
+    hasEntitlement: () => true, loading: false, snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
     quotaFor: () => ({ remaining: 0, reset_at: "2026-10-15T10:00:00Z" }),
     refresh: jest.fn(), retry: jest.fn(), error: null,
   } as never);
   renderWorkoutPlans();
   expect(screen.queryByText("سهم بازبینی مربی فعلاً تمام شده")).toBeNull();
   expect(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }).props.accessibilityState.disabled).toBe(false);
+});
+
+test("opens the training sheet from a locked workout day and keeps the current screen", async () => {
+  mockRequest.mockImplementation(async () => [] as never);
+  const preview = makePlan("active", [], "preview", 2);
+  mockActivePlan = {
+    ...preview,
+    is_preview: true,
+    days: preview.days.map((day) => day.day_number === 2 ? { ...day, is_locked: true } : day),
+  };
+  renderWorkoutPlans();
+
+  fireEvent.press(screen.getByRole("button", { name: "روز ۲، قفل" }));
+  expect(await screen.findByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "تمرین", selected: true })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "بستن" }));
+  expect(screen.queryByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeNull();
+  expect(mockPush).not.toHaveBeenCalled();
 });

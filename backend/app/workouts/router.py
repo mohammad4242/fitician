@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
-from typing import Annotated, Literal
-from uuid import UUID
+from typing import Annotated, Literal, TypedDict
+from uuid import UUID, uuid5
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
@@ -14,10 +14,13 @@ from app.config import Settings, get_settings
 from app.database.session import get_db
 from app.entitlements.enums import EntitlementCode
 from app.entitlements.generation_requests import GenerationRequestKey
+from app.entitlements.plan_preview import (
+    has_full_plan_access,
+    require_full_plan_access,
+)
 from app.entitlements.service import (
     ensure_requested_term_weeks,
     has_entitlement,
-    require_entitlement,
 )
 from app.exercises.dependencies import require_completed_profile
 from app.exercises.media_resolver import resolve_primary_media
@@ -93,6 +96,11 @@ BODYWEIGHT_GENERATION_MESSAGES = {
 }
 
 
+class _PreviewGenerationOptions(TypedDict, total=False):
+    new_version: bool
+    preview: bool
+
+
 @router.get("/active", response_model=WorkoutPlanResponse)
 def read_active_plan(
     service: WorkoutGenerationServiceDependency,
@@ -108,7 +116,7 @@ def read_active_plan(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "WORKOUT_ACTIVE_PLAN_NOT_FOUND"},
         )
-    return to_plan_response(active.plan, is_stale=active.is_stale, db=db)
+    return to_member_plan_response(db, active.plan, is_stale=active.is_stale)
 
 
 @router.post(
@@ -124,7 +132,12 @@ async def generate_plan(
     settings: AppSettings,
     payload: ProgramGenerationOverrides | None = None,
     idempotency_key: GenerationRequestKey = None,
+    new_version: bool = False,
 ) -> WorkoutPlanGenerateResponse:
+    set_stage("entitlement_check", component="workout_engine")
+    preview = not has_full_plan_access(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
+    if new_version:
+        require_full_plan_access(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
     try:
         await enforce_distributed_rate_limit(
             request,
@@ -138,23 +151,32 @@ async def generate_plan(
         )
     except (DistributedRateLimitExceeded, DistributedRateLimitUnavailable) as error:
         raise rate_limit_http_exception(error) from None
-    set_stage("entitlement_check", component="workout_engine")
-    access = require_entitlement(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
     profile = db.scalar(select(UserProfile).where(UserProfile.user_id == user.id))
-    if profile is not None and profile.plan_duration_weeks is not None:
+    if (
+        not preview
+        and not user.is_admin
+        and profile is not None
+        and profile.plan_duration_weeks is not None
+    ):
         ensure_requested_term_weeks(
             db,
             user.id,
             EntitlementCode.TRAINING_PLAN_GENERATE,
             requested_weeks=profile.plan_duration_weeks,
         )
-    review_required = access.has(EntitlementCode.TRAINING_COACH_REVIEW)
+    review_required = not preview and has_entitlement(
+        db, user.id, EntitlementCode.TRAINING_COACH_REVIEW
+    )
+    generation_options: _PreviewGenerationOptions = {"preview": True} if preview else {}
+    if new_version:
+        generation_options["new_version"] = True
     try:
         result = (
             await service.generate(
                 user.id,
                 review_required=review_required,
                 idempotency_key=idempotency_key,
+                **generation_options,
             )
             if payload is None
             else await service.generate(
@@ -162,6 +184,7 @@ async def generate_plan(
                 payload,
                 review_required=review_required,
                 idempotency_key=idempotency_key,
+                **generation_options,
             )
         )
     except GenerationCooldownError as error:
@@ -241,7 +264,7 @@ async def generate_plan(
         input_fingerprint=result.plan.generation_signature,
     )
     return WorkoutPlanGenerateResponse(
-        plan=to_plan_response(result.plan, db=db),
+        plan=to_member_plan_response(db, result.plan),
         reused=result.reused,
         notice_code=result.notice_code,
     )
@@ -252,6 +275,7 @@ def read_plan_history(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> list[WorkoutPlanVersionSummaryResponse]:
+    full = has_full_plan_access(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
     return [
         WorkoutPlanVersionSummaryResponse(
             id=plan.id,
@@ -259,7 +283,7 @@ def read_plan_history(
             created_at=plan.created_at,
             activated_at=plan.activated_at,
             is_active=plan.status.value == "active",
-            coach_review=_coach_review_response(plan, db),
+            coach_review=_coach_review_response(plan, db, include_note=full),
         )
         for plan in list_plans_for_user(db, user.id)
     ]
@@ -306,6 +330,7 @@ def download_plan_pdf(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "WORKOUT_PLAN_NOT_FOUND"},
         )
+    require_full_plan_access(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
     content = render_workout_plan_pdf(to_plan_response(plan, db=db))
     return Response(
         content=content,
@@ -328,7 +353,18 @@ def read_plan(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "WORKOUT_PLAN_NOT_FOUND"},
         )
-    return to_plan_response(plan, db=db)
+    return to_member_plan_response(db, plan)
+
+
+def to_member_plan_response(
+    db: Session, plan: WorkoutPlan, *, is_stale: bool = False
+) -> WorkoutPlanResponse:
+    return to_plan_response(
+        plan,
+        db=db,
+        is_stale=is_stale,
+        preview=not has_full_plan_access(db, plan.user_id, EntitlementCode.TRAINING_PLAN_GENERATE),
+    )
 
 
 def to_plan_response(
@@ -336,6 +372,7 @@ def to_plan_response(
     *,
     is_stale: bool = False,
     db: Session | None = None,
+    preview: bool = False,
 ) -> WorkoutPlanResponse:
     return WorkoutPlanResponse(
         id=plan.id,
@@ -345,8 +382,20 @@ def to_plan_response(
         plan_duration_weeks=WorkoutGenerationService.plan_duration_weeks(plan),
         generation_source=_generation_source(plan, db),
         is_stale=is_stale,
+        is_preview=preview,
         days=[
             WorkoutDayResponse(
+                id=day.id,
+                day_number=day.day_number,
+                title_en=f"Day {day.day_number}",
+                title_fa=f"روز {day.day_number}",
+                estimated_duration_minutes=0,
+                exercises=[],
+                weekday=day.weekday,
+                is_locked=True,
+            )
+            if preview and day.day_number != 1
+            else WorkoutDayResponse(
                 id=day.id,
                 day_number=day.day_number,
                 title_en=_day_titles(plan, day)[0],
@@ -385,6 +434,18 @@ def to_plan_response(
                 ],
             )
             for day in plan.days
+        ] + [
+            WorkoutDayResponse(
+                id=uuid5(plan.id, f"weekly-day-{number}"),
+                day_number=number,
+                title_en=f"Day {number}",
+                title_fa=f"روز {number}",
+                estimated_duration_minutes=0,
+                exercises=[],
+                is_locked=True,
+            )
+            for number in range(len(plan.days) + 1, 8)
+            if preview and plan.days
         ],
         engine_version=plan.engine_version,
         ruleset_version=plan.ruleset_version,
@@ -393,15 +454,15 @@ def to_plan_response(
         secondary_goal=plan.secondary_goal,
         training_status=plan.training_status,
         safety_status=plan.safety_status,
-        assumptions=plan.assumptions,
-        warnings=plan.warnings,
-        validation_report=_public_validation_report(plan.validation_report),
-        aggregate_metrics=plan.aggregate_metrics,
-        progression_policy=plan.progression_policy,
-        body_analysis_provenance=plan.body_analysis_provenance,
-        ai_coach_template_slug=plan.ai_coach_template_slug,
-        ai_coach_program_explanation_fa=plan.ai_coach_program_explanation_fa,
-        coach_review=_coach_review_response(plan, db),
+        assumptions=[] if preview else plan.assumptions,
+        warnings=[] if preview else plan.warnings,
+        validation_report={} if preview else _public_validation_report(plan.validation_report),
+        aggregate_metrics={} if preview else plan.aggregate_metrics,
+        progression_policy={} if preview else plan.progression_policy,
+        body_analysis_provenance={} if preview else plan.body_analysis_provenance,
+        ai_coach_template_slug=None if preview else plan.ai_coach_template_slug,
+        ai_coach_program_explanation_fa=None if preview else plan.ai_coach_program_explanation_fa,
+        coach_review=_coach_review_response(plan, db, include_note=not preview),
     )
 
 
@@ -443,13 +504,15 @@ def _public_validation_report(report: dict[str, object]) -> dict[str, object]:
 def _coach_review_response(
     plan: WorkoutPlan,
     db: Session | None,
+    *,
+    include_note: bool = True,
 ) -> WorkoutPlanCoachReviewResponse:
     approval = plan.approval_review
     if approval is not None and approval.status is WorkoutReviewStatus.APPROVED:
         return WorkoutPlanCoachReviewResponse(
             state="coach_approved",
             coach_display_name=_coach_display_name(db, approval.claimed_by_user_id),
-            coach_note=approval.coach_note,
+            coach_note=approval.coach_note if include_note else None,
             approved_at=approval.approved_at,
         )
     source = plan.source_review
@@ -467,7 +530,7 @@ def _coach_review_response(
         return WorkoutPlanCoachReviewResponse(
             state="coach_rejected",
             coach_display_name=_coach_display_name(db, source.claimed_by_user_id),
-            coach_note=source.coach_note,
+            coach_note=source.coach_note if include_note else None,
         )
     return WorkoutPlanCoachReviewResponse(state="none")
 

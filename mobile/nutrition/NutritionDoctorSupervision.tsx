@@ -19,8 +19,7 @@ export function NutritionDoctorSupervision({ plan }: { readonly plan: WeeklyPlan
   const isPending = reviewRequired
     && !plan.physician_approved
     && (pendingStatuses.has(plan.review_status) || pendingStatuses.has(plan.lifecycle_status));
-  const isApproved = reviewRequired && (plan?.physician_approved === true
-    || ["physician_approved", "active"].includes(plan?.lifecycle_status ?? ""));
+  const isApproved = reviewRequired && plan?.physician_approved === true;
   const approvalCopy = plan === null
     ? "پس از ساخت برنامه"
     : !reviewRequired
@@ -39,7 +38,10 @@ export function NutritionDoctorSupervision({ plan }: { readonly plan: WeeklyPlan
       style={styles.card}
       summary="خدمات و وضعیت بررسی پزشکی در یک نگاه"
       title="تحت نظر پزشک"
-      trailing={isPending ? <Text style={styles.pendingHeader}>● در انتظار پزشک</Text> : null}
+      trailing={plan && <Text style={[
+        styles.pendingHeader,
+        isApproved ? styles.approvedHeader : !reviewRequired && styles.optionalHeader,
+      ]}>● {isApproved ? "تأیید پزشکی" : !reviewRequired ? "بدون نیاز به بررسی" : isPending ? "در انتظار پزشک" : approvalCopy}</Text>}
     >
       {plan && <ConversationPanel kind="nutrition" planId={plan.id} />}
       <View style={styles.itemGrid}>
@@ -127,6 +129,8 @@ function DoctorItem({
 }
 
 const styles = StyleSheet.create({
+  approvedHeader: { color: fiticianTokens.colors.success },
+  optionalHeader: { color: fiticianTokens.colors.muted },
   card: {
     backgroundColor: "rgba(9, 54, 51, 0.45)",
     borderColor: fiticianTokens.colors.line,

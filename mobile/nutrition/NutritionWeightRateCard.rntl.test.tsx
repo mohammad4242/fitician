@@ -38,7 +38,7 @@ test("renders requested, recommended, and safety-applied weekly rates", () => {
 
   expect(screen.getByText("نرخ تغییر وزن هفتگی")).toBeTruthy();
   expect(screen.getByText("تنظیم‌شده برای ایمنی خودکار")).toBeTruthy();
-  expect(screen.getByText("درخواست شما")).toBeTruthy();
+  expect(screen.getByText("نرخ درخواستی‌ات")).toBeTruthy();
   expect(screen.getByText("مقدار پیشنهادی")).toBeTruthy();
   expect(screen.getByText("مقدار اعمال‌شده (تنظیم ایمنی)")).toBeTruthy();
   expect(screen.getByText("۱٫۸ کیلوگرم/هفته")).toBeTruthy();

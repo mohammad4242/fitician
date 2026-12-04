@@ -1,3 +1,4 @@
+import { planProductForEntitlement, planUpgradeMessages, planUpgradeReason } from "@fitician/core";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -12,6 +13,8 @@ import {
   packagesForBillingCategory,
   type BillingCategory,
   type BillingPackageCode,
+  type PlanProduct,
+  type PlanUpgradeReason,
   type EntitlementSnapshot,
 } from "@fitician/core";
 import type { BillingOffer } from "@fitician/core/billing";
@@ -33,19 +36,46 @@ const packageIcons: Record<BillingPackageCode, IconName> = {
 };
 
 export function PlansPage() {
-  const { i18n, t } = useTranslation();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const requiredEntitlement = searchParams.get("required");
+  return (
+    <main className="billing-page fitician-page">
+      <PlanOffers
+        product={planProductForEntitlement(requiredEntitlement)}
+        reason={planUpgradeReason(searchParams.get("reason"))}
+        requiredEntitlement={requiredEntitlement}
+        onBuy={(offer) => navigate(`/billing/checkout/${offer.offer_code}?${searchParams}`, { state: { offer } })}
+      />
+    </main>
+  );
+}
+
+export function PlanOffers({
+  product,
+  reason,
+  onBuy,
+  embedded = false,
+  requiredEntitlement = product === null ? null : `${product}.plan.generate`,
+}: {
+  product: PlanProduct | null;
+  reason: PlanUpgradeReason | null;
+  onBuy: (offer: BillingOffer) => void;
+  embedded?: boolean;
+  requiredEntitlement?: string | null;
+}) {
+  const { i18n, t } = useTranslation();
   const { snapshot } = useEntitlements();
   const [offers, setOffers] = useState<BillingOffer[]>([]);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [loadError, setLoadError] = useState<unknown | null>(null);
-  const [requiredEntitlement] = useState(() => searchParams.get("required"));
-  const [category, setCategory] = useState<BillingCategory>(() => defaultBillingCategory(snapshot?.primary_package));
+  const [attempt, setAttempt] = useState(0);
+  const initialCategory = product ?? defaultBillingCategory(snapshot?.primary_package);
+  const [category, setCategory] = useState<BillingCategory>(initialCategory);
   const [selectedDurations, setSelectedDurations] = useState<Partial<Record<BillingPackageCode, BillingOffer["duration_weeks"]>>>({});
   const english = i18n.resolvedLanguage === "en";
 
-  useEffect(() => { setCategory(defaultBillingCategory(snapshot?.primary_package)); }, [snapshot?.primary_package]);
+  useEffect(() => { setCategory(initialCategory); }, [initialCategory]);
 
   useEffect(() => {
     let active = true;
@@ -61,18 +91,16 @@ export function PlansPage() {
       setState("error");
     });
     return () => { active = false; };
-  }, []);
+  }, [attempt]);
 
   const groupedOffers = useMemo(() => groupBillingOffers(offers), [offers]);
   const visiblePackages = packagesForBillingCategory[category].filter((code) => groupedOffers.has(code));
 
   return (
-    <main className="billing-page fitician-page">
       <div className="billing-page__container billing-pricing">
         <header className="billing-hero billing-pricing__hero">
-          <p className="eyebrow eyebrow--accent">{t("billing.plans")}</p>
-          <h1>{t("billing.choosePlan")}</h1>
-          <p>{t("billing.pricingSubtitle")}</p>
+          {embedded ? <h2 id="plan-picker-title">{english ? t("billing.choosePlan") : "بسته مناسب خودتو انتخاب کن"}</h2> : <h1>{t("billing.choosePlan")}</h1>}
+          <p>{embedded && !english && reason === null ? "رفیق، برنامه‌هات آماده‌ان! 😎 برای دسترسی به روزهای بعدی و استفاده از تمام امکانات، پلن دلخواهتو انتخاب کن." : reason === null ? t("billing.pricingSubtitle") : planUpgradeMessages[english ? "en" : "fa"][reason]}</p>
         </header>
 
         {snapshot && <CurrentPackageCard english={english} snapshot={snapshot} />}
@@ -86,7 +114,7 @@ export function PlansPage() {
         </div>
 
         {state === "loading" && <p className="billing-status" role="status">{t("billing.loading")}</p>}
-        {state === "error" && <AppErrorNotice audience="member" context="billing" error={loadError} locale={english ? "en" : "fa"} onRetry={() => window.location.reload()} />}
+        {state === "error" && <AppErrorNotice audience="member" context="billing" error={loadError} locale={english ? "en" : "fa"} onRetry={() => setAttempt((value) => value + 1)} />}
         {state === "ready" && offers.length === 0 && <p className="billing-status">{t("billing.noOffers")}</p>}
         {state === "ready" && visiblePackages.length > 0 && (
           <div className="billing-package-grid">
@@ -98,11 +126,11 @@ export function PlansPage() {
               return (
                 <PackageCard
                   active={snapshot?.primary_package === packageCode}
-                  eligible={requiredEntitlement !== null && packageOffers.some((item) => item.entitlements.includes(requiredEntitlement as BillingOffer["entitlements"][number]))}
+                  eligible={packageOffers.some((item) => item.entitlements.some((entitlement) => entitlement === requiredEntitlement))}
                   english={english}
                   key={packageCode}
                   offers={packageOffers}
-                  onBuy={(item) => navigate(`/billing/checkout/${item.offer_code}`, { state: { offer: item } })}
+                  onBuy={onBuy}
                   onSelectDuration={(nextDuration) => setSelectedDurations((current) => ({ ...current, [packageCode]: nextDuration }))}
                   packageCode={packageCode}
                   selectedOffer={selectedOffer}
@@ -112,7 +140,6 @@ export function PlansPage() {
           </div>
         )}
       </div>
-    </main>
   );
 }
 

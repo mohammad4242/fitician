@@ -49,11 +49,26 @@ function stepForRemoteStatus(
   return "shared_profile";
 }
 
+export function hasSavedOnboardingAnswers(state: OnboardingState): boolean {
+  return (
+    state.shared !== null
+    || state.training !== null
+    || state.safety !== null
+    || state.structuredExercise !== null
+    || state.nutritionBasics !== null
+    || state.nutrition !== null
+  );
+}
+
 export function onboardingStateForRemoteStatus(
   productMode: ProductMode | null,
   completionState: ProfileCompletionState,
 ): OnboardingState {
-  if (productMode === null || completionState === "product_mode_not_selected") {
+  if (
+    productMode === null
+    || completionState === "product_mode_not_selected"
+    || completionState === "shared_profile_incomplete"
+  ) {
     return createInitialOnboardingState();
   }
   const selected = transitionOnboardingState(createInitialOnboardingState(), {
@@ -111,6 +126,7 @@ export class NativeOnboardingController {
       stored.status === "valid"
       && stored.state.mode === remoteState.mode
       && remoteState.step !== "complete"
+      && (remoteState.step !== "product_mode" || hasSavedOnboardingAnswers(stored.state))
     ) {
       this.state = stored.state;
       return this.state;

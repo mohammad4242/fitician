@@ -33,9 +33,9 @@ export const supportCopy = {
     create: "ارسال درخواست",
     search: "جست‌وجو در مرکز راهنما",
     all: "همه موضوع‌ها",
-    empty: "هنوز درخواستی ثبت نکرده‌ای",
+    empty: "هنوز درخواست پشتیبانی ندادی",
     emptyHint:
-      "اگر به کمک نیاز داری، درخواستت را بفرست. پاسخ تیم فیتیشن اینجا نمایش داده می‌شود.",
+      "اگه کمکی می‌خوای، درخواستت رو بفرست. جواب تیم فیتیشن رو همین‌جا می‌بینی.",
     noResults: "نتیجه‌ای پیدا نشد. عبارت دیگری را جست‌وجو کن.",
     subject: "موضوع",
     description: "توضیحات",
@@ -49,11 +49,11 @@ export const supportCopy = {
     refresh: "به‌روزرسانی",
     member: "شما",
     admin: "پشتیبانی فیتیشن",
-    closed: "این درخواست بسته شده است. برای موضوع جدید یک درخواست تازه بفرست.",
+    closed: "این درخواست بسته شده. اگه موضوع تازه‌ای داری، یه درخواست جدید بفرست.",
     resolved:
-      "این درخواست حل شده است. اگر هنوز به کمک نیاز داری، همین‌جا پاسخ بده.",
+      "این درخواست حل شده. اگه هنوز کمکی می‌خوای، همین‌جا جواب بده.",
     privacy:
-      "فقط توضیح لازم را بنویس. عکس بدن، مدارک پزشکی، رمز عبور و اطلاعات پرداخت را ارسال نکن.",
+      "فقط چیزهایی رو بنویس که برای بررسی لازمه. عکس بدن، مدارک پزشکی، رمز عبور یا اطلاعات پرداخت رو نفرست.",
     login: "ورود برای ارسال درخواست",
     back: "بازگشت",
     activity: "آخرین فعالیت",
@@ -73,7 +73,7 @@ export const supportCopy = {
     all: "All topics",
     empty: "No requests yet",
     emptyHint:
-      "Send a request when you need help. Replies from Fitician will appear here.",
+      "Need a hand? Send us a request and check back here for our reply.",
     noResults: "No results. Try another search.",
     subject: "Subject",
     description: "Description",
@@ -87,7 +87,7 @@ export const supportCopy = {
     refresh: "Refresh",
     member: "You",
     admin: "Fitician Support",
-    closed: "This request is closed. Submit a new request for a new issue.",
+    closed: "This request is closed. If something else comes up, send us a new request.",
     resolved: "This request is resolved. Reply here if you still need help.",
     privacy:
       "Share only what is needed. Do not send body photos, medical documents, passwords or payment details.",

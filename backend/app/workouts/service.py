@@ -28,8 +28,10 @@ from app.entitlements.generation_requests import (
     current_key_hash,
     generation_request,
     key_hash,
+    may_reuse_generation,
     require_compatible_outcome,
 )
+from app.entitlements.plan_preview import consume_plan_preview, require_preview_available
 from app.entitlements.reservations import reserve_quota
 from app.entitlements.service import consume_quota, require_quota_available
 from app.exercises.enums import (
@@ -281,6 +283,8 @@ class WorkoutGenerationService:
         *,
         review_required: bool = False,
         idempotency_key: str | None = None,
+        preview: bool = False,
+        new_version: bool = False,
     ) -> WorkoutPlanGenerationResult:
         request_hash = key_hash(idempotency_key)
         existing = (
@@ -294,8 +298,14 @@ class WorkoutGenerationService:
             if request_hash
             else None
         )
-        with generation_request(request_hash, existing):
-            return await self._generate(user_id, overrides, review_required=review_required)
+        if preview and existing is not None:
+            current = get_current_foreground_plan(self._db, user_id)
+            if current is not None and current.id == existing:
+                return WorkoutPlanGenerationResult(plan=current, reused=True)
+        with generation_request(request_hash, existing, new_version=new_version):
+            return await self._generate(
+                user_id, overrides, review_required=review_required, preview=preview
+            )
 
     async def _generate(
         self,
@@ -303,20 +313,27 @@ class WorkoutGenerationService:
         overrides: ProgramGenerationOverrides | None = None,
         *,
         review_required: bool = False,
+        preview: bool = False,
     ) -> WorkoutPlanGenerationResult:
+        if preview:
+            require_preview_available(self._db, user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
         set_stage("profile_completeness", component="workout_engine")
         bodyweight_context = self._bodyweight_route_context(user_id, overrides)
         if bodyweight_context is not None:
             return await self._generate_bodyweight(
                 bodyweight_context,
                 review_required=review_required,
+                preview=preview,
             )
         if self._settings.generation_method == "ai":
-            return await self._generate_with_ai(user_id, review_required=review_required)
+            return await self._generate_with_ai(
+                user_id, review_required=review_required, preview=preview
+            )
         return await self._generate_deterministic(
             user_id,
             overrides,
             review_required=review_required,
+            preview=preview,
         )
 
     def _bodyweight_route_context(
@@ -389,6 +406,7 @@ class WorkoutGenerationService:
         context: _BodyweightRouteContext,
         *,
         review_required: bool = False,
+        preview: bool = False,
     ) -> WorkoutPlanGenerationResult:
         bind_version(BODYWEIGHT_ENGINE_VERSION)
         request = context.request
@@ -404,7 +422,8 @@ class WorkoutGenerationService:
         set_stage("reuse_evaluation")
         current_plan = get_current_foreground_plan(self._db, request.user_id)
         if (
-            current_plan is not None
+            may_reuse_generation()
+            and current_plan is not None
             and current_plan.generation_signature == signature
             and not self._is_plan_expired(current_plan)
             and self._review_eligible_for_reuse(current_plan)
@@ -423,7 +442,10 @@ class WorkoutGenerationService:
         require_compatible_outcome(None)
         self._enforce_cooldown(request.user_id)
         set_stage("quota_availability")
-        require_quota_available(self._db, request.user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
+        if not preview:
+            require_quota_available(
+                self._db, request.user_id, EntitlementCode.TRAINING_PLAN_GENERATE
+            )
         self._require_coach_review_quota(request.user_id, review_required)
         generation = self._start_generation(request.user_id, len(catalog))
         started_at = perf_counter()
@@ -507,7 +529,9 @@ class WorkoutGenerationService:
             generation.validation_diagnostics = [
                 cast(dict[str, object], _json_ready(asdict(program.validation_report)))
             ]
-            reused = self._persist_generated_plan(plan, generation, review_required=review_required)
+            reused = self._persist_generated_plan(
+                plan, generation, review_required=review_required, preview=preview
+            )
             return WorkoutPlanGenerationResult(plan=reused or plan, reused=reused is not None)
         except SQLAlchemyError as error:
             self._db.rollback()
@@ -527,6 +551,7 @@ class WorkoutGenerationService:
         generation: WorkoutPlanGeneration | None = None,
         fallback_reason_code: str | None = None,
         review_required: bool = False,
+        preview: bool = False,
     ) -> WorkoutPlanGenerationResult:
         bind_version(self._ruleset.engine_version)
         set_stage("profile_completeness", component="workout_engine")
@@ -560,7 +585,8 @@ class WorkoutGenerationService:
         set_stage("reuse_evaluation")
         current_plan = get_current_foreground_plan(self._db, user_id)
         if (
-            current_plan is not None
+            may_reuse_generation()
+            and current_plan is not None
             and current_plan.generation_signature == signature
             and not self._is_plan_expired(current_plan)
             and self._review_eligible_for_reuse(current_plan)
@@ -579,7 +605,8 @@ class WorkoutGenerationService:
         require_compatible_outcome(None)
         self._enforce_cooldown(user_id)
         set_stage("quota_availability")
-        require_quota_available(self._db, user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
+        if not preview:
+            require_quota_available(self._db, user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
         self._require_coach_review_quota(user_id, review_required)
         if generation is None:
             generation = self._start_generation(user_id, len(catalog))
@@ -697,7 +724,9 @@ class WorkoutGenerationService:
             generation.validation_diagnostics = [
                 cast(dict[str, object], _json_ready(asdict(result.program.validation_report)))
             ]
-            reused = self._persist_generated_plan(plan, generation, review_required=review_required)
+            reused = self._persist_generated_plan(
+                plan, generation, review_required=review_required, preview=preview
+            )
             return WorkoutPlanGenerationResult(
                 plan=reused or plan,
                 reused=reused is not None,
@@ -843,6 +872,7 @@ class WorkoutGenerationService:
         user_id: UUID,
         *,
         review_required: bool = False,
+        preview: bool = False,
     ) -> WorkoutPlanGenerationResult:
         bind_version("template_library_v1")
         if self._ai_coach_provider is None:
@@ -851,6 +881,7 @@ class WorkoutGenerationService:
                     user_id,
                     fallback_reason_code="AI_PROVIDER_UNAVAILABLE",
                     review_required=review_required,
+                    preview=preview,
                 )
             raise WorkoutGenerationFailedError(error_code="no_enabled_ai_model")
         set_stage("profile_completeness", component="workout_engine")
@@ -866,6 +897,7 @@ class WorkoutGenerationService:
                     user_id,
                     fallback_reason_code="DETERMINISTIC_INPUT_UNAVAILABLE",
                     review_required=review_required,
+                    preview=preview,
                 )
             raise NoEligibleExercisesError("INSUFFICIENT_ELIGIBLE_EXERCISES")
         body_analysis = applicable_body_analysis_influence(
@@ -887,6 +919,7 @@ class WorkoutGenerationService:
                     user_id,
                     fallback_reason_code="AI_CANDIDATES_UNAVAILABLE",
                     review_required=review_required,
+                    preview=preview,
                 )
             raise WorkoutGenerationFailedError(error_code="insufficient_library_programs")
         signature = self._ai_coach_generation_signature(
@@ -899,7 +932,8 @@ class WorkoutGenerationService:
         set_stage("reuse_evaluation")
         current_plan = get_current_foreground_plan(self._db, user_id)
         if (
-            current_plan is not None
+            may_reuse_generation()
+            and current_plan is not None
             and current_plan.generation_signature == signature
             and not self._is_plan_expired(current_plan)
             and self._review_eligible_for_reuse(current_plan)
@@ -917,7 +951,8 @@ class WorkoutGenerationService:
         require_compatible_outcome(None)
         self._enforce_cooldown(user_id)
         set_stage("quota_availability")
-        require_quota_available(self._db, user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
+        if not preview:
+            require_quota_available(self._db, user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
         self._require_coach_review_quota(user_id, review_required)
         catalog = {item.id: item for item in self._load_catalog(profile.sex)}
         payloads = tuple(
@@ -950,6 +985,7 @@ class WorkoutGenerationService:
                     user_id,
                     fallback_reason_code="AI_REQUEST_TOO_LARGE",
                     review_required=review_required,
+                    preview=preview,
                 )
             raise WorkoutGenerationFailedError(error_code="request_too_large")
         generation = self._start_generation(user_id, len(library_candidates))
@@ -976,6 +1012,7 @@ class WorkoutGenerationService:
                     generation=generation,
                     fallback_reason_code=error.code.value.upper(),
                     review_required=review_required,
+                    preview=preview,
                 )
             self._mark_failure(generation, error.code.value, error.safe_message, [])
             raise WorkoutGenerationFailedError(error.code) from None
@@ -986,6 +1023,7 @@ class WorkoutGenerationService:
                     generation=generation,
                     fallback_reason_code="AI_OUTPUT_INVALID",
                     review_required=review_required,
+                    preview=preview,
                 )
             self._mark_failure(
                 generation,
@@ -1019,7 +1057,9 @@ class WorkoutGenerationService:
             generation.input_tokens = recommendation.input_tokens
             generation.output_tokens = recommendation.output_tokens
             generation.latency_ms = int((perf_counter() - started_at) * 1000)
-            reused = self._persist_generated_plan(plan, generation, review_required=review_required)
+            reused = self._persist_generated_plan(
+                plan, generation, review_required=review_required, preview=preview
+            )
             return WorkoutPlanGenerationResult(plan=reused or plan, reused=reused is not None)
         except WorkoutProviderError as error:
             if self._settings.deterministic_fallback_enabled:
@@ -1028,6 +1068,7 @@ class WorkoutGenerationService:
                     generation=generation,
                     fallback_reason_code=error.code.value.upper(),
                     review_required=review_required,
+                    preview=preview,
                 )
             self._mark_failure(generation, error.code.value, error.safe_message, [])
             raise WorkoutGenerationFailedError(error.code) from None
@@ -1038,6 +1079,7 @@ class WorkoutGenerationService:
                     generation=generation,
                     fallback_reason_code="AI_SCHEMA_INVALID",
                     review_required=review_required,
+                    preview=preview,
                 )
             self._mark_failure(
                 generation,
@@ -1053,6 +1095,7 @@ class WorkoutGenerationService:
                     generation=generation,
                     fallback_reason_code="AI_OUTPUT_INVALID",
                     review_required=review_required,
+                    preview=preview,
                 )
             self._mark_failure(
                 generation,
@@ -1236,6 +1279,7 @@ class WorkoutGenerationService:
         generation: WorkoutPlanGeneration,
         *,
         review_required: bool,
+        preview: bool = False,
     ) -> WorkoutPlan | None:
         try:
             # Read the database status without flushing the delayed request's ORM state.
@@ -1286,7 +1330,8 @@ class WorkoutGenerationService:
                         409, detail={"code": "GENERATION_REQUEST_OUTCOME_INELIGIBLE"}
                     )
                 if (
-                    current is not None
+                    (committed is not None or may_reuse_generation())
+                    and current is not None
                     and current.generation_signature == plan.generation_signature
                     and not self._is_plan_expired(current)
                     and self._review_eligible_for_reuse(current)
@@ -1304,6 +1349,16 @@ class WorkoutGenerationService:
                         input_fingerprint=plan.generation_signature,
                     )
                     return current
+            sessions = {day.weekday: day.day_number for day in plan.days if day.weekday is not None}
+            if len(sessions) != len(plan.days):
+                # Older engine outputs can omit weekdays. Keep their prescribed session order.
+                sessions = {index: day.day_number for index, day in enumerate(plan.days)}
+            plan.profile_snapshot = {
+                **plan.profile_snapshot,
+                "weekly_schedule": [sessions.get(weekday) for weekday in range(7)],
+            }
+            if preview:
+                consume_plan_preview(self._db, plan.user_id, EntitlementCode.TRAINING_PLAN_GENERATE)
             set_stage("review_lifecycle" if review_required else "activation")
             if review_required:
                 persist_pending_review_plan(self._db, plan, generation)
@@ -1320,12 +1375,13 @@ class WorkoutGenerationService:
             generation.request_key_hash = current_key_hash()
             bind_resource(plan.id, fingerprint=plan.generation_signature)
             set_stage("quota_reservation" if review_required else "quota_consumption")
-            (reserve_quota if review_required else consume_quota)(
-                self._db,
-                plan.user_id,
-                EntitlementCode.TRAINING_PLAN_GENERATE,
-                f"workout-plan:{plan.id}",
-            )
+            if not preview:
+                (reserve_quota if review_required else consume_quota)(
+                    self._db,
+                    plan.user_id,
+                    EntitlementCode.TRAINING_PLAN_GENERATE,
+                    f"workout-plan:{plan.id}",
+                )
             record_activity(
                 self._db,
                 plan.user_id,

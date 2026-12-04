@@ -51,6 +51,7 @@ export function OnboardingPage() {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
   const {
+    completionState,
     createProfile,
     profile,
     productMode,
@@ -63,15 +64,35 @@ export function OnboardingPage() {
   const [submitError, setSubmitError] = useState<unknown | null>(null);
   const [busy, setBusy] = useState(false);
   const [trainingStep, setTrainingStep] = useState(false);
+  const [modeConfirmed, setModeConfirmed] = useState(false);
+  const [returningToMode, setReturningToMode] = useState(false);
   const language: OnboardingLanguage = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const pendingNutritionSetup = loadPendingNutritionSetup();
+  const showModeSelection =
+    status === "missing"
+    || returningToMode
+    || (completionState === "shared_profile_incomplete" && !modeConfirmed && pendingNutritionSetup === null);
 
   function chooseMode(mode: ProductMode) {
     if (busy) return;
     setBusy(true);
+    setSubmitError(null);
     void selectProductMode(mode)
+      .then(() => {
+        setModeConfirmed(true);
+        setReturningToMode(false);
+      })
       .catch((cause: unknown) => setSubmitError(cause))
       .finally(() => setBusy(false));
+  }
+
+  function returnToModeSelection() {
+    if (busy) return;
+    setErrors({});
+    setSubmitError(null);
+    setTrainingStep(false);
+    setModeConfirmed(false);
+    setReturningToMode(true);
   }
 
   useEffect(() => {
@@ -146,7 +167,7 @@ export function OnboardingPage() {
     setTrainingStep(false);
   }
 
-  if (status === "missing") {
+  if (showModeSelection) {
     return (
       <OnboardingShell language={language}>
         <ModeSelection
@@ -180,6 +201,7 @@ export function OnboardingPage() {
           initialNutritionBasics={pendingNutritionSetup?.nutritionBasics}
           onCreateTrainingProfile={createProfile}
           onComplete={retryProfile}
+          onExit={returnToModeSelection}
           onNutritionComplete={clearPendingNutritionBasics}
           editExisting
         />
@@ -201,6 +223,7 @@ export function OnboardingPage() {
           <GuidedSharedProfileQuestions
             values={values}
             onChange={updateValue}
+            onBack={returnToModeSelection}
             onComplete={completeSharedQuestions}
           />
         )}

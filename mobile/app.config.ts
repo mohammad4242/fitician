@@ -1,9 +1,10 @@
 import { loadModuleSync } from "@expo/require-utils";
 import type { ExpoConfig } from "expo/config";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
 import androidDev from "./config/androidDev.json";
 
-const { androidDevRuntime } = loadModuleSync(
+const { androidDevApiBaseUrl, androidDevRuntime } = loadModuleSync(
   resolve(__dirname, "config/androidDev.ts"),
 ) as typeof import("./config/androidDev");
 
@@ -26,6 +27,9 @@ const withAndroidDevCompatibility = loadModuleSync(
 ).default;
 const withAndroidRtl = loadModuleSync(
   resolve(__dirname, "plugins/withAndroidRtl.ts"),
+).default;
+const withAndroidAnimatedGif = loadModuleSync(
+  resolve(__dirname, "plugins/withAndroidAnimatedGif.ts"),
 ).default;
 const withAndroidReleaseSymbols = loadModuleSync(
   resolve(__dirname, "plugins/withAndroidReleaseSymbols.ts"),
@@ -227,6 +231,13 @@ const config: ExpoConfig = {
         backgroundColor: "#020607",
         image: "./assets/branding/fitician-splash.png",
         resizeMode: "contain",
+        android: {
+          backgroundColor: "#000000",
+          // Local Android prebuilds can stage app.config.ts with assets symlinked to mobile.
+          image: relative(__dirname, resolve(realpathSync(resolve(__dirname, "assets")), "../../logo.jpg")),
+          // Fit the complete square artwork inside Android 12's circular safe area.
+          imageWidth: 132,
+        },
       },
     ],
     ["expo-font", fiticianFontConfig],
@@ -261,6 +272,7 @@ const config: ExpoConfig = {
     withAndroidHardening as never,
     ...(isAndroidDev ? [withAndroidDevCompatibility as never] : []),
     withAndroidRtl as never,
+    withAndroidAnimatedGif as never,
     withAndroidReleaseSymbols as never,
     withIosHardening as never,
   ],
@@ -304,7 +316,8 @@ const config: ExpoConfig = {
     billingDistribution,
     diagnosticBuildCommit: diagnosticBuild.commit ?? null,
     environment: appVariant,
-    apiBaseUrl: isAndroidDev ? androidDevRuntime.apiBaseUrl : productionApiConfig.resolveApiBaseUrl(
+    androidDevApiPort: isAndroidDev ? process.env.FITICIAN_ANDROID_DEV_API_PORT : undefined,
+    apiBaseUrl: isAndroidDev ? androidDevApiBaseUrl(process.env.FITICIAN_ANDROID_DEV_API_PORT) : productionApiConfig.resolveApiBaseUrl(
       process.env.EXPO_PUBLIC_API_BASE_URL,
       runtimeEnvironment,
     ),

@@ -1,0 +1,86 @@
+.public-onboarding__stage:has(.guided-question--training-location) {
+  padding-block: 0.75rem;
+}
+
+.public-question-card--fullscreen:has(.guided-question--training-location) {
+  min-height: 0;
+  padding-block: 0;
+}
+
+.guided-question.guided-question--training-location {
+  align-content: start;
+  width: min(100%, 28rem);
+  min-height: 0;
+  margin-inline: auto;
+  gap: 0.625rem;
+}
+
+.guided-question--training-location > h1.fitician-display {
+  max-width: none;
+  font-size: clamp(2rem, 6vw, 2.65rem);
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.training-location-hero {
+  position: relative;
+  width: min(100%, max(13.5rem, (100svh - 18.5rem) * 0.8));
+  margin-inline: auto;
+  direction: ltr;
+}
+
+.training-location-hero img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 0.875rem;
+}
+
+.training-location-choice {
+  position: absolute;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.25rem 0.35rem;
+  border: 2px solid transparent;
+  border-radius: 13%;
+  background: transparent;
+  color: #f0fbf8;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.training-location-choice__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  padding: 0.05rem 0.6rem;
+  border-radius: 999px;
+  background: #0c171b;
+}
+
+.training-location-choice:is(:active, [aria-pressed="true"]) {
+  border-color: #59f0e2;
+  background: rgb(89 240 226 / 12%);
+  box-shadow: 0 0 16px rgb(89 240 226 / 44%), inset 0 0 10px rgb(89 240 226 / 29%);
+}
+
+.training-location-choice[aria-pressed="true"] .training-location-choice__label {
+  background: #59f0e2;
+  color: #071918;
+}
+
+.training-location-choice:focus-visible {
+  outline: 2px solid #affff2;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training-location-choice { transition: none; }
+}

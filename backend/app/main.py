@@ -386,6 +386,19 @@ def create_app(
             logger.exception("Unhandled request exception", extra={"request_id": request_id})
             raise
         response.headers[CORRELATION_ID_HEADER] = request_id
+        if request.url.path.startswith(
+            (
+                "/api/v1/workout-plans",
+                "/api/v1/workout-reviews",
+                "/api/v1/workout-cycles",
+                "/api/v1/nutrition/plan",
+                "/api/v1/nutrition/adherence",
+                "/api/v1/nutrition/progress-review",
+                "/api/v1/program-timeline",
+                "/api/v1/entitlements",
+            )
+        ):
+            response.headers["Cache-Control"] = "private, no-store"
         if active_settings.instance_header_enabled:
             response.headers["X-Fitician-Instance"] = instance_id
         return response

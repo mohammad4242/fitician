@@ -26,7 +26,7 @@ export function NutritionTodayMeals({
   const day = sourcePatternDayIndex === null || sourcePatternDayIndex === undefined
     ? sourcePlan?.days.find((item) => item.plan_date === localIsoDate())
     : sourcePlan?.days.find((item) => item.day_index === sourcePatternDayIndex);
-  if (day === undefined) return null;
+  if (day === undefined || day.is_locked || (sourcePlan?.is_preview && day.day_index !== 0)) return null;
 
   return (
     <Card accessibilityLabel="وعده‌های امروز" style={styles.card}>

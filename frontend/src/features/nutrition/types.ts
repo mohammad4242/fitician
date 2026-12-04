@@ -177,6 +177,8 @@ export type MealFeedbackType =
   | "too_small";
 
 export type WeeklyPlan = {
+  is_preview?: boolean;
+  locked_day_indexes?: number[];
   id: string;
   revision: number;
   lifecycle_status: NutritionPlanLifecycleStatus;
@@ -211,6 +213,7 @@ export type WeeklyPlan = {
   nutrients: Record<string, WeeklyPlanNutrient>;
   days: Array<{
     day_index: number;
+    is_locked?: boolean;
     plan_date: string;
     nutrient_totals: Record<string, number>;
     cost_irr: number;
