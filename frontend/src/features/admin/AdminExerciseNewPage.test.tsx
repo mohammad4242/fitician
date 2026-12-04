@@ -18,10 +18,9 @@ import { AdminExerciseNewPage } from "./AdminExerciseNewPage";
 
 beforeEach(() => {
   adminApi.createAdminExercise.mockReset();
-  vi.stubGlobal("URL", {
-    ...URL,
-    createObjectURL: vi.fn(() => "blob:preview"),
-    revokeObjectURL: vi.fn(),
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = vi.fn(() => "blob:preview");
+    static revokeObjectURL = vi.fn();
   });
 });
 
