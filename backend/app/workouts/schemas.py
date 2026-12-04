@@ -190,6 +190,7 @@ class WorkoutDayResponse(BaseModel):
 
     id: UUID
     day_number: int
+    is_locked: bool = Field(default_factory=lambda: False)
     title_en: str
     title_fa: str
     estimated_duration_minutes: int
@@ -228,6 +229,7 @@ class WorkoutPlanResponse(BaseModel):
     plan_duration_weeks: int
     generation_source: Literal["internal_engine", "ai"] | None
     is_stale: bool
+    is_preview: bool = Field(default_factory=lambda: False)
     days: list[WorkoutDayResponse]
     engine_version: str = "legacy_ai"
     ruleset_version: str = "legacy"

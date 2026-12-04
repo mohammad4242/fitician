@@ -68,7 +68,7 @@ export function AccountDeletionScreen() {
   async function submitDeletion() {
     if (busy) return;
     if (!isExactDeletionConfirmation(confirmation)) {
-      setError("برای ادامه باید عبارت DELETE را دقیق وارد کنی.");
+      setError("برای تأیید، عبارت DELETE رو دقیقاً همین‌طور وارد کن.");
       return;
     }
     setBusy(true);
@@ -79,7 +79,7 @@ export function AccountDeletionScreen() {
       setStatus(next);
       setConfirmation("");
       setPassword("");
-      setMessage("درخواست حذف ثبت شد. تا پایان مهلت لغو، امکان بازگرداندن آن وجود دارد.");
+      setMessage("درخواست حذف حسابت ثبت شد. تا پایان مهلت اعلام‌شده می‌تونی درخواست رو لغو کنی.");
     } catch (requestError) {
       await handleRequestError(requestError);
     } finally {
@@ -94,7 +94,7 @@ export function AccountDeletionScreen() {
     setMessage(null);
     try {
       setStatus(await api.cancelDeletion());
-      setMessage("درخواست حذف لغو شد و حساب باقی می‌ماند.");
+      setMessage("درخواست حذف لغو شد و حسابت حفظ می‌شه.");
     } catch (requestError) {
       await handleRequestError(requestError);
     } finally {
@@ -170,7 +170,7 @@ export function AccountDeletionScreen() {
       ) : (
         <Card style={styles.formCard}>
           {status?.status === "cancelled" ? (
-            <Notice message="درخواست حذف لغو شد. اگر هنوز می‌خواهی حسابت حذف شود، می‌توانی درخواست تازه‌ای ثبت کنی." variant="info" />
+            <Notice message="درخواست حذف لغو شد. اگه هنوز می‌خوای حسابت حذف بشه، می‌تونی دوباره درخواست بدی." variant="info" />
           ) : null}
           <Text style={styles.body}>حذف پس از پایان مهلت بازگشت که بعد از ثبت نمایش داده می‌شود، اجرا خواهد شد.</Text>
           <TextField

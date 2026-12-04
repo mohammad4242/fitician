@@ -155,9 +155,9 @@ test("renders the web-parity populated landing hierarchy and timeline", async ()
 
   expect(await screen.findByText("آنالیز هوشمند ترکیب و فرم بدن")).toBeTruthy();
   expect(screen.getByText("Body Analysis")).toBeTruthy();
-  expect(screen.getByText("پایش دقیق روند تغییرات فیزیکی، دورسنجی‌ها و ثبت بصری پیشرفت بدن")).toBeTruthy();
-  expect(screen.getByText("اختیاری — برای برنامه تمرینی دقیق‌تر و شخصی‌تر، عکس‌های استاندارد بدن را اضافه کن.")).toBeTruthy();
-  expect(screen.getByText("حفظ ۱۰۰٪ حریم خصوصی")).toBeTruthy();
+  expect(screen.getByText("عکس‌ها و اندازه‌های بدنت رو کنار هم ببین و روند تغییراتت رو دنبال کن.")).toBeTruthy();
+  expect(screen.getByText("اختیاریه. می‌تونی عکس‌های استاندارد بدن رو اضافه کنی تا اطلاعات بیشتری برای تنظیم برنامه‌ات داشته باشیم.")).toBeTruthy();
+  expect(screen.getByText("حریم خصوصی عکس‌ها")).toBeTruthy();
   expect(screen.getByText("راهنمای استاندارد Ghost")).toBeTruthy();
   expect(screen.getByText("دورسنجی و تحلیل روند")).toBeTruthy();
   expect(screen.getByText("جلسه جدید آنالیز بدن")).toBeTruthy();
@@ -215,7 +215,7 @@ test("keeps the hero visible and offers retry after a timeline error", async () 
 
   expect(await screen.findByText("Body Analysis")).toBeTruthy();
   expect(await screen.findByText("تاریخچه تحلیل بدن در دسترس نیست")).toBeTruthy();
-  expect(screen.getByText("تحلیل بدن فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.")).toBeTruthy();
+  expect(screen.getByText("فعلاً نمی‌تونیم تحلیل بدن رو انجام بدیم. بعداً دوباره امتحان کن.")).toBeTruthy();
   expect(screen.getByRole("button", { name: "تلاش دوباره" })).toBeTruthy();
   expect(screen.queryByText("private provider detail")).toBeNull();
   expect(screen.queryByText("body-member-1")).toBeNull();
@@ -245,13 +245,13 @@ test("uses a dedicated delete dialog and keeps deletion semantics", async () => 
   await screen.findByText("جلسه جدید آنالیز بدن");
 
   fireEvent.press(screen.getByRole("button", { name: "حذف تحلیل" }));
-  expect(screen.getByRole("header", { name: "تحلیل ثبت‌شده حذف شود؟" })).toBeTruthy();
+  expect(screen.getByRole("header", { name: "می‌خوای این تحلیل رو حذف کنی؟" })).toBeTruthy();
   expect(screen.getByText("تکمیل‌شده")).toBeTruthy();
   expect(screen.getByRole("button", { name: "نگه‌داشتن جلسه" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "حذف دائمی" })).toBeTruthy();
 
   fireEvent.press(screen.getByRole("button", { name: "نگه‌داشتن جلسه" }));
-  expect(screen.queryByRole("header", { name: "تحلیل ثبت‌شده حذف شود؟" })).toBeNull();
+  expect(screen.queryByRole("header", { name: "می‌خوای این تحلیل رو حذف کنی؟" })).toBeNull();
 
   fireEvent.press(screen.getByRole("button", { name: "حذف تحلیل" }));
   fireEvent.press(screen.getByRole("button", { name: "حذف دائمی" }));
@@ -262,7 +262,7 @@ test("renders the web empty state with scanner visual, steps, and capture CTA", 
   timelineResponse = { schema_version: "1.0", items: [] };
   renderHistory();
 
-  expect(await screen.findByText("هیچ عکسی ثبت نشده است")).toBeTruthy();
+  expect(await screen.findByText("هنوز عکسی ثبت نکردی")).toBeTruthy();
   expect(screen.getByText("برای شروع تحلیل، از بدن خود در حالت ایستاده عکس‌های استاندارد بگیر.")).toBeTruthy();
   expect(screen.getByText("عکاسی ۳ زاویه")).toBeTruthy();
   expect(screen.getByText("برش امن چهره")).toBeTruthy();

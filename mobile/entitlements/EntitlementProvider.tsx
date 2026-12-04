@@ -9,16 +9,18 @@ import {
   useRef,
   useState,
 } from "react";
+import { AppState } from "react-native";
+import { onlineManager } from "@tanstack/react-query";
 
 import type {
   EntitlementCode,
   EntitlementSnapshot,
   QuotaStatus,
 } from "@fitician/core/entitlements";
+import { nextAccessGrantExpiry } from "@fitician/core/entitlements";
 
-import { AppState } from "react-native";
-import { createBillingApi } from "../billing/billingApi";
 import { useMobileAuth } from "../auth/MobileAuthProvider";
+import { createBillingApi } from "../billing/billingApi";
 import { createEntitlementApi } from "./entitlementApi";
 
 export interface EntitlementContextValue {
@@ -28,6 +30,7 @@ export interface EntitlementContextValue {
   readonly error: unknown | null;
   readonly retry: () => void;
   readonly refresh: () => void;
+  readonly refreshAndWait?: () => Promise<void>;
   readonly hasEntitlement: (entitlement: EntitlementCode) => boolean;
   readonly quotaFor: (entitlement: EntitlementCode) => QuotaStatus | null;
 }
@@ -43,7 +46,10 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
   const auth = useMobileAuth();
   const userId = auth.status === "signed_in" ? auth.user?.id ?? null : null;
   const api = useMemo(() => createEntitlementApi(auth.request), [auth.request]);
-  const [paymentStatus, setPaymentStatus] = useState<"pending" | "verified" | "failed" | "expired" | null>(null);
+  const [payment, setPayment] = useState<{
+    userId: string;
+    status: EntitlementContextValue["paymentStatus"];
+  } | null>(null);
   const [snapshot, setSnapshot] = useState<EntitlementSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<unknown | null>(null);
@@ -51,6 +57,17 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
   const requestGeneration = useRef(0);
   const loadedUserId = useRef<string | null>(null);
   const inFlightRequest = useRef<InFlightRequest | null>(null);
+  const refreshResolvers = useRef<Array<() => void>>([]);
+
+  const refresh = useCallback(() => {
+    if (userId === null) return Promise.resolve();
+    const completion = new Promise<void>((resolve) => {
+      refreshResolvers.current.push(resolve);
+    });
+    setRetryAttempt((attempt) => attempt + 1);
+    return completion;
+  }, [userId]);
+
 
   useEffect(() => {
     const generation = ++requestGeneration.current;
@@ -59,10 +76,11 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
     if (userId === null) {
       loadedUserId.current = null;
       inFlightRequest.current = null;
-      setPaymentStatus(null);
+      setPayment(null);
       setSnapshot(null);
       setError(null);
       setLoading(false);
+      refreshResolvers.current.splice(0).forEach((resolve) => resolve());
       return () => {
         active = false;
       };
@@ -106,6 +124,7 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
         }
         if (active && generation === requestGeneration.current) {
           setLoading(false);
+          refreshResolvers.current.splice(0).forEach((resolve) => resolve());
         }
       });
 
@@ -114,50 +133,90 @@ export function EntitlementProvider({ children }: { readonly children: ReactNode
     };
   }, [api, retryAttempt, userId]);
 
-  const retry = useCallback(() => {
-    setRetryAttempt((attempt) => attempt + 1);
-  }, []);
+  const retry = useCallback(() => { void refresh(); }, [refresh]);
+  const memberSnapshot = loadedUserId.current === userId ? snapshot : null;
+  const expiresAt = nextAccessGrantExpiry(memberSnapshot);
+  const currentSnapshot = expiresAt !== null && Date.now() >= expiresAt ? null : memberSnapshot;
+  const paymentStatus = payment?.userId === userId ? payment.status : null;
+
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const timer = setTimeout(retry, Math.max(0, Math.min(2_147_483_647, expiresAt - Date.now())));
+    return () => clearTimeout(timer);
+  }, [expiresAt, memberSnapshot, retry]);
+
   useEffect(() => {
     if (userId === null) return;
+    const memberId = userId;
+    const billing = createBillingApi(auth.request);
     let active = true;
     let running = false;
-    let lastRecovery = 0;
-    const billing = createBillingApi(auth.request);
+    let lastRecovery: number | null = null;
+
+    function updatePayment(status: EntitlementContextValue["paymentStatus"]) {
+      if (active) setPayment({ userId: memberId, status });
+    }
+
     async function recover() {
-      if (running || Date.now() - lastRecovery < 30000) return;
+      if (running || (lastRecovery !== null && Date.now() - lastRecovery < 30_000)) return;
       running = true;
       lastRecovery = Date.now();
       try {
         const checkouts = await billing.getPendingCheckouts();
-        if (active) setPaymentStatus(checkouts.length ? "pending" : null);
+        if (!active) return;
+        updatePayment(checkouts.length > 0 ? "pending" : null);
         for (const checkout of checkouts.slice(0, 3)) {
           if (checkout.provider_reference === null) continue;
-          const result = await billing.verifyPayment(checkout.provider, {transaction_id: checkout.transaction_id});
-          if (active && result.verified) { setPaymentStatus("verified"); retry(); }
-          else if (active && ["expired", "failed", "cancelled"].includes(result.order_status)) setPaymentStatus(result.order_status === "expired" ? "expired" : "failed");
+          const result = await billing.verifyPayment(checkout.provider, {
+            transaction_id: checkout.transaction_id,
+          });
+          if (!active) return;
+          if (result.verified) {
+            updatePayment("verified");
+            retry();
+          } else if (result.order_status === "expired") {
+            updatePayment("expired");
+          } else if (["failed", "cancelled"].includes(result.order_status)) {
+            updatePayment("failed");
+          }
         }
-      } catch { /* The server scheduler remains responsible while offline. */ }
-      finally { running = false; }
+      } catch {
+        // Server reconciliation keeps pending orders recoverable while offline.
+      } finally {
+        running = false;
+      }
     }
+
     void recover();
-    const subscription = AppState.addEventListener("change", (state) => { if (state === "active") { retry(); void recover(); } });
-    return () => { active = false; subscription.remove(); };
-  }, [auth.request, userId, retry]);
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") {
+        retry();
+        void recover();
+      }
+    });
+    const unsubscribe = onlineManager.subscribe((online) => { if (online) retry(); });
+    return () => {
+      active = false;
+      subscription.remove();
+      unsubscribe();
+    };
+  }, [auth.request, retry, userId]);
 
   const value = useMemo<EntitlementContextValue>(
     () => ({
-      snapshot,
+      snapshot: currentSnapshot,
       paymentStatus,
       loading,
       error,
       retry,
       refresh: retry,
-      hasEntitlement: (entitlement) => snapshot?.entitlements.granted.includes(entitlement) ?? false,
-      quotaFor: (entitlement) => snapshot?.entitlements.quotas.find(
+      refreshAndWait: refresh,
+      hasEntitlement: (entitlement) => currentSnapshot?.entitlements.granted.includes(entitlement) ?? false,
+      quotaFor: (entitlement) => currentSnapshot?.entitlements.quotas.find(
         (quota) => quota.entitlement === entitlement,
       ) ?? null,
     }),
-    [error, loading, retry, snapshot, paymentStatus],
+    [currentSnapshot, error, loading, paymentStatus, refresh, retry],
   );
 
   return <EntitlementContext.Provider value={value}>{children}</EntitlementContext.Provider>;

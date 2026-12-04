@@ -63,7 +63,7 @@ test("renders target calorie and TDEE rings with the web macro strip", async () 
   expect(screen.getByText("کالری هدف")).toBeTruthy();
   await waitFor(() => expect(screen.getByText("۲٬۱۰۰")).toBeTruthy(), { timeout: 1500 });
   expect(screen.getByRole("progressbar", { name: "پیشرفت کالری هدف" }).props.accessibilityValue)
-    .toEqual({ max: 100, min: 0, now: 100 });
+    .toEqual({ max: 100, min: 0, now: 0 });
   expect(screen.getByText("TDEE (کل مصرف روزانه)")).toBeTruthy();
   await waitFor(() => expect(screen.getByText("BMR: ۱٬۶۰۰")).toBeTruthy(), { timeout: 1500 });
   await waitFor(() => expect(screen.getByText("کالری اضافه: ۸۰۰")).toBeTruthy(), { timeout: 1500 });
@@ -105,6 +105,8 @@ test("shows consumed-today context when tracking data is available", async () =>
   render(<NutritionSummaryCard connectivityStatus="online" estimate={estimate} />);
 
   expect(screen.getByText("دریافت امروز ۱٬۰۵۰ کیلوکالری")).toBeTruthy();
+  expect(screen.getByRole("progressbar", { name: "پیشرفت کالری هدف" }).props.accessibilityValue)
+    .toEqual({ max: 100, min: 0, now: 50 });
   expect(screen.getByText("۶۱ گرم")).toBeTruthy();
   await waitFor(() => {
     expect(screen.getByText("۲٬۱۰۰")).toBeTruthy();

@@ -327,7 +327,7 @@ it("renders empty state when category has no items", async () => {
     </MemoryRouter>,
   );
 
-  expect(await screen.findByText("در این دسته وعده‌ای ثبت نشده است.")).toBeInTheDocument();
+  expect(await screen.findByText("فعلاً وعده‌ای در این دسته نیست.")).toBeInTheDocument();
 });
 
 it("renders error state and retries successfully", async () => {

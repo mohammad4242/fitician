@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
 
 const auth = vi.hoisted(() => ({
@@ -60,6 +60,8 @@ beforeEach(async () => {
   await i18n.changeLanguage("fa");
 });
 
+afterEach(() => vi.unstubAllGlobals());
+
 function seedReadyTrainingDraft() {
   sessionStorage.setItem("fitsho:onboarding-draft:v1", JSON.stringify({
     mode: "training",
@@ -76,15 +78,20 @@ function seedReadyTrainingDraft() {
 
 async function choosePersianBirthDate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - روز" }), "25");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - ماه" }), "2");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - سال" }), "1379");
+  await user.click(screen.getByRole("option", { name: "۲۵" }));
+  await user.click(screen.getByRole("option", { name: "اردیبهشت" }));
+  await user.click(screen.getByRole("option", { name: "۱۳۷۹" }));
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
 }
 
+async function chooseTrainingMode(user: ReturnType<typeof userEvent.setup>, language: "fa" | "en" = "fa") {
+  await user.click(screen.getByRole("button", { name: language === "fa" ? "برنامه تمرینی" : "Training plan" }));
+  await user.click(screen.getByRole("button", { name: language === "fa" ? "ادامه" : "Continue" }));
+}
+
 async function goToBirthDateQuestion(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 }
 
@@ -122,7 +129,7 @@ it("keeps English and asks one shared-profile question per screen", async () => 
   await i18n.changeLanguage("en");
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "Training plan" }));
+  await chooseTrainingMode(user, "en");
   expect(screen.getByRole("heading", { name: "What should we call you?" })).toBeInTheDocument();
   expect(screen.queryByLabelText("Birth date")).not.toBeInTheDocument();
   await user.type(screen.getByLabelText("Display name"), "Alex");
@@ -135,33 +142,33 @@ it("groups height and weight with the selected valid ranges and auto-advances se
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "جنسیتت چیست؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "جنسیتت چیه؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "زن" }));
 
-  expect(await screen.findByLabelText("قد (سانتی‌متر)")).toBeInTheDocument();
-  expect(screen.getByLabelText("قد (سانتی‌متر)")).toHaveAttribute("min", "120");
-  expect(screen.getByLabelText("قد (سانتی‌متر)")).toHaveAttribute("max", "230");
-  expect(screen.getByLabelText("وزن فعلی (کیلوگرم)")).toHaveAttribute("min", "35");
-  expect(screen.getByLabelText("وزن فعلی (کیلوگرم)")).toHaveAttribute("max", "300");
-  await user.type(screen.getByLabelText("قد (سانتی‌متر)"), "130");
-  await user.type(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "36");
+  expect(await screen.findByLabelText("قد")).toBeInTheDocument();
+  expect(screen.getByLabelText("قد")).toHaveAttribute("min", "120");
+  expect(screen.getByLabelText("قد")).toHaveAttribute("max", "230");
+  expect(screen.getByLabelText("وزن")).toHaveAttribute("min", "35");
+  expect(screen.getByLabelText("وزن")).toHaveAttribute("max", "300");
+  await user.type(screen.getByLabelText("قد"), "130");
+  await user.type(screen.getByLabelText("وزن"), "36");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  expect(screen.getByLabelText("این مقادیر درست هستند.")).toBeInTheDocument();
-  await user.click(screen.getByLabelText("این مقادیر درست هستند."));
+  expect(screen.getByLabelText("قد و وزنم درسته.")).toBeInTheDocument();
+  await user.click(screen.getByLabelText("قد و وزنم درسته."));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(await screen.findByRole("button", { name: "کاهش وزن 🔻⬆️" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "افزایش وزن 🔺️⬇️" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "چربی‌سوزی 🔥" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "عضله‌سازی 💪" })).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "چربی‌سوزی + عضله‌سازی 🔥💪" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "کاهش وزن" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "افزایش وزن" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "چربی‌سوزی" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "عضله‌سازی" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "چربی‌سوزی + عضله‌سازی" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
 });
 
@@ -173,10 +180,10 @@ it("keeps an under-18 user on the birth-date question with an actionable error",
   await setEnglishBirthDate(shiftIsoDate(getProfileBirthDateBounds(new Date()).max, 1));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "چه تاریخی به دنیا آمدی؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "کی به دنیا اومدی؟" })).toBeInTheDocument();
   expect(screen.getByText("برای استفاده از فیتیشن باید حداقل ۱۸ سال داشته باشی.")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "جنسیتت چیست؟" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "هدف اصلی تو چیست؟" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "جنسیتت چیه؟" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "هدفت از تمرین چیه؟" })).not.toBeInTheDocument();
 });
 
 it("shows the invalid birth-date error before leaving the birth-date question", async () => {
@@ -186,9 +193,9 @@ it("shows the invalid birth-date error before leaving the birth-date question", 
   await goToBirthDateQuestion(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "چه تاریخی به دنیا آمدی؟" })).toBeInTheDocument();
-  expect(screen.getByText("تاریخ تولد معتبر نیست.")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "جنسیتت چیست؟" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "کی به دنیا اومدی؟" })).toBeInTheDocument();
+  expect(screen.getByText("تاریخ تولدت درست نیست.")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "جنسیتت چیه؟" })).not.toBeInTheDocument();
 });
 
 it("accepts an exact 18th birthday before advancing to sex", async () => {
@@ -199,7 +206,7 @@ it("accepts an exact 18th birthday before advancing to sex", async () => {
   await setEnglishBirthDate(getProfileBirthDateBounds(new Date()).max);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "جنسیتت چیست؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "جنسیتت چیه؟" })).toBeInTheDocument();
 });
 
 it("accepts an exact 100th birthday before advancing to sex", async () => {
@@ -210,7 +217,7 @@ it("accepts an exact 100th birthday before advancing to sex", async () => {
   await setEnglishBirthDate(getProfileBirthDateBounds(new Date()).min);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "جنسیتت چیست؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "جنسیتت چیه؟" })).toBeInTheDocument();
 });
 
 it("keeps an over-100 user on the birth-date question with an out-of-range error", async () => {
@@ -221,12 +228,12 @@ it("keeps an over-100 user on the birth-date question with an out-of-range error
   await setEnglishBirthDate(shiftIsoDate(getProfileBirthDateBounds(new Date()).min, -1));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(screen.getByRole("heading", { name: "چه تاریخی به دنیا آمدی؟" })).toBeInTheDocument();
-  expect(screen.getByText("تاریخ تولد واردشده خارج از بازه پشتیبانی فیتیشن است.")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "جنسیتت چیست؟" })).not.toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "کی به دنیا اومدی؟" })).toBeInTheDocument();
+  expect(screen.getByText("تاریخ تولدت باید با سن ۱۸ تا ۱۰۰ سال جور دربیاد.")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "جنسیتت چیه؟" })).not.toBeInTheDocument();
 });
 
-it("shows only bounded Jalali years for the birth-date question", async () => {
+it("shows the age-bounded years and today's year for a new birth date", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
@@ -234,63 +241,82 @@ it("shows only bounded Jalali years for the birth-date question", async () => {
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
 
   const options = Array.from(
-    screen.getByRole("combobox", { name: "تاریخ تولد - سال" }).querySelectorAll("option"),
-  ).map((option) => option.value);
+    screen.getByRole("listbox", { name: "تاریخ تولد - سال" }).querySelectorAll("[role=option]"),
+  ).map((option) => option.getAttribute("data-value"));
   expect(options).not.toContain("1300");
   expect(options).not.toContain("1500");
   expect(Number(options[0])).toBeGreaterThan(1300);
   expect(Number(options.at(-1))).toBeLessThan(1500);
 });
 
-it("auto-advances on fitness goal and completes shared profile flow", async () => {
+it.each([
+  { reducedMotion: false, asset: "F-goal.gif" },
+  { reducedMotion: true, asset: "F-goal-poster.webp" },
+])("keeps the goal selection with $asset", async ({ reducedMotion, asset }) => {
+  vi.stubGlobal("matchMedia", () => ({ matches: reducedMotion }));
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "زن" }));
 
-  await user.type(await screen.findByLabelText("قد (سانتی‌متر)"), "165");
-  await user.type(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "62");
+  await user.type(await screen.findByLabelText("قد"), "165");
+  await user.type(screen.getByLabelText("وزن"), "62");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(await screen.findByRole("heading", { name: "هدف اصلی تو چیست؟" })).toBeInTheDocument();
+  const heading = await screen.findByRole("heading", { name: "هدفت از تمرین چیه؟" });
+  const illustration = screen.getByAltText("فیتیشن کنار هدف و سه سیلوئت بدن");
+  const goal = screen.getByRole("button", { name: "عضله‌سازی" });
+  expect(heading.compareDocumentPosition(illustration) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(illustration.compareDocumentPosition(goal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(illustration).toHaveAttribute("src", expect.stringContaining(asset));
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "عضله‌سازی 💪" }));
 
-  expect(await screen.findByRole("heading", { name: "چقدر سابقه تمرین مداوم داری؟" })).toBeInTheDocument();
+  fireEvent.click(goal);
+  expect(goal).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByAltText("فیتیشن کنار هدف و سه سیلوئت بدن")).toBe(illustration);
+  expect(await screen.findByRole("heading", { name: "چقدر تجربه تمرین داری؟" })).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "برگشت" }));
+  await user.click(await screen.findByRole("button", { name: "ادامه" }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+  await user.click(screen.getByRole("button", { name: "زن" }));
+  await screen.findByLabelText("قد");
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+  expect(screen.getByRole("button", { name: "عضله‌سازی" })).toHaveAttribute("aria-pressed", "true");
 });
 
 it("preserves previously selected value on back navigation without auto-advancing", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
   await user.click(screen.getByRole("button", { name: "مرد" }));
-  expect(await screen.findByLabelText("قد (سانتی‌متر)")).toBeInTheDocument();
+  expect(await screen.findByLabelText("قد")).toBeInTheDocument();
 
   // Go back to sex question using compact top back button
-  await user.click(screen.getByRole("button", { name: "بازگشت" }));
-  expect(await screen.findByRole("heading", { name: "جنسیتت چیست؟" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "برگشت" }));
+  expect(await screen.findByRole("heading", { name: "جنسیتت چیه؟" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "مرد" })).toHaveClass("is-selected");
   // Still on sex screen; did not auto-advance merely because answer exists
-  expect(screen.queryByLabelText("قد (سانتی‌متر)")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("قد")).not.toBeInTheDocument();
 });
 
 it("prevents double-tap from skipping questions on single-choice options", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
@@ -301,37 +327,64 @@ it("prevents double-tap from skipping questions on single-choice options", async
   await user.click(femaleBtn);
 
   // Advances to question 3 (height/weight), NOT question 4 (goal)
-  expect(await screen.findByLabelText("قد (سانتی‌متر)")).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "هدف اصلی تو چیست؟" })).not.toBeInTheDocument();
+  expect(await screen.findByLabelText("قد")).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "هدفت از تمرین چیه؟" })).not.toBeInTheDocument();
 });
 
+
+it.each(["برنامه تمرینی", "برنامه تغذیه", "تمرین و تغذیه"])("keeps the active back action in the shared header for %s", async (mode) => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+
+  const header = screen.getByRole("banner");
+  expect(within(header).getByTestId("onboarding-brand-logo")).toBeInTheDocument();
+  expect(within(header).queryByRole("button", { name: /برگشت|بازگشت/u })).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: mode }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+  await user.type(await screen.findByRole("textbox", { name: /چی صدات کنم|نام نمایشی/u }), "سارا");
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+
+  expect(screen.getByRole("progressbar")).toBeInTheDocument();
+  const back = within(header).getByRole("button", { name: /برگشت|بازگشت/u });
+  expect(document.querySelector(".guided-question__nav")).toBeNull();
+  await user.click(back);
+  expect(screen.getByRole("textbox", { name: /چی صدات کنم|نام نمایشی/u })).toHaveValue("سارا");
+});
+
+it("keeps the logo and existing edit action on the account handoff", () => {
+  seedReadyTrainingDraft();
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+  const header = screen.getByRole("banner");
+  expect(within(header).getByTestId("onboarding-brand-logo")).toBeInTheDocument();
+  expect(within(header).queryByRole("button")).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /ویرایش/u })).toBeInTheDocument();
+});
 
 it("starts with product mode and marks the combined path as recommended", () => {
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  expect(screen.getByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" })).toBeInTheDocument();
-  expect(screen.getByText("پیشنهاد فیتیشن")).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+  expect(screen.getByText("قراره با هم یه برنامه مخصوص خودت بسازیم.")).toBeInTheDocument();
+  expect(screen.getByText("پیشنهاد فیتیشن برای تو")).toBeInTheDocument();
   expect(screen.queryByLabelText("ایمیل")).not.toBeInTheDocument();
 });
 
-it("shows only the three prominent product paths without explanatory copy", () => {
+it("offers the three product paths inside the hero", () => {
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  expect(hero.getAllByRole("button")).toHaveLength(3);
   for (const name of ["برنامه تمرینی", "برنامه تغذیه", "تمرین و تغذیه"]) {
-    const option = screen.getByRole("button", { name });
-    expect(option.querySelector(".product-mode-card__icon")).toBeInTheDocument();
-    expect(option.querySelector(".product-mode-card__content")).toBeInTheDocument();
+    expect(hero.getByRole("button", { name })).toBeVisible();
   }
-  expect(screen.queryByText("یکی را انتخاب کن؛ فقط سؤال‌های مرتبط با همان مسیر را از تو می‌پرسیم.")).not.toBeInTheDocument();
-  expect(screen.queryByText("برنامه ورزشی براساس بدن، هدف، زمان و تجهیزات")).not.toBeInTheDocument();
 });
 
 it("offers only balanced female and male choices on the gender step", async () => {
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await chooseTrainingMode(user);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
@@ -348,26 +401,48 @@ it("lets the user go back from the first question to mode selection", async () =
   const user = userEvent.setup();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
-  expect(screen.getByLabelText("نام نمایشی")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "بازگشت" }));
-  expect(screen.getByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" })).toBeInTheDocument();
+  await chooseTrainingMode(user);
+  expect(screen.getByRole("textbox", { name: "چی صدات کنم؟" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "برگشت" }));
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+});
+
+it("starts at mode selection on re-entry when no profile answers were saved yet", () => {
+  sessionStorage.setItem("fitician:onboarding-draft:v1", JSON.stringify({ mode: "training" }));
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "چی صدات کنم؟" })).not.toBeInTheDocument();
+});
+
+it.each([
+  "برنامه تمرینی",
+  "برنامه تغذیه",
+  "تمرین و تغذیه",
+] as const)("advances from %s to the name question on continue", async (modeLabel) => {
+  const user = userEvent.setup();
+  render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
+
+  await user.click(within(screen.getByTestId("onboarding-mode-hero")).getByRole("button", { name: modeLabel }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+
+  expect(await screen.findByRole("heading", { name: "چی صدات کنم؟" })).toBeInTheDocument();
 });
 
 it("offers email, phone, and Google while keeping Apple upcoming", () => {
   seedReadyTrainingDraft();
   render(<MemoryRouter><PublicOnboardingPage /></MemoryRouter>);
 
-  expect(screen.getByRole("heading", { name: "حالا حسابت را بساز" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "حالا حسابت رو بساز" })).toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "ایمیل" })).toBeEnabled();
   expect(screen.getByRole("button", { name: "Google" })).toBeEnabled();
   expect(screen.getByRole("button", { name: /Apple/ })).toBeDisabled();
-  expect(screen.getByRole("tab", { name: "شماره تلفن" })).toBeEnabled();
+  expect(screen.getByRole("tab", { name: "موبایل" })).toBeEnabled();
   expect(screen.getByRole("tab", { name: "ایمیل" })).toHaveAttribute("aria-selected", "true");
-  expect(screen.getByRole("tab", { name: "شماره تلفن" })).toHaveAttribute("aria-selected", "false");
-  expect(screen.getByText("مسیر امن انتقال اطلاعات")).toBeInTheDocument();
+  expect(screen.getByRole("tab", { name: "موبایل" })).toHaveAttribute("aria-selected", "false");
+  expect(screen.getByText("جواب‌هات کجا می‌مونن؟")).toBeInTheDocument();
   expect(document.querySelector(".public-account-step__card")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "بازگشت و ویرایش پاسخ‌ها" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "ویرایش" })).toBeInTheDocument();
 });
 
 it("keeps the Google provider and brand icon visible before client ID setup", () => {
@@ -391,13 +466,13 @@ it("finishes the onboarding handoff with phone OTP", async () => {
     </MemoryRouter>,
   );
 
-  await user.click(screen.getByRole("tab", { name: "شماره تلفن" }));
+  await user.click(screen.getByRole("tab", { name: "موبایل" }));
   await user.type(screen.getByLabelText("شماره موبایل"), "09123456789");
   await user.click(screen.getByRole("button", { name: "ارسال کد ورود" }));
   expect(await screen.findByLabelText("کد ورود")).toBeInTheDocument();
 
   await user.type(screen.getByLabelText("کد ورود"), "123456");
-  await user.click(screen.getByRole("button", { name: "تأیید و ذخیره پاسخ‌ها" }));
+  await user.click(screen.getByRole("button", { name: "تأیید کد و ذخیره جواب‌ها" }));
 
   expect(auth.loginWithPhone).toHaveBeenCalledWith("09123456789", "123456");
   expect(onboardingDraft.hydrateOnboardingDraft).toHaveBeenCalledWith(

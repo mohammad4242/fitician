@@ -222,7 +222,7 @@ export function BodyPhotoCapture({
   async function requestCameraAccess() {
     setCameraError(null);
     const granted = await requestPermission();
-    if (!granted) setCameraError("دسترسی به دوربین داده نشد. از انتخاب عکس استفاده کن.");
+    if (!granted) setCameraError("دسترسی دوربین فعال نیست. می‌تونی از گالری عکس انتخاب کنی.");
   }
 
   async function chooseFromLibrary() {
@@ -253,7 +253,7 @@ export function BodyPhotoCapture({
     } catch (error) {
       setCameraError(error instanceof Error && error.message === "No photo selected"
         ? bodyPhotoCaptureErrorMessage(error)
-        : "این عکس قابل استفاده نیست. عکس دیگری انتخاب کن.");
+        : "این عکس برای تحلیل قابل استفاده نیست. یه عکس دیگه انتخاب کن.");
     } finally {
       setBusy(false);
     }

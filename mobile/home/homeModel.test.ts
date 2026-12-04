@@ -45,6 +45,7 @@ it("prefers daily plan totals and calculates progress from logged intake versus 
         },
         plan_date: "2026-09-09",
       }],
+      lifecycle_status: "active",
       physician_approved: true,
     } as never,
     {
@@ -69,9 +70,9 @@ it("prefers daily plan totals and calculates progress from logged intake versus 
   expect(summary.estimatedDailyExpenditureCalories).toBe(2557);
   expect(summary.consumedCalories).toBe(880);
   expect(summary.progress).toBeCloseTo(880 / 2200);
-  expect(summary.protein).toBe(64);
-  expect(summary.carbohydrate).toBe(90);
-  expect(summary.fat).toBe(22);
+  expect(summary.protein).toBe(150);
+  expect(summary.carbohydrate).toBe(240);
+  expect(summary.fat).toBe(70);
   expect(summary.status).toBe("on_plan");
 });
 
@@ -83,7 +84,7 @@ it("uses estimate metric names when the daily plan has no nutrient totals", () =
         goal_calories: { preferred: 2778, minimum: 2500 },
         tdee: { preferred: 2557, minimum: 2400 },
         protein: { preferred: 145, minimum: 120 },
-        carbohydrate: { preferred: 240, minimum: 200 },
+        carbohydrate: { preferred: null, minimum: 240 },
         total_fat: { preferred: 70, minimum: 50 },
       },
     } as never,
@@ -93,9 +94,9 @@ it("uses estimate metric names when the daily plan has no nutrient totals", () =
 
   expect(summary.targetCalories).toBe(2778);
   expect(summary.estimatedDailyExpenditureCalories).toBe(2557);
-  expect(summary.protein).toBeNull();
-  expect(summary.carbohydrate).toBeNull();
-  expect(summary.fat).toBeNull();
+  expect(summary.protein).toBe(145);
+  expect(summary.carbohydrate).toBe(240);
+  expect(summary.fat).toBe(70);
 });
 
 it("uses the recurring timeline target on nutrition day eight", () => {
@@ -126,7 +127,8 @@ it("uses the recurring timeline target on nutrition day eight", () => {
   );
 
   expect(summary.targetCalories).toBe(2_100);
-  expect(summary.protein).toBeNull();
+  expect(summary.protein).toBe(140);
+  expect(summary.carbohydrate).toBe(240);
 });
 
 it("uses effective today totals instead of the selected future plan during a handoff", () => {
@@ -155,7 +157,7 @@ it("uses effective today totals instead of the selected future plan during a han
   );
 
   expect(summary.targetCalories).toBe(2_200);
-  expect(summary.protein).toBeNull();
+  expect(summary.protein).toBe(150);
 });
 
 it("returns an empty nutrition state when neither plan nor estimate exists", () => {
@@ -163,8 +165,44 @@ it("returns an empty nutrition state when neither plan nor estimate exists", () 
     status: "empty",
     estimatedDailyExpenditureCalories: null,
     targetCalories: null,
+    protein: null,
+    carbohydrate: null,
+    fat: null,
     progress: 0,
   });
+});
+
+it("keeps locked plan days out of the goal selection", () => {
+  const summary = nutritionSummary(null, {
+    targets: { goal_calories: { preferred: 2400 }, protein: { preferred: 120 } },
+  } as never, null, "2026-09-13", {
+    state: "active",
+    absolute_day_number: 8,
+    nutrient_totals: { energy_kcal: 2622, protein_g: 150 },
+    effective_today: {
+      plan_id: "plan-1",
+      start_date: "2026-09-06",
+      absolute_day_number: 8,
+      pattern_day_index: 0,
+      nutrient_totals: { energy_kcal: 2622, protein_g: 150 },
+    },
+  }, false);
+
+  expect(summary.targetCalories).toBe(2400);
+  expect(summary.protein).toBe(120);
+});
+
+it("does not present a stale estimate or a placeholder zero as a goal", () => {
+  const summary = nutritionSummary(null, {
+    is_stale: true,
+    targets: { goal_calories: { preferred: 2600 }, protein: { preferred: 130 } },
+  } as never, null, "2026-09-09", {
+    state: "active",
+    nutrient_totals: { energy_kcal: 0, protein_g: 0 },
+  });
+
+  expect(summary.targetCalories).toBeNull();
+  expect(summary.protein).toBeNull();
 });
 
 it("uses actual intake for both gain and loss nutrition targets", () => {
@@ -179,6 +217,7 @@ it("uses actual intake for both gain and loss nutrition targets", () => {
   const gainSummary = nutritionSummary(
     {
       days: [{ nutrient_totals: { energy_kcal: 3_000 }, plan_date: "2026-09-09" }],
+      lifecycle_status: "active",
       physician_approved: true,
     } as never,
     estimate,
@@ -193,6 +232,7 @@ it("uses actual intake for both gain and loss nutrition targets", () => {
   const lossSummary = nutritionSummary(
     {
       days: [{ nutrient_totals: { energy_kcal: 1_800 }, plan_date: "2026-09-09" }],
+      lifecycle_status: "active",
       physician_approved: true,
     } as never,
     estimate,

@@ -13,11 +13,32 @@ jest.mock("../ui/navigation/RouteGuards", () => ({
   useRefreshMobileProfileStatus: jest.fn(),
 }));
 
-import { TrainingProfileStage } from "./OnboardingScreen";
+import { ModeStage, TrainingProfileStage } from "./OnboardingScreen";
 import { SharedProfileStage } from "./OnboardingScreen";
 import { emptyProfileFormValues } from "./onboardingForms";
 import { isoDateToJalaliParts } from "@fitician/core/iran-calendar";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
+
+test("selects a program inside the hero and commits it with Continue", () => {
+  const onSelect = jest.fn();
+  render(<ModeStage busy={false} onSelect={onSelect} />);
+
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  const training = hero.getByRole("button", { name: "برنامه تمرینی" });
+  const nutrition = hero.getByRole("button", { name: "برنامه تغذیه" });
+  const next = screen.getByRole("button", { name: "ادامه" });
+  expect(next.props.accessibilityState.disabled).toBe(true);
+
+  fireEvent.press(training);
+  expect(training.props.accessibilityState.selected).toBe(true);
+  fireEvent.press(nutrition);
+  expect(training.props.accessibilityState.selected).toBe(false);
+  expect(nutrition.props.accessibilityState.selected).toBe(true);
+  expect(onSelect).not.toHaveBeenCalled();
+
+  fireEvent.press(next);
+  expect(onSelect).toHaveBeenCalledWith("nutrition");
+});
 
 test("sets the primary preset after training-day selection and supports custom Friday", () => {
   const values = emptyProfileFormValues();
@@ -36,7 +57,7 @@ test("sets the primary preset after training-day selection and supports custom F
   );
 
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  const trainingDays = screen.getByLabelText("روزهای تمرین در هفته");
+  const trainingDays = screen.getByLabelText("تعداد روزهای تمرین");
   fireEvent.changeText(trainingDays, "4");
 
   expect(screen.getByRole("radio", { name: "شنبه · یکشنبه · سه‌شنبه · چهارشنبه" }).props.accessibilityState)
@@ -67,7 +88,7 @@ test("resets the weekday selection to the primary preset when the count changes"
   );
 
   fireEvent.press(screen.getByRole("button", { name: "ادامه" }));
-  const trainingDays = screen.getByLabelText("روزهای تمرین در هفته");
+  const trainingDays = screen.getByLabelText("تعداد روزهای تمرین");
   fireEvent.changeText(trainingDays, "4");
   fireEvent.changeText(trainingDays, "3");
 
@@ -105,7 +126,7 @@ test("uses all canonical session-duration choices in authenticated onboarding", 
     .toMatchObject({ selected: true });
 });
 
-test("bounds the authenticated onboarding birth-date picker with the Core policy", () => {
+test("centers the saved year within the age-bounded onboarding wheel", () => {
   const values = emptyProfileFormValues();
   values.birth_date = "1992-05-12";
   values.display_name = "سارا";
@@ -127,6 +148,7 @@ test("bounds the authenticated onboarding birth-date picker with the Core policy
   const years = screen.getAllByTestId(/onboarding-birth_date-option-year-/);
 
   expect(years).toHaveLength(maxYear - minYear + 1);
+  expect(screen.getByTestId("onboarding-birth_date-option-year-1371").props.accessibilityState.selected).toBe(true);
   expect(screen.getByTestId(`onboarding-birth_date-option-year-${minYear}`)).toBeTruthy();
   expect(screen.getByTestId(`onboarding-birth_date-option-year-${maxYear}`)).toBeTruthy();
   expect(screen.queryByTestId("onboarding-birth_date-option-year-1300")).toBeNull();

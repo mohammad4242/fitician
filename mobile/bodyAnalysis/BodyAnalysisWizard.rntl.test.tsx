@@ -155,14 +155,14 @@ beforeEach(() => {
 test("requires current measurements before starting a secure body-analysis session", async () => {
   renderWizard();
 
-  expect(await screen.findByRole("header", { name: "اندازه‌های فعلی‌ات را تأیید کن" })).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "اندازه‌های امروزت رو تأیید کن" })).toBeTruthy();
   expect(screen.getByText("اندازه‌های پایه")).toBeTruthy();
   expect(screen.getByText("تناسبات بدن")).toBeTruthy();
 
   const continueButton = await screen.findByLabelText("ذخیره و ادامه");
   expect(continueButton.props.accessibilityState.disabled).toBe(true);
 
-  fireEvent(screen.getByLabelText("تأیید می‌کنم این اندازه‌ها برای همین جلسه عکس فعلی هستند"), "valueChange", true);
+  fireEvent(screen.getByLabelText("تأیید می‌کنم این اندازه‌ها برای جلسه عکس امروز هستن"), "valueChange", true);
   expect(screen.getByLabelText("ذخیره و ادامه").props.accessibilityState.disabled).toBe(false);
 
   fireEvent.press(screen.getByLabelText("ذخیره و ادامه"));
@@ -211,7 +211,7 @@ test("shows measurements before starting a fresh session when an old draft exist
 
   renderWizard(undefined, undefined, true);
 
-  expect(await screen.findByRole("header", { name: "اندازه‌های فعلی‌ات را تأیید کن" })).toBeTruthy();
+  expect(await screen.findByRole("header", { name: "اندازه‌های امروزت رو تأیید کن" })).toBeTruthy();
   expect(getSession).not.toHaveBeenCalled();
   expect(createSession).not.toHaveBeenCalled();
 });
@@ -235,7 +235,7 @@ test("uploads each confirmed view before advancing to the next web view", async 
   });
 
   renderWizard();
-  fireEvent(await screen.findByLabelText("تأیید می‌کنم این اندازه‌ها برای همین جلسه عکس فعلی هستند"), "valueChange", true);
+  fireEvent(await screen.findByLabelText("تأیید می‌کنم این اندازه‌ها برای جلسه عکس امروز هستن"), "valueChange", true);
   fireEvent.press(await screen.findByLabelText("ذخیره و ادامه"));
 
   fireEvent.press(await screen.findByLabelText("تأیید front"));
@@ -294,7 +294,7 @@ test("shows the web queued state and opens the submitted session result", async 
   } as never);
 
   renderWizard(onViewAnalysis);
-  fireEvent(await screen.findByLabelText("تأیید می‌کنم این اندازه‌ها برای همین جلسه عکس فعلی هستند"), "valueChange", true);
+  fireEvent(await screen.findByLabelText("تأیید می‌کنم این اندازه‌ها برای جلسه عکس امروز هستن"), "valueChange", true);
   fireEvent.press(await screen.findByLabelText("ذخیره و ادامه"));
   fireEvent.press(await screen.findByLabelText("تأیید front"));
   await waitFor(() => expect(uploadedViews).toEqual(["front"]));

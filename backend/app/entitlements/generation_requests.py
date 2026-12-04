@@ -15,8 +15,8 @@ GenerationRequestKey = Annotated[
     Header(alias="Idempotency-Key", min_length=16, max_length=128, pattern=r"^[A-Za-z0-9_-]+$"),
 ]
 
-_request: ContextVar[tuple[str | None, UUID | None]] = ContextVar(
-    "generation_request", default=(None, None)
+_request: ContextVar[tuple[str | None, UUID | None, bool]] = ContextVar(
+    "generation_request", default=(None, None, False)
 )
 
 
@@ -29,8 +29,10 @@ def key_hash(value: str | None) -> str | None:
 
 
 @contextmanager
-def generation_request(value: str | None, existing: UUID | None) -> Iterator[None]:
-    token = _request.set((value, existing))
+def generation_request(
+    value: str | None, existing: UUID | None, *, new_version: bool = False
+) -> Iterator[None]:
+    token = _request.set((value, existing, new_version))
     try:
         yield
     finally:
@@ -45,3 +47,12 @@ def require_compatible_outcome(resource_id: UUID | None) -> None:
     existing = _request.get()[1]
     if existing is not None and existing != resource_id:
         raise HTTPException(409, detail={"code": "GENERATION_REQUEST_OUTCOME_INELIGIBLE"})
+
+
+def new_version_requested() -> bool:
+    return _request.get()[2]
+
+
+def may_reuse_generation() -> bool:
+    _, existing, new_version = _request.get()
+    return existing is not None or not new_version

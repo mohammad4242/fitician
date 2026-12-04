@@ -23,7 +23,7 @@ export function BodyAnalysisDeleteDialog({
 }) {
   if (item === null) return null;
   const incomplete = item.session.submitted_at === null;
-  const title = incomplete ? "بارگذاری ناتمام حذف شود؟" : "تحلیل ثبت‌شده حذف شود؟";
+  const title = incomplete ? "بارگذاری ناتمام حذف شود؟" : "می‌خوای این تحلیل رو حذف کنی؟";
 
   return (
     <Modal
@@ -50,8 +50,8 @@ export function BodyAnalysisDeleteDialog({
           </View>
           <Text style={styles.description}>
             {incomplete
-              ? "عکس‌های ذخیره‌شده و این جلسه بارگذاری برای همیشه حذف می‌شوند."
-              : "عکس‌های ذخیره‌شده و این جلسه تحلیل برای همیشه حذف می‌شوند."}
+              ? "با تأیید تو، عکس‌های ذخیره‌شده و این جلسه بارگذاری برای همیشه حذف می‌شن."
+              : "با تأیید تو، عکس‌های ذخیره‌شده و این جلسه تحلیل برای همیشه حذف می‌شن."}
           </Text>
           <View style={[styles.metaGrid, RTL_ROW]}>
             <View style={styles.metaCard}>

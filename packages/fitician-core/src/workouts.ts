@@ -1,6 +1,55 @@
 import type { ExerciseSummary, PrescriptionMode } from "./exercises.js";
 import type { components } from "./generated/api.js";
 
+type MemberWorkoutPlan = Pick<WorkoutPlan, "id" | "is_preview"> & {
+  coach_review?: { coach_note?: string | null };
+  days: ReadonlyArray<{ day_number: number }>;
+};
+
+export function workoutWeek<T extends { weekday?: number | null }>(days: readonly T[], preview: boolean) {
+  const firstWeekday = days[0]?.weekday;
+  const byWeekday = new Map(days.map((day) => [day.weekday, day]));
+  const dated = !preview && typeof firstWeekday === "number"
+    && days.every((day) => typeof day.weekday === "number") && byWeekday.size === days.length;
+  return Array.from({ length: 7 }, (_, index) => {
+    const day = dated ? byWeekday.get((firstWeekday + index) % 7) : days[index];
+    return { day, number: index + 1 };
+  });
+}
+
+export function memberWorkoutPlan<T extends MemberWorkoutPlan>(plan: T, hasFullAccess: boolean): T {
+  if (hasFullAccess || plan.is_preview || plan.days.length === 0) return plan;
+  return {
+    ...plan,
+    is_preview: true,
+    days: [plan.days[0]!, ...Array.from({ length: 6 }, (_, index) => {
+      const dayNumber = index + 2;
+      return {
+        id: `locked-${plan.id}-${dayNumber}`,
+        day_number: dayNumber,
+        title_en: `Day ${dayNumber}`,
+        title_fa: `روز ${dayNumber}`,
+        is_locked: true,
+        estimated_duration_minutes: 0,
+        exercises: [],
+        focus: "legacy",
+        main_exercise_count: 0,
+        supplemental_exercise_count: 0,
+        total_exercise_count: 0,
+      };
+    })],
+    assumptions: [],
+    warnings: [],
+    validation_report: {},
+    aggregate_metrics: {},
+    progression_policy: {},
+    body_analysis_provenance: {},
+    ai_coach_template_slug: null,
+    ai_coach_program_explanation_fa: null,
+    coach_review: plan.coach_review ? { ...plan.coach_review, coach_note: null } : plan.coach_review,
+  };
+}
+
 export type WorkoutPlanStatus = "generating" | "pending_review" | "active" | "superseded" | "failed";
 
 export type WorkoutPlanExercise = {
@@ -143,6 +192,7 @@ export type WorkoutPlanExerciseAlternative = {
 };
 
 export type WorkoutDay = {
+  is_locked?: boolean;
   id?: string;
   day_number: number;
   title_en: string;
@@ -155,6 +205,7 @@ export type WorkoutDay = {
 };
 
 export type WorkoutPlan = {
+  is_preview?: boolean;
   id: string;
   status: WorkoutPlanStatus;
   created_at: string;

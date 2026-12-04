@@ -7,13 +7,15 @@ import {
   PERSIAN_MONTH_NAMES_FA,
   type JalaliDateParts,
 } from "@fitician/core";
-import { useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { getBirthDateWheel, updateBirthDateWheel } from "@fitician/core/iran-calendar";
+import { useRef, useState } from "react";
+import { Keyboard, Pressable, ScrollView, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
 import { formatPersianNumber } from "../locale";
 import { RTL_ROW, RTL_TEXT } from "../rtl";
 import { fiticianTokens } from "../tokens";
 import { AppIcon } from "./AppIcon";
+import { BirthDateWheel } from "./BirthDateWheel";
 import { Button } from "./Button";
 import { FormField } from "./Input";
 import { Sheet } from "./Overlay";
@@ -31,6 +33,7 @@ export interface PersianDatePickerProps {
   readonly onChange: (isoDate: string) => void;
   readonly testID?: string;
   readonly value: string;
+  readonly variant?: "birth-date";
 }
 
 type DatePart = "day" | "month" | "year";
@@ -194,20 +197,22 @@ export function JalaliDateFields({
 
 export function PickerActions({
   allowClear,
+  equalWidth = false,
   onCancel,
   onClear,
   onConfirm,
 }: {
   readonly allowClear: boolean;
+  readonly equalWidth?: boolean;
   readonly onCancel: () => void;
   readonly onClear: () => void;
   readonly onConfirm: () => void;
 }) {
   return (
     <View style={[styles.actions, RTL_ROW]}>
-      <Button label="انصراف" onPress={onCancel} variant="ghost" />
+      <Button label="انصراف" onPress={onCancel} style={equalWidth && styles.wheelAction} variant="ghost" />
       {allowClear ? <Button label="پاک کردن" onPress={onClear} variant="secondary" /> : null}
-      <Button label="انتخاب" onPress={onConfirm} />
+      <Button label="انتخاب" onPress={onConfirm} style={equalWidth && styles.wheelAction} />
     </View>
   );
 }
@@ -225,14 +230,27 @@ export function PersianDatePicker({
   onChange,
   testID = "persian-date-picker",
   value,
+  variant,
 }: PersianDatePickerProps) {
+  const birthDate = variant === "birth-date";
+  const { height } = useWindowDimensions();
+  const preview = useRef<Partial<JalaliDateParts>>({});
   const [visible, setVisible] = useState(false);
   const [draft, setDraft] = useState<JalaliDateParts>(() => datePartsFromIso(value, min, max));
+  const [birthYears, setBirthYears] = useState<readonly number[]>([]);
   const [validationError, setValidationError] = useState<string | null>(null);
   const displayValue = formatPersianDateValue(value);
 
   function open(): void {
-    setDraft(datePartsFromIso(value, min, max));
+    if (birthDate) {
+      Keyboard.dismiss();
+      const { date, years } = getBirthDateWheel(value, min, max);
+      setDraft(date);
+      setBirthYears(years);
+      preview.current = {};
+    } else {
+      setDraft(datePartsFromIso(value, min, max));
+    }
     setValidationError(null);
     setVisible(true);
   }
@@ -243,7 +261,7 @@ export function PersianDatePicker({
   }
 
   function confirm(): void {
-    const isoDate = candidateIsoDate(draft);
+    const isoDate = candidateIsoDate(birthDate ? updateBirthDateWheel(draft, preview.current) : draft);
     if (isoDate === null) {
       setValidationError("تاریخ انتخاب‌شده معتبر نیست.");
       return;
@@ -286,17 +304,28 @@ export function PersianDatePicker({
         </Text>
         <AppIcon color={fiticianTokens.colors.aqua} name="chevronDown" size={20} />
       </Pressable>
-      <Sheet onClose={close} title={label ?? "انتخاب تاریخ"} visible={visible}>
-        <Text style={styles.summary}>{displayValue ?? "تاریخ جدید"}</Text>
-        <JalaliDateFields
-          max={max}
-          min={min}
-          onChange={setDraft}
-          parts={draft}
-          testID={testID}
-        />
+      <Sheet contentScrollEnabled={!birthDate || height < 360} onClose={close} title={label ?? "انتخاب تاریخ"} visible={visible}>
+        <Text style={birthDate ? styles.wheelSummary : styles.summary}>{birthDate ? "تاریخ جدید" : displayValue ?? "تاریخ جدید"}</Text>
+        {birthDate ? (
+          visible && (
+            <BirthDateWheel
+              onPreview={(part, next) => { preview.current[part] = next; }}
+              onSelect={(part, next) => {
+                delete preview.current[part];
+                setDraft((current) => current[part] === next ? current : updateBirthDateWheel(current, { [part]: next }));
+                setValidationError(null);
+              }}
+              parts={draft}
+              rowHeight={height < 460 ? 32 : 42}
+              testID={testID}
+              years={birthYears}
+            />
+          )
+        ) : (
+          <JalaliDateFields max={max} min={min} onChange={setDraft} parts={draft} testID={testID} />
+        )}
         {validationError !== null ? <Text style={styles.validationError}>{validationError}</Text> : null}
-        <PickerActions allowClear={allowClear} onCancel={close} onClear={clear} onConfirm={confirm} />
+        <PickerActions allowClear={allowClear} equalWidth={birthDate} onCancel={close} onClear={clear} onConfirm={confirm} />
       </Sheet>
     </FormField>
   );
@@ -400,5 +429,15 @@ const styles = StyleSheet.create({
     color: fiticianTokens.colors.danger,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.sm,
+  },
+  wheelAction: {
+    flex: 1,
+  },
+  wheelSummary: {
+    ...RTL_TEXT,
+    color: fiticianTokens.colors.aqua,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    fontWeight: fiticianTokens.typography.fontWeight.bold,
   },
 });

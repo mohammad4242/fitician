@@ -65,7 +65,7 @@ it("renders a useful empty ticket list", async () => {
   mocks.list.mockResolvedValue({ items: [], older_cursor: null });
   mount(<MyTicketsPage />, "/support/tickets");
   expect(
-    await screen.findByText("هنوز درخواستی ثبت نکرده‌ای"),
+    await screen.findByText("هنوز درخواست پشتیبانی ندادی"),
   ).toBeInTheDocument();
 });
 it("keeps form request id for a failed submission retry", async () => {

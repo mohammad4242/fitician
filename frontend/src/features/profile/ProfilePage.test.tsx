@@ -510,7 +510,7 @@ it("shows success from the returned profile and resets the patch baseline", asyn
   await user.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
 
   expect(await screen.findByRole("status")).toHaveTextContent(
-    "پروفایل New Name ذخیره شد",
+    "New Name، تغییرات پروفایلت ذخیره شد.",
   );
   await user.click(screen.getByRole("button", { name: "ذخیره تغییرات" }));
   expect(context.updateProfile).toHaveBeenCalledOnce();

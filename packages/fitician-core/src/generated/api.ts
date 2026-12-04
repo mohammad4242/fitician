@@ -9563,7 +9563,7 @@ export type components = {
          * EntitlementCode
          * @enum {string}
          */
-        EntitlementCode: "training.plan.generate" | "training.cycle.manage" | "training.coach_review" | "nutrition.plan.generate" | "nutrition.plan.manage" | "nutrition.food_photo.analyze" | "nutrition.physician_review" | "nutrition.labs.manage" | "nutrition.supplements.manage" | "body_analysis.run";
+        EntitlementCode: "training.plan.preview" | "training.plan.generate" | "training.cycle.manage" | "training.coach_review" | "nutrition.plan.preview" | "nutrition.plan.generate" | "nutrition.plan.manage" | "nutrition.food_photo.analyze" | "nutrition.physician_review" | "nutrition.labs.manage" | "nutrition.supplements.manage" | "body_analysis.run";
         /** EntitlementSnapshotResponse */
         EntitlementSnapshotResponse: {
             /** Active Packages */
@@ -15775,6 +15775,8 @@ export type components = {
             cost_irr: number;
             /** Day Index */
             day_index: number;
+            /** Is Locked */
+            is_locked?: boolean;
             /** Meals */
             meals: components["schemas"]["WeeklyPlanMealResponse"][];
             /** Nutrient Totals */
@@ -15980,10 +15982,14 @@ export type components = {
             input_snapshot: {
                 [key: string]: unknown;
             };
+            /** Is Preview */
+            is_preview?: boolean;
             /** Is User Visible */
             is_user_visible: boolean;
             /** Lifecycle Status */
             lifecycle_status: string;
+            /** Locked Day Indexes */
+            locked_day_indexes?: number[];
             /** Nutrients */
             nutrients: {
                 [key: string]: components["schemas"]["WeeklyPlanNutrientResponse"];
@@ -16418,6 +16424,8 @@ export type components = {
              * Format: uuid
              */
             id: string;
+            /** Is Locked */
+            is_locked?: boolean;
             /**
              * Main Exercise Count
              * @default 0
@@ -16706,6 +16714,8 @@ export type components = {
              * Format: uuid
              */
             id: string;
+            /** Is Preview */
+            is_preview?: boolean;
             /** Is Stale */
             is_stale: boolean;
             /** Plan Duration Weeks */
@@ -24906,7 +24916,9 @@ export interface operations {
     };
     generate_plan_api_v1_nutrition_plans_post: {
         parameters: {
-            query?: never;
+            query?: {
+                new_version?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };
@@ -28182,7 +28194,9 @@ export interface operations {
     };
     generate_plan_api_v1_workout_plans_generate_post: {
         parameters: {
-            query?: never;
+            query?: {
+                new_version?: boolean;
+            };
             header?: {
                 "Idempotency-Key"?: string | null;
             };

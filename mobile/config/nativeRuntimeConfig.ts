@@ -1,10 +1,21 @@
+import { applicationId } from "expo-application";
 import Constants from "expo-constants";
 
 import { logDevelopmentDiagnostic } from "../platform/logging";
+import androidDev from "./androidDev.json";
+import { androidDevApiBaseUrl, androidDevRuntime } from "./androidDev";
 import { mobileRuntimeConfigFromExtra, type MobileRuntimeConfig } from "./runtimeConfig";
 
+export const isAndroidDevApp = applicationId === androidDev.packageName;
+
 export function getMobileRuntimeConfig(): MobileRuntimeConfig {
-  return mobileRuntimeConfigFromExtra(Constants.expoConfig?.extra);
+  const extra = Constants.expoConfig?.extra;
+  return mobileRuntimeConfigFromExtra(isAndroidDevApp ? {
+    ...androidDevRuntime,
+    apiBaseUrl: androidDevApiBaseUrl(extra?.androidDevApiPort),
+    externalBillingEnabled: extra?.externalBillingEnabled,
+    billingDistribution: extra?.billingDistribution,
+  } : extra);
 }
 
 let runtimeConfigurationLogged = false;

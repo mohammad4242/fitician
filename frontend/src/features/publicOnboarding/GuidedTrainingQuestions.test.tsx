@@ -34,18 +34,69 @@ function TrainingHarness({ allowNoTraining = false, onNoTraining = vi.fn() }: { 
     <output data-testid="home-state">
       {formValues.home_training_setup}:{formValues.available_equipment?.join(",")}
     </output>
+    <output data-testid="training-location">{formValues.training_location}</output>
     <output data-testid="session-duration">{formValues.session_duration_minutes}</output>
     {formValues.training_cautions !== null && <p>cautions-set</p>}
     {completed && <p>completed</p>}
   </>;
 }
 
+it.each([2, 3, 4, 5, 6])("shows the training-days artwork and restores the selected %i days", async (day) => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup();
+  render(<TrainingHarness />);
+  await user.click(screen.getByRole("button", { name: "ماه اولمه" }));
+  await screen.findByLabelText("سابقه تمرین به ماه");
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+
+  const label = `${day.toLocaleString("fa-IR")} روز در هفته`;
+  expect(screen.getByText("تمرین ۳ از ۹")).toBeInTheDocument();
+  expect(screen.getByTestId("training-days-artwork")).toHaveAttribute("src", expect.stringContaining("F-days.webp"));
+  const options = screen.getAllByRole("button", { name: /روز در هفته$/u });
+  expect(options).toHaveLength(5);
+  expect(options.every((option) => option.getAttribute("aria-pressed") === "false")).toBe(true);
+
+  await user.click(screen.getByRole("button", { name: label }));
+  await screen.findByRole("heading", { name: /کجا تمرین می‌کنی؟/u });
+  await user.click(screen.getByRole("button", { name: /^(?:برگشت|بازگشت)$/u }));
+  expect(screen.getAllByRole("button", { name: /روز در هفته$/u, pressed: true })).toEqual([
+    screen.getByRole("button", { name: label }),
+  ]);
+});
+
+it.each([
+  ["خانه", "home", "چه وسایلی برای تمرین در اختیار داری؟"],
+  ["باشگاه", "gym", "برای هر جلسه چقدر زمان داری؟"],
+] as const)("shows the training location artwork and saves %s", async (label, value, nextTitle) => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup();
+  render(<TrainingHarness />);
+  await user.click(screen.getByRole("button", { name: "ماه اولمه" }));
+  await user.click(await screen.findByRole("button", { name: "ادامه" }));
+  await user.click(await screen.findByRole("button", { name: "۳ روز در هفته" }));
+
+  await screen.findByRole("heading", { name: /کجا تمرین می‌کنی؟/u });
+  const artwork = screen.getByAltText("فیتیشن در کنار تصویر باشگاه و خانه");
+  expect(artwork).toHaveAttribute("src", expect.stringContaining("F-home-gym.webp"));
+  expect(screen.getByRole("list", { name: "بخش‌های تمرین" })).toHaveTextContent("برنامه");
+  expect(screen.getByRole("progressbar")).toHaveAttribute("value", "4");
+  expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
+
+  const choice = screen.getByRole("button", { name: label, pressed: false });
+  expect(choice.parentElement).toBe(artwork.parentElement);
+  await user.click(choice);
+  expect(screen.getByTestId("training-location")).toHaveTextContent(value);
+  await screen.findByRole("heading", { name: nextTitle });
+  await user.click(screen.getByRole("button", { name: /^(?:برگشت|بازگشت)$/u }));
+  expect(screen.getByRole("button", { name: label, pressed: true })).toBeInTheDocument();
+});
+
 it("uses fixed experience, weekly-day, and workout-time choices with auto-advancing", async () => {
   await i18n.changeLanguage("fa");
   const user = userEvent.setup();
   render(<TrainingHarness />);
 
-  expect(screen.getByRole("heading", { name: "چقدر سابقه تمرین مداوم داری؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "چقدر تجربه تمرین داری؟" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "ماه اولمه" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "مبتدی (زیر ۶ ماه)" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
@@ -63,7 +114,7 @@ it("uses fixed experience, weekly-day, and workout-time choices with auto-advanc
   await user.click(screen.getByRole("button", { name: "۴ روز در هفته" }));
 
   // location: gym auto-advances and skips home-equipment to duration
-  expect(await screen.findByRole("heading", { name: "کجا تمرین می‌کنی؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "معمولاً کجا تمرین می‌کنی؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "باشگاه" }));
 
@@ -78,24 +129,24 @@ it("uses fixed experience, weekly-day, and workout-time choices with auto-advanc
   expect(screen.getByTestId("session-duration")).toHaveTextContent("45");
 
   // intensity auto-advances to priority
-  expect(await screen.findByRole("heading", { name: "شدت معمول تمرینت چقدر است؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "معمولاً چقدر پرفشار تمرین می‌کنی؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "متوسط" }));
 
   // priority muscle auto-advances to cautions
-  expect(await screen.findByRole("heading", { name: "دوست داری در برنامه روی کدام عضله بیشتر تمرکز شود؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "دوست داری روی کدوم عضله بیشتر کار کنی؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "بالاتنه" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "جلو بازو" }));
 
   // cautions is multi-select: requires Continue or Skip
-  expect(await screen.findByRole("heading", { name: "برای تمرین مورد احتیاطی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "درد، آسیب‌دیدگی یا محدودیت خاصی داری؟" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "ادامه" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   expect(screen.getByText("cautions-set")).toBeInTheDocument();
 
   // weeks auto-advances and completes
-  expect(await screen.findByRole("heading", { name: "این برنامه چند هفته باشد؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "دوست داری برنامه چند هفته باشه؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "۴ هفته" }));
 
@@ -142,11 +193,11 @@ it("renders all home presets and synchronizes setup and inventory", async () => 
   await user.click(await screen.findByRole("button", { name: "ادامه" }));
   await user.click(await screen.findByRole("button", { name: "۳ روز در هفته" }));
 
-  expect(await screen.findByRole("heading", { name: "کجا تمرین می‌کنی؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "معمولاً کجا تمرین می‌کنی؟" })).toBeInTheDocument();
   await user.click(await screen.findByRole("button", { name: "خانه" }));
 
   // Home equipment question appears and auto-advances
-  expect(await screen.findByRole("heading", { name: "در خانه چه امکاناتی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "چه وسایلی برای تمرین در اختیار داری؟" })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
 
   const presets = [
@@ -167,8 +218,8 @@ it("renders all home presets and synchronizes setup and inventory", async () => 
     expect(screen.getByTestId("home-state")).toHaveTextContent(`${setup}:${equipment}`);
     if (setup !== "dumbbells_and_resistance_bands_available") {
       await screen.findByRole("heading", { name: "برای هر جلسه چقدر زمان داری؟" });
-      await user.click(screen.getByRole("button", { name: "بازگشت" }));
-      await screen.findByRole("heading", { name: "در خانه چه امکاناتی داری؟" });
+      await user.click(screen.getByRole("button", { name: "برگشت" }));
+      await screen.findByRole("heading", { name: "چه وسایلی برای تمرین در اختیار داری؟" });
     }
   }
 
@@ -186,9 +237,9 @@ it("cautions allows multiple selections without auto-advancing", async () => {
   await user.click(await screen.findByRole("button", { name: "باشگاه" }));
   await user.click(await screen.findByRole("button", { name: "۶۰ دقیقه" }));
   await user.click(await screen.findByRole("button", { name: "متوسط" }));
-  await user.click(await screen.findByRole("button", { name: "تمرکز ویژه‌ای ندارم" }));
+  await user.click(await screen.findByRole("button", { name: "عضله خاصی مدنظرم نیست" }));
 
-  expect(await screen.findByRole("heading", { name: "برای تمرین مورد احتیاطی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "درد، آسیب‌دیدگی یا محدودیت خاصی داری؟" })).toBeInTheDocument();
   const kneeBtn = screen.getByRole("button", { name: "احتیاط برای زانو" });
   const shoulderBtn = screen.getByRole("button", { name: "احتیاط برای شانه" });
 
@@ -202,10 +253,10 @@ it("cautions allows multiple selections without auto-advancing", async () => {
   expect(shoulderBtn).toHaveClass("is-selected");
 
   // Still on cautions question
-  expect(screen.getByRole("heading", { name: "برای تمرین مورد احتیاطی داری؟" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "درد، آسیب‌دیدگی یا محدودیت خاصی داری؟" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
-  expect(await screen.findByRole("heading", { name: "این برنامه چند هفته باشد؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "دوست داری برنامه چند هفته باشه؟" })).toBeInTheDocument();
 });
 
 it("offers no-training only for nutrition and skips all training details", async () => {

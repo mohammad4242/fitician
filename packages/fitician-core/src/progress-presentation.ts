@@ -32,7 +32,7 @@ export const progressPresentationCopy = {
     planned: "برنامه‌ریزی‌شده",
     completed: "انجام‌شده",
     period: "بازه زمانی",
-    noRecovery: "بعد از اولین چک‌این، ریکاوری اینجا نمایش داده می‌شود.",
+    noRecovery: "اولین گزارش هفتگی‌ات رو ثبت کن تا روند ریکاوری رو اینجا ببینی.",
     latestAnalysis: "آخرین تحلیل",
     notAvailable: "برای این مسیر فعال نیست",
     analysisRecorded: "ثبت شده",

@@ -55,7 +55,7 @@ export function photoEstimatePresentation(estimate: NutritionFoodPhotoEstimate):
     return {
       canConfirm: false,
       message: networkMessage
-        ?? "می‌توانی از برنامه استفاده کنی؛ نتیجه بعد از آماده شدن نمایش داده می‌شود.",
+        ?? "لازم نیست منتظر بمونی. وقتی نتیجه آماده بشه، همین‌جا می‌بینیش.",
       title: "تحلیل عکس در صف است",
     };
   }
@@ -69,14 +69,14 @@ export function photoEstimatePresentation(estimate: NutritionFoodPhotoEstimate):
   if (estimate.status === "failed") {
     return {
       canConfirm: false,
-      message: networkMessage ?? "تحلیل انجام نشد؛ عکس را دوباره ارسال کن.",
+      message: networkMessage ?? "تحلیل کامل نشد. عکس رو دوباره بفرست.",
       title: "تحلیل عکس ناموفق بود",
     };
   }
   if (estimate.status === "expired") {
     return {
       canConfirm: false,
-      message: "مهلت این نتیجه تمام شده است؛ عکس را دوباره ارسال کن.",
+      message: "مهلت استفاده از این نتیجه تموم شده. عکس رو دوباره بفرست.",
       title: "مهلت تحلیل تمام شده است",
     };
   }
@@ -90,7 +90,7 @@ export function photoEstimatePresentation(estimate: NutritionFoodPhotoEstimate):
   if (estimate.status === "confirmed") {
     return {
       canConfirm: false,
-      message: "این نتیجه قبلاً در پیگیری روزانه ثبت شده است.",
+      message: "این نتیجه قبلاً توی ثبت روزانه‌ات ذخیره شده.",
       title: "برآورد ثبت شده است",
     };
   }

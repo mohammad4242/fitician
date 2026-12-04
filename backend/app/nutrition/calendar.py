@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import or_, select
@@ -12,6 +12,16 @@ from app.nutrition.models import (
     NutritionWeeklyPlanDay,
     NutritionWeeklyPlanMeal,
 )
+
+
+def set_nutrition_plan_started(
+    plan: NutritionWeeklyPlan, *, start_date: date, started_at: datetime
+) -> None:
+    plan.start_date = start_date
+    plan.started_at = started_at
+    plan.lifecycle_status = NutritionPlanLifecycleStatus.ACTIVE
+    for day in plan.days:
+        day.plan_date = start_date + timedelta(days=day.day_index)
 
 
 def nutrition_pattern_day_index(start_date: date, target_date: date) -> int:

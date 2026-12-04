@@ -38,8 +38,8 @@ def test_notification_copy_is_static_and_rejects_sensitive_payload_keys() -> Non
         data={"analysis_id": uuid4()},
     )
 
-    assert payload["title"] == "به‌روزرسانی فیتیچیان"
-    assert payload["body"] == "یک نتیجه جدید در فیتیچیان آماده است."
+    assert payload["title"] == "خبر تازه از فیتیشن"
+    assert payload["body"] == "یه نتیجه تازه آماده‌ست. برای دیدنش فیتیشن رو باز کن."
     assert payload["channel_id"] == "fitician-health"
     assert "medical" not in str(payload).lower()
 
@@ -353,5 +353,5 @@ def test_reminder_payload_has_no_member_or_medical_text() -> None:
         )
     )[0]
 
-    assert reminder.payload["body"] == "وقت ثبت گزارش هفتگی شماست."
+    assert reminder.payload["body"] == "این هفته چطور گذشت؟ گزارش هفتگی‌ات رو ثبت کن."
     assert "note" not in str(reminder.payload).lower()

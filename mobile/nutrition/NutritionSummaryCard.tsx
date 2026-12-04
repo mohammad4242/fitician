@@ -1,5 +1,6 @@
 import { useLocalDate } from "../platform/useLocalDate";
 import type { TimelineNutrition } from "@fitician/core/program-timeline";
+import { dailyCalorieProgress } from "@fitician/core/nutrition";
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
@@ -23,6 +24,7 @@ type NutritionSummaryCardProps =
     readonly connectivityStatus: ConnectivityStatus;
     readonly estimate: NutritionEstimate | null | undefined;
     readonly onRefresh?: () => void;
+    readonly plannedTotals?: Readonly<Record<string, number>>;
     readonly timeline?: TimelineNutrition | null;
   }
   | {
@@ -52,11 +54,13 @@ function NutritionEstimateSummaryCard({
   connectivityStatus,
   estimate,
   onRefresh,
+  plannedTotals,
   timeline,
 }: {
   readonly connectivityStatus: ConnectivityStatus;
   readonly estimate: NutritionEstimate | null | undefined;
   readonly onRefresh?: () => void;
+  readonly plannedTotals?: Readonly<Record<string, number>>;
   readonly timeline?: TimelineNutrition | null;
 }) {
   const auth = useMobileAuth();
@@ -77,11 +81,12 @@ function NutritionEstimateSummaryCard({
   if (estimate === null) return null;
 
   const target = (code: string) => estimate.targets[code];
-  const goalCalories = firstNumericTarget(target("goal_calories"), "preferred");
+  const goalCalories = plannedTotals?.energy_kcal ?? firstNumericTarget(target("goal_calories"), "preferred");
   const tdee = firstNumericTarget(target("tdee"), "preferred", "minimum");
   const bmr = firstNumericTarget(target("bmr"), "preferred", "minimum");
   const additionalCalories = tdee === null || bmr === null ? null : Math.max(0, tdee - bmr);
   const tracked = daily?.actual_totals;
+  const calories = dailyCalorieProgress(tracked ? tracked.energy_kcal ?? 0 : null, goalCalories);
   const hasTrackedData = tracked !== undefined && (
     daily?.data_status === "sufficient"
     || (daily?.entries.length ?? 0) > 0
@@ -115,18 +120,24 @@ function NutritionEstimateSummaryCard({
                 <NutritionAnimatedNumber style={summaryStyles.calorieValue} value={goalCalories} />
               )}
               <Text style={summaryStyles.unit}>
-                {hasTrackedData
-                  ? `دریافت امروز ${formatWebNumber(tracked?.energy_kcal ?? 0)} کیلوکالری`
-                  : "کیلوکالری روزانه"}
+                {calories.consumed === null ? "کیلوکالری روزانه" : `دریافت امروز ${formatWebNumber(calories.consumed)} کیلوکالری`}
               </Text>
+              {calories.remaining !== null && (
+                <Text style={[summaryStyles.unit, calories.excess > 0 && summaryStyles.overGoal]}>
+                  {calories.excess > 0
+                    ? `${formatWebNumber(calories.excess)} کیلوکالری بیشتر از هدف`
+                    : `${formatWebNumber(calories.remaining)} کیلوکالری باقی‌مانده`}
+                </Text>
+              )}
             </View>
             {goalCalories !== null ? (
               <MetricRing
                 animateOnFocus
                 label="پیشرفت کالری هدف"
-                progress={1}
+                color={calories.excess > 0 ? fiticianTokens.colors.amber : fiticianTokens.colors.aqua}
+                progress={calories.progress}
                 size={82}
-                valueLabel="۱۰۰٪"
+                valueLabel={new Intl.NumberFormat("fa-IR", { style: "percent" }).format(calories.progress)}
               />
             ) : null}
           </View>
@@ -177,14 +188,20 @@ function NutritionEstimateSummaryCard({
               <Text style={summaryStyles.macroValue}>
                 {hasTrackedData && tracked?.[macro.code] !== undefined
                   ? `${formatWebNumber(tracked[macro.code])} گرم`
-                  : formatTargetValue(macro.target)}
+                  : plannedTotals?.[macro.code] !== undefined
+                    ? `${formatWebNumber(plannedTotals[macro.code])} گرم`
+                    : formatTargetValue(macro.target)}
+              </Text>
+              <Text style={summaryStyles.unit}>
+                {hasTrackedData && tracked?.[macro.code] !== undefined ? "ثبت‌شده"
+                  : tracked !== undefined && !hasTrackedData ? "هدف · ۰ گرم ثبت‌شده" : "هدف"}
               </Text>
             </View>
           ))}
         </View>
 
         {dailyState.status === "offline" && daily === null ? (
-          <Notice compact message="ثبت‌های امروز آفلاین در دسترس نیست؛ هدف‌های ذخیره‌شده نمایش داده می‌شوند." variant="offline" />
+          <Notice compact message="الان آفلاینی. هدف‌های ذخیره‌شده رو می‌بینی و ثبت‌های امروز در دسترس نیستن." variant="offline" />
         ) : null}
         {dailyState.status === "error" && daily === null ? (
           <Notice compact message={dailyState.error.message} variant="warning" />
@@ -241,7 +258,7 @@ function LegacyNutritionSummaryCard({
         </View>
         <MetricRing label="پیشرفت کالری امروز" progress={summary.progress} size={84} />
       </View>
-      {error ? <Notice compact message={errorMessage ?? "داده‌های تغذیه کامل دریافت نشدند."} variant="warning" /> : null}
+      {error ? <Notice compact message={errorMessage ?? "نتونستیم همه اطلاعات تغذیه‌ات رو بگیریم."} variant="warning" /> : null}
       <View style={styles.legacyMacroRow}>
         <Text style={styles.metricLabel}>پروتئین: {summary.protein === null ? "—" : formatNutritionNumber(summary.protein)}</Text>
         <Text style={styles.metricLabel}>کربوهیدرات: {summary.carbohydrate === null ? "—" : formatNutritionNumber(summary.carbohydrate)}</Text>
@@ -293,6 +310,7 @@ function confidenceLabel(confidence: string): string {
 }
 
 const summaryStyles = StyleSheet.create({
+  overGoal: { color: fiticianTokens.colors.amber },
   additionalDot: {
     color: fiticianTokens.colors.aqua,
   },

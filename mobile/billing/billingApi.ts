@@ -25,6 +25,8 @@ export type VerifyBillingPaymentInput = {
   readonly provider_reference?: string | null;
 };
 
+export type { CheckoutMethods } from "@fitician/core/billing";
+
 export interface BillingApi {
   getCheckoutMethods(): Promise<CheckoutMethods>;
   getPendingCheckouts(): Promise<BillingCheckout[]>;
@@ -44,8 +46,14 @@ function jsonBody(value: object): TransportRequest["body"] {
 
 export function createBillingApi(request: AuthenticatedBillingRequest): BillingApi {
   return {
-    getCheckoutMethods: () => request<CheckoutMethods>({method: "GET", path: `${billingPath}/checkout-methods`}),
-    getPendingCheckouts: () => request<BillingCheckout[]>({method: "GET", path: `${billingPath}/pending-checkouts`}),
+    getCheckoutMethods: () => request<CheckoutMethods>({
+      method: "GET",
+      path: `${billingPath}/checkout-methods`,
+    }),
+    getPendingCheckouts: () => request<BillingCheckout[]>({
+      method: "GET",
+      path: `${billingPath}/pending-checkouts`,
+    }),
     createCheckout: (orderId, input) => request<BillingCheckout>({
       body: jsonBody(input),
       method: "POST",

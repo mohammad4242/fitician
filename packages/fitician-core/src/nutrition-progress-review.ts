@@ -22,12 +22,12 @@ export function createNutritionProgressApi(request: NutritionProgressRequest) {
 export function nutritionProgressCopy(status: NutritionProgressReview["status"], english: boolean): string {
   const copy = {
     insufficient_data: ["برای تصمیم‌گیری داده کافی نداریم. حداقل ۱۴ روز کامل ثبت تغذیه و ۴ روز اندازه‌گیری وزن در دو نیمهٔ بازه، با فاصلهٔ حداقل ۱۴ روز لازم است؛ آخرین وزن باید مربوط به هفتهٔ اخیر باشد.", "Not enough data: record at least 14 complete nutrition days and weigh on four distinct days across both halves, spanning at least 14 days, with a measurement in the last week."],
-    continue: ["فعلاً برنامه را ادامه بده. روند مشاهده‌شده نیاز به تغییر خودکار هدف نشان نمی‌دهد.", "Continue the plan. The observed trend does not indicate an automatic target change."],
-    improve_adherence: ["ابتدا رعایت برنامه و کامل‌بودن ثبت‌ها را بررسی کن؛ کاهش یا افزایش هدف فعلاً پیشنهاد نمی‌شود.", "Review adherence and complete your records first; a target adjustment is not proposed yet."],
-    adjustment_available: ["با توجه به روند وزن و ثبت‌های تغذیه، یک اصلاح کوچک در هدف پیشنهاد می‌شود. تا تأیید تو چیزی تغییر نمی‌کند.", "Your weight trend and nutrition records support a small target adjustment. Nothing changes until you confirm."],
-    specialist_review: ["این تغییر به بررسی متخصص نیاز دارد؛ از بخش نظارت پزشک یا گفت‌وگوی برنامه پیگیری کن.", "This change needs specialist review. Use doctor supervision or the program conversation."],
-    new_plan_required: ["هدف تغذیه تغییر کرده است؛ برنامه‌ای با هدف فعلی دریافت کن و شروع آن را تأیید کن.", "Targets have changed; request a plan with current targets and confirm its start."],
-    cooldown: ["برای بازبینی بعدی، حداقل هفت روز از آخرین تغییر هدف بگذرد.", "Allow at least seven days after the last target change before reviewing again."],
+    continue: ["فعلاً با همین برنامه ادامه بده. روند ثبت‌شده نشون نمی‌ده که هدفت به تغییر خودکار نیاز داشته باشه.", "Keep following your plan for now. Your recorded trend doesn’t call for an automatic target change."],
+    improve_adherence: ["اول با هم ببینیم چقدر طبق برنامه پیش رفتی و ثبت‌هات چقدر کاملن. فعلاً پیشنهادی برای تغییر هدف نداریم.", "Start by checking how closely you followed the plan and whether your logs are complete. There’s no suggested target adjustment yet."],
+    adjustment_available: ["بر اساس روند وزنت و ثبت‌های غذا، یه تغییر کوچیک برای هدفت پیشنهاد می‌کنیم. تغییر فقط با تأیید تو اعمال می‌شه.", "Your weight trend and nutrition records support a small target adjustment. Nothing changes until you confirm."],
+    specialist_review: ["این تغییر به بررسی متخصص نیاز داره. از بخش نظارت پزشک یا گفت‌وگوی برنامه پیگیری کن.", "This change needs specialist review. Use doctor supervision or the program conversation."],
+    new_plan_required: ["هدف تغذیه‌ات تغییر کرده. برنامه‌ای با هدف جدید بگیر و شروعش رو تأیید کن.", "Targets have changed; request a plan with current targets and confirm its start."],
+    cooldown: ["برای بررسی دوباره، باید دست‌کم هفت روز از آخرین تغییر هدفت گذشته باشه.", "Allow at least seven days after the last target change before reviewing again."],
   };
   return copy[status][english ? 1 : 0]!;
 }

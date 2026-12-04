@@ -1,4 +1,5 @@
-import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
+import androidDev from "../config/androidDev.json";
+import { getMobileRuntimeConfig, isAndroidDevApp } from "../config/nativeRuntimeConfig";
 import { normalizeNativeDeepLinkPath } from "../ui/navigation/deepLinks";
 
 export async function redirectSystemPath(
@@ -6,5 +7,6 @@ export async function redirectSystemPath(
 ): Promise<string | null> {
   return normalizeNativeDeepLinkPath(intent.path, {
     appLinkHost: getMobileRuntimeConfig().appLinkHost,
+    scheme: isAndroidDevApp ? androidDev.scheme : undefined,
   });
 }

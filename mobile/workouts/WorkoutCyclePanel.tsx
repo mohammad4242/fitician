@@ -214,7 +214,7 @@ function WeeklyCheckInPanel({
     mutationFn: api.saveWeeklyCheckIn,
     onError: (error: unknown) => setFormError(mobileRequestErrorMessage(
       error,
-      "ثبت چک‌این انجام نشد؛ دوباره تلاش کن.",
+      "گزارش هفتگی‌ات ذخیره نشد. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: (saved) => {
@@ -267,11 +267,11 @@ function WeeklyCheckInPanel({
 
   function submit() {
     if (form.hasPainOrLimitation && form.affectedExerciseId === "") {
-      setFormError("اگر درد یا محدودیت داری، حرکت مرتبط را انتخاب کن.");
+      setFormError("اگه درد یا محدودیتی داری، حرکت مربوط به اون رو انتخاب کن.");
       return;
     }
     if (offline) {
-      setFormError("ثبت چک‌این بدون اینترنت انجام نمی‌شود.");
+      setFormError("برای ثبت گزارش هفتگی‌ات به اینترنت وصل شو.");
       return;
     }
     setFormError(null);
@@ -365,7 +365,7 @@ export function WorkoutExerciseReplacementFlow({ item }: { readonly item: Workou
   async function submit(scope: "this_time" | "persistent") {
     if (submissionLocked.current || reason === null || selectedAlternative === undefined) return;
     if (connectivityMonitor.getSnapshot().status === "offline") {
-      setError("ثبت جایگزین بدون اینترنت انجام نمی‌شود.");
+      setError("برای ثبت حرکت جایگزین به اینترنت وصل شو.");
       return;
     }
     submissionLocked.current = true;
@@ -381,7 +381,7 @@ export function WorkoutExerciseReplacementFlow({ item }: { readonly item: Workou
       setStep("success");
     } catch (cause: unknown) {
       submissionLocked.current = false;
-      setError(mobileRequestErrorMessage(cause, "ثبت جایگزین انجام نشد؛ دوباره تلاش کن.", {
+      setError(mobileRequestErrorMessage(cause, "حرکت جایگزین ثبت نشد. دوباره امتحان کن.", {
         audience: "member", context: "workout",
       }));
     } finally {
@@ -398,7 +398,7 @@ export function WorkoutExerciseReplacementFlow({ item }: { readonly item: Workou
           <>
             {step === "reason" ? (
               <>
-                <Text style={styles.bodyText}>اول دلیل تعویض را انتخاب کن.</Text>
+                <Text style={styles.bodyText}>اول بگو چرا می‌خوای این حرکت رو عوض کنی.</Text>
                 <ChoiceGroup
                   label="دلیل تعویض"
                   options={replacementReasons}
@@ -412,7 +412,7 @@ export function WorkoutExerciseReplacementFlow({ item }: { readonly item: Workou
             ) : null}
             {step === "alternative" ? (
               <>
-                <Text style={styles.bodyText}>حالا یک حرکت امن از فهرست زیر انتخاب کن.</Text>
+                <Text style={styles.bodyText}>حالا حرکتی رو از فهرست انتخاب کن که با محدودیت‌هات سازگاره.</Text>
                 <ChoiceGroup
                   label="حرکت‌های جایگزین امن"
                   options={item.alternatives.map(({ exercise, reason_fa }) => ({
@@ -521,7 +521,7 @@ export function useCompletionFeedbackController({
     mutationFn: api.saveCompletionFeedback,
     onError: (requestError: unknown) => setError(mobileRequestErrorMessage(
       requestError,
-      "بازخورد پایان چرخه ثبت نشد؛ دوباره تلاش کن.",
+      "بازخورد پایان دوره‌ات ذخیره نشد. دوباره امتحان کن.",
       { audience: "member", context: "workout" },
     )),
     onSuccess: (saved) => {
@@ -562,7 +562,7 @@ export function useCompletionFeedbackController({
 
   function submit() {
     if (offline) {
-      setError("ثبت بازخورد بدون اینترنت انجام نمی‌شود.");
+      setError("برای ثبت بازخوردت به اینترنت وصل شو.");
       return;
     }
     setError(null);
@@ -677,7 +677,7 @@ export function CompletionFeedbackDetails({
     return (
       <View style={styles.feedbackDetails}>
         <Text style={styles.sectionTitle}>بازخورد پایان چرخه</Text>
-        <Text style={styles.successText}>بازخورد این چرخه ثبت شده است.</Text>
+        <Text style={styles.successText}>بازخورد این دوره‌ات ثبت شد.</Text>
         <Text style={styles.bodyText}>
           شدت: {difficultyLabel(controller.context.feedback.overall_difficulty ?? "appropriate")} · ریکاوری: {recoveryLabel(controller.context.feedback.overall_recovery ?? "good")}
         </Text>

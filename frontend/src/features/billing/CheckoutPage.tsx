@@ -1,3 +1,4 @@
+import { rememberPickerReturn, rememberPlanReturn, type PlanReturn } from "./planUpgrade";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
@@ -69,6 +70,9 @@ export function CheckoutPage() {
         if (order.status === "paid") { navigate("/billing/history"); return; }
         throw new Error("Previous purchase is closed; please try again");
       }
+      const context = (location.state as { planReturn?: PlanReturn } | null)?.planReturn;
+      if (context && context.offerCode === offer.offer_code) rememberPickerReturn(order.id, context);
+      else rememberPlanReturn(order.id, location.search);
       const checkout = await createCheckout(order.id, { provider: order.provider });
       if (checkout.provider === "tetrapay" && (checkout.checkout_url === null || !isTetraPayCheckoutUrl(checkout.checkout_url))) {
         throw new Error("Invalid checkout destination");

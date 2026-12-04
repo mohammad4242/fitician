@@ -1,5 +1,6 @@
 import { StyleSheet } from "react-native";
 
+import { LTR_LAYOUT, RTL_CENTER_TEXT } from "../../ui/rtl";
 import { fiticianTokens } from "../../ui/tokens";
 
 export const publicOnboardingStyles = StyleSheet.create({
@@ -503,6 +504,128 @@ export const publicOnboardingStyles = StyleSheet.create({
     paddingBottom: fiticianTokens.spacing[6],
     paddingTop: fiticianTokens.spacing[2],
     width: "100%",
+  },
+  compactQuestion: {
+    gap: fiticianTokens.spacing[3],
+    maxWidth: 448,
+    minHeight: 0,
+    paddingBottom: fiticianTokens.spacing[4],
+  },
+  compactQuestionTitle: {
+    alignSelf: "center",
+    fontSize: 32,
+    lineHeight: 40,
+    maxWidth: "100%",
+    textAlign: "center",
+  },
+  trainingLocationHero: {
+    alignSelf: "center",
+    width: "100%",
+  },
+  trainingLocationPanel: {
+    ...LTR_LAYOUT,
+    position: "relative",
+    width: "100%",
+  },
+  trainingLocationArtwork: {
+    borderRadius: fiticianTokens.radii.medium,
+    height: "100%",
+    width: "100%",
+  },
+  trainingLocationChoice: {
+    alignItems: "center",
+    borderColor: "transparent",
+    borderRadius: fiticianTokens.radii.large,
+    borderWidth: 2,
+    justifyContent: "flex-end",
+    minHeight: 44,
+    minWidth: 44,
+    paddingBottom: 5,
+    paddingHorizontal: 2,
+    position: "absolute",
+  },
+  trainingLocationChoiceActive: {
+    backgroundColor: "rgba(89,240,226,0.12)",
+    borderColor: "#59f0e2",
+    boxShadow: "0 0 16px rgba(89,240,226,0.44)",
+  },
+  trainingLocationLabel: {
+    ...RTL_CENTER_TEXT,
+    backgroundColor: "#0c171b",
+    borderRadius: fiticianTokens.radii.pill,
+    color: "#f0fbf8",
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
+    overflow: "hidden",
+    paddingHorizontal: 10,
+  },
+  trainingLocationLabelSelected: {
+    backgroundColor: "#59f0e2",
+    color: "#071918",
+  },
+  trainingDaysQuestion: {
+    gap: 10,
+    maxWidth: 432,
+    paddingTop: 2,
+  },
+  trainingDaysProgressBlock: {
+    gap: 8,
+    width: "100%",
+  },
+  trainingDaysTopRow: {
+    alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "space-between",
+    width: "100%",
+  },
+  trainingDaysProgressLabel: {
+    color: "rgba(232,244,241,0.78)",
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    fontWeight: fiticianTokens.typography.fontWeight.bold,
+    textAlign: "auto",
+    writingDirection: "rtl",
+  },
+  trainingDaysBackButton: {
+    alignItems: "center",
+    backgroundColor: "rgba(16,24,27,0.78)",
+    borderColor: "rgba(89,240,226,0.22)",
+    borderRadius: fiticianTokens.radii.pill,
+    borderWidth: 1,
+    height: 36,
+    justifyContent: "center",
+    width: 36,
+  },
+  trainingDaysProgressBar: {
+    backgroundColor: "rgba(255,255,255,0.12)",
+    borderRadius: fiticianTokens.radii.pill,
+    height: 4,
+    overflow: "visible",
+    width: "100%",
+  },
+  trainingDaysProgressFill: {
+    backgroundColor: "#59f0e2",
+    borderRadius: fiticianTokens.radii.pill,
+    boxShadow: "0 0 10px rgba(89,240,226,0.55)",
+    height: "100%",
+  },
+  trainingDaysTitle: {
+    alignSelf: "center",
+    color: "#f8fbfa",
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: 28,
+    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
+    lineHeight: 38,
+    marginTop: 4,
+    maxWidth: 260,
+    textAlign: "center",
+    writingDirection: "rtl",
+  },
+  trainingDaysTitleShort: {
+    fontSize: 22,
+    lineHeight: 30,
+    maxWidth: "100%",
   },
   questionDescription: {
     color: fiticianTokens.colors.muted,

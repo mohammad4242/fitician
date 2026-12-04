@@ -9,7 +9,8 @@ from app.workout_cycles.schemas import CompletionFeedbackInput
 from app.workout_cycles.service import complete_cycle, get_cycle_feedback_body_progress_context
 from tests.body_photos.test_session_api import ORIGIN
 from tests.workout_cycles.test_cycle_body_progress_comparison import _cycle_with_snapshots
-from tests.workout_cycles.test_replacement_api import _plan_with_cycle, _register, _user
+from tests.workout_cycles.test_replacement_api import _plan_with_cycle, _user
+from tests.workout_cycles.test_weekly_check_in_api import _register_training_member
 
 
 def test_completion_feedback_links_the_owned_end_body_evidence(db) -> None:
@@ -108,7 +109,7 @@ def test_feedback_body_progress_context_endpoint_is_registered(
     client: TestClient,
     db,
 ) -> None:
-    user_id = _register(client, "cycle-feedback-context-endpoint@example.com")
+    user_id = _register_training_member(client, db, "cycle-feedback-context-endpoint@example.com")
     _plan, _prescribed, cycle, _original, _safe, _unsafe = _plan_with_cycle(db, user_id)
     assert cycle is not None
     complete_cycle(

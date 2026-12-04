@@ -1,36 +1,55 @@
-import { useEffect, useMemo, useState } from "react";
-import { Platform, LayoutAnimation, Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import { useRouter } from "expo-router";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppState, LayoutAnimation, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import * as SecureStore from "expo-secure-store";
 
 import {
+  ApiError,
   billingCategories,
   defaultBillingCategory,
   getBodyAnalysisQuotaEstimate,
   groupBillingOffers,
   isBillingPackageCode,
   packagesForBillingCategory,
+  planProductForEntitlement,
+  planUpgradeMessages,
+  planUpgradeReason,
   type BillingCategory,
   type BillingPackageCode,
   type EntitlementSnapshot,
 } from "@fitician/core";
 import fa from "@fitician/core/i18n/fa";
 import { formatTehranDate } from "@fitician/core";
-import { type PaymentProviderCode, type BillingOffer } from "@fitician/core/billing";
+import type { BillingOffer, BillingOrder, PaymentProviderCode } from "@fitician/core/billing";
 
+import { nutritionKeys, programTimelineKeys, workoutKeys } from "../data/queryKeys";
 import { useMobileAuth } from "../auth/MobileAuthProvider";
+import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
-import { AppIcon, Button, Card, Notice, PageHeading, Skeleton } from "../ui/components";
+import { AppIcon, Button, Card, Notice, PageHeading, Sheet, Skeleton } from "../ui/components";
 import { Screen } from "../ui/layout";
 import { mobileRequestErrorMessage } from "../ui/requestState";
 import { RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import { fiticianTokens } from "../ui/tokens";
+import type { NativePickerIntent, PickerOrigin } from "./PlanPicker";
 import { createBillingApi } from "./billingApi";
-import * as SecureStore from "expo-secure-store";
-import { getMobileRuntimeConfig } from "../config/nativeRuntimeConfig";
 import { createPaymentRecovery, externalBillingAllowed } from "./paymentRecovery";
 import { createPurchaseService } from "./purchaseService";
 
 const billing = fa.translation.billing;
+const purchaseKeyStore = { get: SecureStore.getItemAsync, set: SecureStore.setItemAsync };
+type PaymentMessage = "success" | "pending" | "failed" | "cancelled" | "expired" | "previous";
+type CheckoutAvailability = PaymentProviderCode | "disabled" | "loading" | "unavailable";
+
+function paymentMessage(status: BillingOrder["status"]): PaymentMessage {
+  if (status === "cancelled" || status === "expired" || status === "failed") return status;
+  return status === "paid" || status === "refunded" ? "previous" : "pending";
+}
+
+function providerUnavailable() {
+  return new ApiError(503, "Payment provider unavailable", null, "BILLING_PROVIDER_UNAVAILABLE");
+}
 const packageDetails = {
   training: billing.packageDetails.training,
   training_coach: billing.packageDetails.trainingCoach,
@@ -48,37 +67,112 @@ const packageIcons = {
   complete_care: "shield",
 } as const;
 
-export function PlansScreen() {
+function parsePurchaseReturn(value: string) {
+  try {
+    const target = JSON.parse(value) as { product?: unknown; planId?: unknown };
+    if ((target.product === "training" || target.product === "nutrition") && typeof target.planId === "string") {
+      return { product: target.product, planId: target.planId };
+    }
+  } catch {
+    // A previous app version or interrupted checkout can leave no return destination.
+  }
+  return null;
+}
+
+type EmbeddedPicker = {
+  intent: NativePickerIntent;
+  visible: boolean;
+  onClose: () => void;
+  onReturn: (intent: NativePickerIntent | null) => void;
+  onPending: (pending: boolean) => void;
+};
+
+export function nativePickerOrderKey(userId: string, origin: PickerOrigin) {
+  return `billing-picker-order-${userId}-${origin}`;
+}
+
+export async function recoverPickerIntent(userId: string, origin: PickerOrigin) {
+  const orderId = await purchaseKeyStore.get(nativePickerOrderKey(userId, origin));
+  if (!orderId) return null;
+  const raw = await purchaseKeyStore.get(`billing-return-${userId}-${orderId}`);
+  if (!raw) return null;
+  const intent = JSON.parse(raw) as NativePickerIntent;
+  return intent.origin === origin && typeof intent.operationId === "string" ? intent : null;
+}
+
+export function PlansScreen({ embedded }: { embedded?: EmbeddedPicker } = {}) {
   const auth = useMobileAuth();
-  const entitlements = useMobileEntitlements();
+  const { snapshot, paymentStatus, refresh, refreshAndWait = refresh } = useMobileEntitlements();
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const params = useLocalSearchParams<{ required?: string; planId?: string; reason?: string }>();
+  const product = embedded?.intent.product ?? planProductForEntitlement(params.required);
+  const reason = embedded?.intent.reason ?? planUpgradeReason(params.reason);
+  const planId = typeof params.planId === "string" && params.planId.length > 0 ? params.planId : null;
+  const intent = embedded?.intent;
+  const returnTarget = useMemo(() => intent ?? (product === null || planId === null ? null : { product, planId }), [intent, product, planId]);
+
   const api = useMemo(() => createBillingApi(auth.request), [auth.request]);
   const purchaseService = useMemo(() => createPurchaseService(api, (url) => Linking.openURL(url)), [api]);
-  const recovery = useMemo(() => createPaymentRecovery(api, {
-    get: SecureStore.getItemAsync, set: SecureStore.setItemAsync,
-  }, auth.user?.id ?? "signed-out"), [api, auth.user?.id]);
+  const userId = auth.user?.id;
+  const returnOrderKey = userId ? (intent
+    ? nativePickerOrderKey(userId, intent.origin) : `billing-preview-order-${userId}`) : null;
+  const onReturn = embedded?.onReturn;
+  const recovery = useMemo(() => userId ? createPaymentRecovery(api, purchaseKeyStore, userId) : null, [api, userId]);
   const runtime = getMobileRuntimeConfig();
-  const externalAllowed = externalBillingAllowed(Platform.OS, runtime.externalBillingEnabled === true, runtime.billingDistribution ?? "store");
-  const [provider, setProvider] = useState<PaymentProviderCode | null>(null);
+  const externalAllowed = externalBillingAllowed(
+    Platform.OS, runtime.externalBillingEnabled === true, runtime.billingDistribution ?? "store",
+  );
+  const canUseFake = runtime.environment === "development";
+  const [discoveredProvider, setDiscoveredProvider] = useState<CheckoutAvailability>("loading");
+  const [checkoutError, setCheckoutError] = useState<unknown>(null);
   const [offers, setOffers] = useState<BillingOffer[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown | null>(null);
   const [busyOffer, setBusyOffer] = useState<string | null>(null);
-  const [message, setMessage] = useState<"success" | "pending" | "failed" | "expired" | null>(null);
-  const [category, setCategory] = useState<BillingCategory>(() => defaultBillingCategory(entitlements.snapshot?.primary_package));
+  const purchaseInFlight = useRef(false);
+  const openedOrder = useRef<{ userId: string; orderId: string } | null>(null);
+  const [verifiedOrder, setVerifiedOrder] = useState<string | null>(null);
+
+  const [purchaseMessage, setMessage] = useState<PaymentMessage | null>(null);
+  const message = purchaseMessage ?? (embedded ? null : paymentStatus === "verified" ? "success" : paymentStatus);
+  const initialCategory = product ?? defaultBillingCategory(snapshot?.primary_package);
+  const [category, setCategory] = useState<BillingCategory>(initialCategory);
   const [selectedDurations, setSelectedDurations] = useState<Partial<Record<BillingPackageCode, BillingOffer["duration_weeks"]>>>({});
   const [expandedPackages, setExpandedPackages] = useState<Partial<Record<BillingPackageCode, boolean>>>({});
-  const snapshot = entitlements.snapshot;
+  const provider = externalAllowed ? discoveredProvider : canUseFake ? "fake" : "disabled";
 
   useEffect(() => {
-    if (entitlements.paymentStatus === "verified") setMessage("success");
-    else if (entitlements.paymentStatus === "pending") setMessage("pending");
-    else if (entitlements.paymentStatus === "failed") setMessage("failed");
-    else if (entitlements.paymentStatus === "expired") setMessage("expired");
-    else if (entitlements.paymentStatus === null) setMessage((current) => current === "pending" ? null : current);
-  }, [entitlements.paymentStatus, snapshot]);
+    if (verifiedOrder === null || !userId) return;
+    let active = true;
+    void (async () => {
+      await refreshAndWait();
+      if (!active) return;
+      const saved = await purchaseKeyStore.get(`billing-return-${userId}-${verifiedOrder}`).catch(() => null);
+      const target = saved === null ? returnTarget : parsePurchaseReturn(saved);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: workoutKeys.all }),
+        queryClient.invalidateQueries({ queryKey: nutritionKeys.all }),
+        queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
+      ]);
+      if (!active || target === null) return;
+      if (saved !== null) {
+        if (returnOrderKey !== null) void purchaseKeyStore.set(returnOrderKey, "").catch(() => {});
+        void purchaseKeyStore.set(`billing-return-${userId}-${verifiedOrder}`, "").catch(() => {});
+      }
+      if (intent) {
+        onReturn?.(intent);
+        return;
+      }
+      router.replace({
+        pathname: target.product === "training" ? "/member/workouts" : "/member/nutrition-plan",
+        params: { planId: target.planId ?? undefined },
+      });
+    })();
+    return () => { active = false; };
+  }, [intent, onReturn, queryClient, refreshAndWait, returnOrderKey, returnTarget, router, userId, verifiedOrder]);
 
-  useEffect(() => { setCategory(defaultBillingCategory(snapshot?.primary_package)); }, [snapshot?.primary_package]);
+  useEffect(() => { setCategory(initialCategory); }, [initialCategory]);
 
   useEffect(() => {
     let active = true;
@@ -96,31 +190,121 @@ export function PlansScreen() {
   }, [api]);
 
   useEffect(() => {
+    if (!externalAllowed) return;
     let active = true;
-    void api.getCheckoutMethods().then((methods) => {
-      if (active) setProvider(externalAllowed && methods.providers.includes("tetrapay") ? "tetrapay"
-        : runtime.environment === "development" && methods.providers.includes("fake") ? "fake" : null);
-    }).catch((cause: unknown) => { if (active) setError(cause); });
+    setDiscoveredProvider("loading");
+    setCheckoutError(null);
+    void api.getCheckoutMethods().then(({ providers }) => {
+      if (!active) return;
+      if (providers.includes("tetrapay")) setDiscoveredProvider("tetrapay");
+      else if (canUseFake && providers.includes("fake")) setDiscoveredProvider("fake");
+      else {
+        setDiscoveredProvider("unavailable");
+        setCheckoutError(providerUnavailable());
+      }
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      setDiscoveredProvider("unavailable");
+      setCheckoutError(cause);
+    });
     return () => { active = false; };
-  }, [api, externalAllowed, runtime.environment]);
+  }, [api, canUseFake, externalAllowed]);
+
+  useEffect(() => {
+    if ((!externalAllowed && !intent) || !recovery) return;
+    let active = true;
+    let running = false;
+    async function recoverPayment() {
+      if (running || !recovery) return;
+      running = true;
+      try {
+        const remembered = returnOrderKey === null
+          ? null
+          : await purchaseKeyStore.get(returnOrderKey).catch(() => null);
+        const results = await recovery.recover();
+        if (!active) return;
+        const openedOrderId = openedOrder.current?.userId === userId ? openedOrder.current?.orderId : undefined;
+        const orderId = openedOrderId ?? (remembered || undefined);
+        const result = orderId ? results.find((payment) => payment.order_id === orderId) : results[0];
+        if (result) {
+          setMessage(result.verified ? "success" : paymentMessage(result.order_status));
+          if (result.verified && (orderId !== undefined || !returnTarget)) {
+            setVerifiedOrder(result.order_id);
+          } else if (orderId && ["failed", "cancelled", "expired"].includes(result.order_status)) {
+            await finishFailedPurchase(orderId);
+          }
+        } else if (orderId) {
+          const order = await api.getOrder(orderId);
+          if (active && (openedOrder.current?.orderId ?? remembered) === orderId) {
+            setMessage(order.status === "paid" ? "success" : paymentMessage(order.status));
+            if (order.status === "paid") setVerifiedOrder(orderId);
+            else if (["failed", "cancelled", "expired"].includes(order.status)) await finishFailedPurchase(orderId);
+          }
+        }
+      } catch {
+        // Keep the payment pending while verification is unreachable.
+      } finally {
+        if (active) void refresh();
+        running = false;
+      }
+    }
+    void recoverPayment();
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") void recoverPayment();
+    });
+    return () => { active = false; subscription.remove(); };
+  }, [api, externalAllowed, intent, recovery, refresh, returnOrderKey, returnTarget, userId]);
+
+  async function finishFailedPurchase(orderId: string) {
+    if (!intent || !userId || !returnOrderKey) return;
+    await Promise.all([
+      purchaseKeyStore.set(returnOrderKey, ""),
+      purchaseKeyStore.set(`billing-return-${userId}-${orderId}`, ""),
+    ]);
+    onReturn?.(null);
+  }
 
   async function buy(offer: BillingOffer) {
-    if (!offer.is_available || busyOffer !== null || provider === null) return;
+    if (!offer.is_available || purchaseInFlight.current || !recovery
+      || (provider !== "tetrapay" && provider !== "fake")) return;
+    purchaseInFlight.current = true;
+    embedded?.onPending(true);
     setBusyOffer(offer.offer_code);
     setMessage(null);
     setError(null);
+    let pending = false;
     try {
-      const checkout = await recovery.begin(offer.offer_code, provider);
+      const { orderStatus, checkout } = await recovery.begin(offer.offer_code, provider);
+      if (!checkout) {
+        void refresh();
+        setMessage(paymentMessage(orderStatus));
+        return;
+      }
+      if ((checkout.provider === "tetrapay" || intent) && userId) {
+        openedOrder.current = { orderId: checkout.order_id, userId };
+        if (returnTarget !== null && returnOrderKey !== null) {
+          await purchaseKeyStore.set(`billing-return-${userId}-${checkout.order_id}`, JSON.stringify({ ...returnTarget, offerCode: offer.offer_code }));
+          await purchaseKeyStore.set(returnOrderKey, checkout.order_id);
+        }
+        pending = true;
+        setMessage("pending");
+      }
       const result = await purchaseService.completeCheckout(checkout);
-      if (result?.verified) {
-        entitlements.refresh();
+      if (result?.verified && result.order_id === checkout.order_id) {
+        setVerifiedOrder(result.order_id);
         setMessage("success");
-      } else {
+      } else if (result) {
+        setMessage(paymentMessage(result.order_status));
+        if (["failed", "cancelled", "expired"].includes(result.order_status)) await finishFailedPurchase(result.order_id);
+      } else if (checkout.provider !== "tetrapay") {
         setMessage("pending");
       }
     } catch (purchaseError) {
+      setMessage(null);
       setError(purchaseError);
     } finally {
+      purchaseInFlight.current = false;
+      if (!pending) embedded?.onPending(false);
       setBusyOffer(null);
     }
   }
@@ -128,9 +312,11 @@ export function PlansScreen() {
   const groupedOffers = useMemo(() => groupBillingOffers(offers), [offers]);
   const visiblePackages = packagesForBillingCategory[category].filter((code) => groupedOffers.has(code));
 
-  return (
-    <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
-      <PageHeading eyebrow={billing.plans} supportingText={billing.pricingSubtitle} title={billing.choosePlan} />
+  const content = (
+    <>
+      {embedded ? <Text style={styles.pickerCopy}>{reason ? planUpgradeMessages.fa[reason] : billing.pricingSubtitle}</Text>
+        : <PageHeading eyebrow={billing.plans} supportingText={reason === null ? billing.pricingSubtitle : planUpgradeMessages.fa[reason]} title={billing.choosePlan} />}
+
       {snapshot ? <CurrentPackageCard snapshot={snapshot} /> : null}
       <View accessibilityRole="tablist" style={styles.categorySelector}>
         {billingCategories.map((item) => {
@@ -152,8 +338,12 @@ export function PlansScreen() {
       {message === "success" ? <Notice message={billing.accessActive} variant="success" /> : null}
       {message === "pending" ? <Notice message={billing.paymentPending} variant="info" /> : null}
       {message === "failed" ? <Notice message={billing.paymentFailed} variant="danger" /> : null}
-      {message === "expired" ? <Notice message="مهلت پرداخت تمام شده" variant="info" /> : null}
+      {message === "cancelled" ? <Notice message="پرداخت لغو شد" variant="info" /> : null}
+      {message === "expired" ? <Notice message="مهلت پرداخت تمام شد" variant="info" /> : null}
+      {message === "previous" ? <Notice message="سفارش قبلیت ثبت شده. وضعیت اشتراکت رو بررسی کن." variant="info" /> : null}
       {error !== null ? <Notice message={mobileRequestErrorMessage(error, billing.loadError, { audience: "member", context: "billing" })} variant="danger" /> : null}
+      {checkoutError !== null ? <Notice message={mobileRequestErrorMessage(checkoutError, billing.loadError, { audience: "member", context: "billing" })} variant="danger" /> : null}
+      {provider === "disabled" ? <Notice message="خرید در این نسخه فعال نیست" variant="info" /> : null}
       {loading ? <Skeleton accessibilityLabel={billing.loading} height={180} /> : null}
       {!loading && !error && offers.length === 0 ? <Notice message={billing.noOffers} variant="info" /> : null}
       {!loading && visiblePackages.length > 0 ? (
@@ -166,7 +356,8 @@ export function PlansScreen() {
             return (
               <PackageCard
                 active={snapshot?.primary_package === packageCode}
-                busyOffer={provider === null ? "unavailable" : busyOffer}
+                busyOffer={busyOffer}
+                canBuy={provider === "fake" || provider === "tetrapay"}
                 expanded={expandedPackages[packageCode] ?? false}
                 key={packageCode}
                 offers={packageOffers}
@@ -183,14 +374,20 @@ export function PlansScreen() {
           })}
         </View>
       ) : null}
-      <Button label={billing.purchaseHistory} onPress={() => router.push("/member/billing-history")} variant="secondary" />
-    </Screen>
+      {!embedded && <Button label={billing.purchaseHistory} onPress={() => router.push("/member/billing-history")} variant="secondary" />}
+    </>
   );
+  return embedded
+    ? <Sheet backdropCloseLabel="بستن از پس‌زمینه" onClose={embedded.onClose} title="بسته‌ای که به هدفت می‌خوره رو انتخاب کن" visible={embedded.visible}>
+        <View style={styles.screen}>{content}</View>
+      </Sheet>
+    : <Screen contentWidth="reading" contentContainerStyle={styles.screen}>{content}</Screen>;
 }
 
 type PackageCardProps = {
   readonly active: boolean;
   readonly busyOffer: string | null;
+  readonly canBuy: boolean;
   readonly expanded: boolean;
   readonly offers: readonly BillingOffer[];
   readonly onBuy: (offer: BillingOffer) => void;
@@ -200,7 +397,7 @@ type PackageCardProps = {
   readonly selectedOffer: BillingOffer;
 };
 
-function PackageCard({ active, busyOffer, expanded, offers, onBuy, onSelectDuration, onToggleFeatures, packageCode, selectedOffer }: PackageCardProps) {
+function PackageCard({ active, busyOffer, canBuy, expanded, offers, onBuy, onSelectDuration, onToggleFeatures, packageCode, selectedOffer }: PackageCardProps) {
   const details = packageDetails[packageCode];
   const quota = getBodyAnalysisQuotaEstimate(selectedOffer);
   const duration = durationLabel(selectedOffer.duration_weeks);
@@ -263,14 +460,14 @@ function PackageCard({ active, busyOffer, expanded, offers, onBuy, onSelectDurat
         ) : null}
         <Text style={styles.offerPrice}>{selectedOffer.price_irr === null || selectedOffer.currency === null ? billing.offerUnavailable : formatAmount(selectedOffer.price_irr, selectedOffer.currency)}</Text>
         {!selectedOffer.is_available ? <Text style={styles.unavailableText}>{billing.offerUnavailable}</Text> : null}
-        {busyOffer === "unavailable" ? <Text style={styles.unavailableText}>خرید در این نسخه فعال نیست</Text> : <Button
-          disabled={!selectedOffer.is_available || busyOffer !== null}
+        <Button
+          disabled={!canBuy || !selectedOffer.is_available || busyOffer !== null}
           label={interpolate(billing.buySelectedPackage, { duration, package: details.name })}
           loading={busyOffer === selectedOffer.offer_code}
           onPress={() => onBuy(selectedOffer)}
         >
           {billing.buy}
-        </Button>}
+        </Button>
       </View>
     </Card>
   );
@@ -313,6 +510,7 @@ function formatAccessDate(value: string): string { try { return formatTehranDate
 function interpolate(template: string, values: Readonly<Record<string, string>>): string { return Object.entries(values).reduce((result, [key, value]) => result.replace(`{{${key}}}`, value), template); }
 
 const styles = StyleSheet.create({
+  pickerCopy: { ...RTL_TEXT, color: fiticianTokens.colors.muted, fontFamily: fiticianTokens.typography.fontFamily.bodyPersian },
   accessCard: { ...RTL_ROW, alignItems: "center", gap: fiticianTokens.spacing[3], marginTop: fiticianTokens.spacing[4] },
   accessEyebrow: { ...RTL_TEXT, color: fiticianTokens.colors.muted, fontFamily: fiticianTokens.typography.fontFamily.bodyPersian, fontSize: fiticianTokens.typography.fontSize.xs },
   accessSubtitle: { ...RTL_TEXT, color: fiticianTokens.colors.muted, fontFamily: fiticianTokens.typography.fontFamily.bodyPersian, fontSize: fiticianTokens.typography.fontSize.xs },

@@ -117,20 +117,20 @@ export function NutritionTrackingPage() {
 
   const load = useCallback(() => api.getDailyTracking(entryDate)
     .then((nextSummary) => { setSummary(nextSummary); setError(null); })
-    .catch((cause) => setError(resolveError(cause, l("دریافت اطلاعات ممکن نشد.", "Could not load tracking."))))
+    .catch((cause) => setError(resolveError(cause, l("نتونستیم ثبت‌های امروزت رو بگیریم. دوباره امتحان کن.", "We couldn’t load your food log. Try again."))))
     .finally(() => setLoading(false)), [entryDate, l, resolveError]);
   useEffect(() => { void load(); }, [load]);
-  useEffect(() => { void api.getNutritionAdherence(rangeStart, today).then(setAdherence).catch((cause) => setError(resolveError(cause, l("روند پایبندی دریافت نشد.", "Could not load adherence trend.")))); }, [l, rangeStart, resolveError, today]);
-  useEffect(() => { void api.listCatalogueFoods().then((items) => { setFoods(items); setFoodId(items[0]?.id ?? ""); }).catch((cause) => setError(resolveError(cause, l("کاتالوگ مواد غذایی دریافت نشد.", "Could not load the food catalogue.")))); }, [l, resolveError]);
-  useEffect(() => { void api.listRecentFoods().then(setRecentFoods).catch((cause) => setError(resolveError(cause, l("غذاهای اخیر دریافت نشدند.", "Could not load recent foods.")))); }, [l, resolveError]);
-  useEffect(() => { void api.getTrackingHistory(rangeStart, today).then(setHistory).catch((cause) => setError(resolveError(cause, l("سوابق تغذیه دریافت نشد.", "Could not load tracking history.")))); }, [l, rangeStart, resolveError, today]);
+  useEffect(() => { void api.getNutritionAdherence(rangeStart, today).then(setAdherence).catch((cause) => setError(resolveError(cause, l("نتونستیم روند تغذیه‌ات رو بگیریم. دوباره امتحان کن.", "We couldn’t load your nutrition trend. Try again.")))); }, [l, rangeStart, resolveError, today]);
+  useEffect(() => { void api.listCatalogueFoods().then((items) => { setFoods(items); setFoodId(items[0]?.id ?? ""); }).catch((cause) => setError(resolveError(cause, l("نتونستیم فهرست غذاها رو باز کنیم. دوباره امتحان کن.", "We couldn’t open the food catalogue. Try again.")))); }, [l, resolveError]);
+  useEffect(() => { void api.listRecentFoods().then(setRecentFoods).catch((cause) => setError(resolveError(cause, l("نتونستیم غذاهای اخیرت رو بگیریم. دوباره امتحان کن.", "We couldn’t load your recent foods. Try again.")))); }, [l, resolveError]);
+  useEffect(() => { void api.getTrackingHistory(rangeStart, today).then(setHistory).catch((cause) => setError(resolveError(cause, l("نتونستیم ثبت‌های قبلی‌ات رو بگیریم. دوباره امتحان کن.", "We couldn’t load your earlier food logs. Try again.")))); }, [l, rangeStart, resolveError, today]);
   useEffect(() => {
     let active = true;
     void api.listFoodPhotoEstimates().then((items) => {
       if (!active) return;
       setPhotoHistory(items);
       setPhotoEstimate((current) => current ?? items[0] ?? null);
-    }).catch((cause) => setError(resolveError(cause, l("سوابق تحلیل عکس دریافت نشد.", "Could not load photo analysis history."))));
+    }).catch((cause) => setError(resolveError(cause, l("نتونستیم تحلیل‌های قبلی عکس رو بگیریم. دوباره امتحان کن.", "We couldn’t load your past photo analyses. Try again."))));
     return () => { active = false; };
   }, [l, resolveError]);
   const pendingPhotoEstimateId = photoEstimate?.id;
@@ -158,7 +158,7 @@ export function NutritionTrackingPage() {
   async function checkIn(status: DailyTrackingSummary["check_in_status"]) {
     setBusy(true); setError(null);
     try { setSummary(await api.saveDailyCheckIn(entryDate, status)); }
-    catch (cause) { setError(resolveError(cause, l("برای این گزینه باید برنامه تأییدشده و فعال داشته باشی.", "This option requires an approved active plan."))); }
+    catch (cause) { setError(resolveError(cause, l("برای استفاده از این گزینه، به یه برنامه فعال و تأییدشده نیاز داری.", "This option requires an approved active plan."))); }
     finally { setBusy(false); }
   }
 
@@ -170,7 +170,7 @@ export function NutritionTrackingPage() {
       await api.addQuickApproximation({ entry_date: entryDate, display_name: l("وعده تقریبی", "Approximate meal"), calories: value, protein_g: null });
       setCalories(""); await load();
     } catch (cause) {
-      setError(resolveError(cause, l("ثبت تقریبی انجام نشد.", "The quick estimate could not be saved.")));
+      setError(resolveError(cause, l("برآورد وعده‌ات ذخیره نشد. دوباره امتحان کن.", "Your quick estimate didn’t save. Try again.")));
     } finally { setBusy(false); }
   }
 
@@ -198,7 +198,7 @@ export function NutritionTrackingPage() {
       if (photoError instanceof UserImageNormalizationError) {
         setError(l("فرمت عکس پشتیبانی نمی‌شود یا قابل تبدیل نیست.", "This image format is not supported or could not be converted."));
       } else {
-        setError(resolveError(photoError, l("برآورد عکس فعلاً در دسترس نیست؛ ثبت دستی همچنان کار می‌کند.", "Photo estimation is unavailable; manual tracking still works.")));
+        setError(resolveError(photoError, l("فعلاً نمی‌تونیم عکس رو تحلیل کنیم. می‌تونی وعده‌ات رو دستی ثبت کنی.", "Photo estimation is unavailable; manual tracking still works.")));
       }
     }
     finally { setPhotoUploading(false); }
@@ -208,7 +208,7 @@ export function NutritionTrackingPage() {
     if (!foodId || Number(grams) <= 0) return;
     setBusy(true);
     try { await api.addCatalogueFoodEntry({ entry_date: entryDate, food_id: foodId, grams: Number(grams), note: null }); await load(); }
-    catch (cause) { setError(resolveError(cause, l("ثبت ماده غذایی انجام نشد.", "The food could not be added."))); }
+    catch (cause) { setError(resolveError(cause, l("غذا ثبت نشد. دوباره امتحان کن.", "The food could not be added."))); }
     finally { setBusy(false); }
   }
 
@@ -218,7 +218,7 @@ export function NutritionTrackingPage() {
       await api.addCatalogueFoodEntry({ entry_date: entryDate, food_id: item.food_id, grams: item.last_quantity_grams ?? 100, note: null });
       await load();
     } catch (cause) {
-      setError(resolveError(cause, l("ثبت غذای اخیر انجام نشد.", "The recent food could not be added.")));
+      setError(resolveError(cause, l("غذای انتخابی ثبت نشد. دوباره امتحان کن.", "The recent food could not be added.")));
     } finally { setBusy(false); }
   }
 
@@ -237,7 +237,7 @@ export function NutritionTrackingPage() {
         await load();
       }
     }
-    catch (cause) { setError(resolveError(cause, l("موارد نامشخص را اول ویرایش یا حذف کن.", "Review or remove the unresolved items before confirming."))); }
+    catch (cause) { setError(resolveError(cause, l("قبل از تأیید، موارد نامشخص رو ویرایش یا حذف کن.", "Review or remove the unresolved items before confirming."))); }
     finally { setBusy(false); }
   }
 
@@ -249,7 +249,7 @@ export function NutritionTrackingPage() {
       setPhotoEstimate(updated);
       setPhotoHistory((current) => upsertFoodPhotoHistory(current, updated));
     }
-    catch (cause) { setError(resolveError(cause, l("اصلاح عکس ذخیره نشد.", "Photo correction was not saved."))); }
+    catch (cause) { setError(resolveError(cause, l("تغییر عکس ذخیره نشد. دوباره امتحان کن.", "Photo correction was not saved."))); }
     finally { setBusy(false); }
   }
 
@@ -291,7 +291,7 @@ export function NutritionTrackingPage() {
     if (nextGrams <= 0) return;
     setBusy(true);
     try { await api.editTrackingEntry(entry.id, { grams: nextGrams }); await load(); }
-    catch (cause) { setError(resolveError(cause, l("ویرایش ثبت نشد.", "The edit was not saved."))); }
+    catch (cause) { setError(resolveError(cause, l("تغییرات وعده‌ات ذخیره نشد. دوباره امتحان کن.", "The edit was not saved."))); }
     finally { setBusy(false); }
   }
 
@@ -309,7 +309,7 @@ export function NutritionTrackingPage() {
       await api.deleteTrackingEntry(entryId);
       await load();
     } catch (cause) {
-      setError(resolveError(cause, l("حذف ثبت انجام نشد.", "The entry could not be deleted.")));
+      setError(resolveError(cause, l("وعده حذف نشد. دوباره امتحان کن.", "The entry could not be deleted.")));
     } finally {
       setBusy(false);
     }
@@ -347,9 +347,9 @@ export function NutritionTrackingPage() {
       <div className="nutrition-entry-root">
         <span className="nutrition-entry-root__icon" aria-hidden="true"><AppIcon name="nutrition" /></span>
         <div className="nutrition-entry-root__copy">
-          <p className="nutrition-entry-hub__eyebrow">{l("روش ثبت را انتخاب کن", "Choose how to log")}</p>
+          <p className="nutrition-entry-hub__eyebrow">{l("می‌خوای وعده‌ات رو چطور ثبت کنی؟", "Choose how to log")}</p>
           <h2 id="nutrition-entry-hub-title">{l("ثبت تغذیه", "Nutrition tracking")}</h2>
-          <p>{l("یک روش را برای ثبت وعده انتخاب کن", "Choose a way to log your meal")}</p>
+          <p>{l("عکس بگیر یا غذا رو دستی ثبت کن.", "Choose a way to log your meal")}</p>
         </div>
       </div>
       <div className="nutrition-entry-branches">
@@ -363,7 +363,7 @@ export function NutritionTrackingPage() {
           <span className="nutrition-entry-choice__icon" aria-hidden="true"><AppIcon name="catalogue" /></span>
           <span className="nutrition-entry-choice__copy">
             <strong>{l("ثبت دستی", "Log manually")}</strong>
-            <small>{l("غذا را از فهرست انتخاب و مقدار را ثبت کن", "Choose a food and set its amount")}</small>
+            <small>{l("غذا رو از فهرست پیدا کن و مقدارش رو وارد کن.", "Choose a food and set its amount")}</small>
           </span>
           <span className="nutrition-entry-choice__indicator" aria-hidden="true" />
         </button>
@@ -388,7 +388,7 @@ export function NutritionTrackingPage() {
     {entryMode === "photo" && <section aria-labelledby="nutrition-photo-panel-title" className="nutrition-entry-panel nutrition-photo-panel" id="nutrition-photo-entry-panel">
       <header><div><p className="eyebrow eyebrow--accent">{l("تخمین تصویری", "Photo estimate")}</p><h2 id="nutrition-photo-panel-title">{l("عکس وعده", "Meal photo")}</h2></div></header>
       <div className="nutrition-photo-stage">
-        {photoPreview ? <img alt={l("پیش‌نمایش عکس وعده", "Meal photo preview")} src={photoPreview} /> : <div><AppIcon name="camera" /><strong>{l("عکس غذا را انتخاب کن", "Choose a meal photo")}</strong></div>}
+        {photoPreview ? <img alt={l("پیش‌نمایش عکس وعده", "Meal photo preview")} src={photoPreview} /> : <div><AppIcon name="camera" /><strong>{l("یه عکس از غذات انتخاب کن.", "Choose a meal photo")}</strong></div>}
         {photoUploading && <span className="nutrition-photo-stage__busy" role="status">{l("در حال آپلود…", "Uploading…")}</span>}
       </div>
       {!entitlementsLoading && !canAnalyzeFoodPhoto && <p className="nutrition-photo-status nutrition-photo-status--error" role="status">
@@ -396,7 +396,7 @@ export function NutritionTrackingPage() {
         <span>{l("ثبت دستی و مشاهده سوابق عکس همچنان در دسترس است.", "Manual logging and existing photo history remain available.")}</span>
       </p>}
       <p className="nutrition-photo-disclosure">{l(
-        "عکس فقط برای شناسایی تقریبی غذا از طریق سرویس هوش مصنوعی تنظیم‌شده پردازش می‌شود؛ اطلاعات حساب یا پزشکی همراه آن ارسال نمی‌شود.",
+        "سرویس هوش مصنوعی عکس رو فقط برای تخمین نوع غذا بررسی می‌کنه. اطلاعات حساب یا پزشکی‌ات همراه عکس فرستاده نمی‌شن.",
         "The image is sent only for approximate food recognition through the configured AI service. Account and medical information are not included."
       )}</p>
       <label className="nutrition-photo-consent"><input type="checkbox" checked={photoConsent} onChange={(event) => setPhotoConsent(event.target.checked)} /> {l("با پردازش عکس توسط سرویس ثالث موافقم", "I consent to third-party image processing")}</label>
@@ -426,7 +426,7 @@ export function NutritionTrackingPage() {
             new ApiError(503, "", null, photoEstimate.error_code, { retryable: true }),
             { audience: "member", context: "nutrition", locale: fa ? "fa" : "en" },
           ).message
-          : l("می‌توانی به استفاده از صفحه ادامه بدهی؛ نتیجه بعد از آماده شدن همین‌جا نمایش داده می‌شود.", "You can keep using this page; the result will appear here when it is ready.")}</p>
+          : l("لازم نیست منتظر بمونی. وقتی نتیجه آماده بشه، همین‌جا می‌بینیش.", "You can keep using this page; the result will appear here when it is ready.")}</p>
       </div>}
       {photoEstimate && (photoEstimate.status === "failed" || photoEstimate.status === "expired") && <div className="nutrition-photo-status nutrition-photo-status--error" role="alert">
         <strong>{foodPhotoStatusLabel(photoEstimate.status, l)}</strong>
@@ -594,7 +594,7 @@ export function NutritionTrackingPage() {
         <header>
           <p className="eyebrow eyebrow--accent">{l("ثبت دقیق یا سریع", "Exact or quick entry")}</p>
           <h2 id="nutrition-manual-panel-title">{l("ثبت دستی غذا", "Manual food entry")}</h2>
-          <p>{l("غذا را دقیق از کاتالوگ ثبت کن یا فقط یک برآورد سریع وارد کن.", "Log an exact catalogue food or enter a quick estimate.")}</p>
+          <p>{l("برای ثبت دقیق از فهرست غذا انتخاب کن. اگه عجله داری، یه برآورد سریع وارد کن.", "Log an exact catalogue food or enter a quick estimate.")}</p>
         </header>
         {recentFoods.length > 0 && <div className="nutrition-recent-foods" aria-label={l("غذاهای اخیر", "Recent foods")}>
           <div className="nutrition-recent-foods__heading">
@@ -680,14 +680,14 @@ export function NutritionTrackingPage() {
           </div>
           <NutritionProgressReview />
           <WeightTrend measurements={adherence?.weight_trend ?? []} english={!fa} timezone={resolvedIanaTimeZone()} />
-          <details className="nutrition-adherence-history"><summary>{l("تاریخچه ثبت‌ها", "Entry history")}</summary>{history.length === 0 ? <p>{l("در این بازه ثبتی وجود ندارد.", "There are no entries in this range.")}</p> : history.map((day) => <article key={day.entry_date}><strong>{day.entry_date}</strong><span>{day.entries.length} {l("مورد", "entries")}</span></article>)}</details>
+          <details className="nutrition-adherence-history"><summary>{l("تاریخچه ثبت‌ها", "Entry history")}</summary>{history.length === 0 ? <p>{l("هنوز برای این بازه غذایی ثبت نکردی.", "There are no entries in this range.")}</p> : history.map((day) => <article key={day.entry_date}><strong>{day.entry_date}</strong><span>{day.entries.length} {l("مورد", "entries")}</span></article>)}</details>
         </div>
       </div>
     </section>
 
     <section className="nutrition-checkin" aria-label={l("ثبت وضعیت امروز", "Today's check-in")}>
       <div className="nutrition-checkin__heading">
-        <div><p className="nutrition-checkin__eyebrow">{l("آخرین مرحله امروز", "Final step today")}</p><h2>{l("وضعیت امروز را ثبت کن", "Record today's status")}</h2></div>
+        <div><p className="nutrition-checkin__eyebrow">{l("آخرین مرحله امروز", "Final step today")}</p><h2>{l("امروز تغذیه‌ات چطور گذشت؟", "Record today's status")}</h2></div>
         <span className="nutrition-checkin__hint">{l("اختیاری", "Optional")}</span>
       </div>
       <div className="nutrition-checkin__options">

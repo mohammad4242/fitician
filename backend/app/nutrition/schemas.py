@@ -1261,6 +1261,7 @@ class NutritionSupplementOrderResponse(BaseModel):
 
 class WeeklyPlanDayResponse(BaseModel):
     day_index: int
+    is_locked: bool = Field(default_factory=lambda: False)
     plan_date: date
     nutrient_totals: dict[str, float]
     cost_irr: int
@@ -1284,6 +1285,8 @@ class WeeklyPlanNutrientResponse(BaseModel):
 
 class WeeklyPlanResponse(BaseModel):
     id: UUID
+    is_preview: bool = Field(default_factory=lambda: False)
+    locked_day_indexes: list[int] = Field(default_factory=list)
     revision: int
     lifecycle_status: str
     is_user_visible: bool

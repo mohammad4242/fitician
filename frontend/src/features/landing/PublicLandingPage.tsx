@@ -34,6 +34,13 @@ const subscribe = () => () => {};
 const iosPwaSnapshot = () => document.documentElement.dataset.iosPwa === "true";
 const serverSnapshot = () => false;
 
+function subscribeToHeaderScroll(onScroll: () => void) {
+  window.addEventListener("scroll", onScroll, { passive: true });
+  return () => window.removeEventListener("scroll", onScroll);
+}
+
+const headerScrollSnapshot = () => window.scrollY > 24;
+
 export function PublicLandingPage() {
   const iosPwa = useSyncExternalStore(subscribe, iosPwaSnapshot, serverSnapshot);
   return iosPwa ? <IosPwaWelcome /> : <WebLandingPage />;
@@ -43,6 +50,7 @@ function WebLandingPage() {
   const { i18n, t } = useTranslation();
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const reducedMotion = useReducedMotion();
+  const headerScrolled = useSyncExternalStore(subscribeToHeaderScroll, headerScrollSnapshot, serverSnapshot);
   const [menuOpen, setMenuOpen] = useState(false);
 
   return (
@@ -52,13 +60,14 @@ function WebLandingPage() {
       data-reduced-motion={String(reducedMotion)}
       dir={language === "fa" ? "rtl" : "ltr"}
     >
-      <header className="landing-header">
+      <header className="landing-header" data-scrolled={headerScrolled}>
         <Link
           className="landing-brand-logo"
           to="/"
           aria-label={t("common.brand")}
         >
           <BrandLogo testId="landing-brand-logo" />
+          <span className="landing-brand-tagline" dir="ltr">Fit with Science</span>
         </Link>
         <nav className="landing-header__nav" aria-label={t("landing.menu.label")}>
           <a href="#how-it-works">{t("landing.menu.how")}</a>
@@ -66,7 +75,7 @@ function WebLandingPage() {
           <Link to="/login">{t("landing.menu.signIn")}</Link>
         </nav>
         <div className="landing-header__actions">
-          <LanguageSwitcher />
+          <LanguageSwitcher icon="globe" />
           <button
             className="landing-menu-button"
             type="button"
@@ -74,7 +83,7 @@ function WebLandingPage() {
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
           >
-            <span /><span />
+            <span aria-hidden="true" /><span aria-hidden="true" />
           </button>
         </div>
       </header>

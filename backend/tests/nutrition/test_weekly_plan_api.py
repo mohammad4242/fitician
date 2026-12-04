@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 import app.nutrition.plan_service as plan_service
 from app.auth.models import User
+from app.billing.enums import BillingOfferCode
 from app.entitlements.enums import AccessPackageCode, EntitlementCode, GrantSource
 from app.entitlements.models import EntitlementUsageEvent, UserAccessGrant
 from app.entitlements.service import grant_package
@@ -42,6 +43,7 @@ from app.nutrition.models import (
 )
 from app.nutrition.planner_engine import GenerationOutcome, NutrientComparison, PlannerResult
 from app.user_activity.models import UserActivityEvent
+from tests.billing.preview_purchase import purchase_preview_offer
 
 ORIGIN = {"Origin": "http://localhost:5173"}
 
@@ -1140,3 +1142,157 @@ def test_nutrition_request_key_retrieves_commit_and_never_charges_changed_retry(
         == 1
     )
     assert key != db.query(NutritionPlanBundle).one().request_key_hash
+
+
+def test_free_nutrition_preview_is_saved_and_unlocked_by_access(client: TestClient, db: Session):
+    email = "nutrition-preview@example.com"
+    _register_and_estimate(client, db, email, package=AccessPackageCode.NUTRITION)
+    user = db.scalar(select(User).where(User.email == email))
+    assert user is not None
+    for grant in db.scalars(select(UserAccessGrant).where(UserAccessGrant.user_id == user.id)):
+        grant.revoked_at = datetime.now(UTC)
+    db.flush()
+    failed = client.post("/api/v1/nutrition/plans", headers=ORIGIN)
+    assert failed.status_code == 201
+    assert failed.json()["plan"] is None
+    assert (
+        db.scalar(
+            select(EntitlementUsageEvent).where(
+                EntitlementUsageEvent.user_id == user.id,
+                EntitlementUsageEvent.entitlement_key == EntitlementCode.NUTRITION_PLAN_PREVIEW,
+            )
+        )
+        is None
+    )
+
+    _seed_foods_and_prices(db)
+
+    headers = {**ORIGIN, "Idempotency-Key": "nutrition-first-preview-001"}
+    generated = client.post("/api/v1/nutrition/plans", headers=headers)
+    assert generated.status_code == 201, generated.text
+    plan = generated.json()["plan"]
+    path = f"/api/v1/nutrition/plans/{plan['id']}"
+    assert plan["is_preview"]
+    assert plan["days"][0]["meals"]
+    assert [day["day_index"] for day in plan["days"]] == [0]
+    assert plan["locked_day_indexes"] == [1, 2, 3, 4, 5, 6]
+    assert plan["lifecycle_status"] == "active"
+    assert client.get("/api/v1/nutrition/plans/active").json()["id"] == plan["id"]
+    for read_path in (path, "/api/v1/nutrition/plans/latest"):
+        response = client.get(read_path)
+        assert response.json()["days"] == plan["days"]
+        assert response.headers["cache-control"] == "private, no-store"
+    assert client.get(f"{path}/shopping-list").status_code == 403
+    stored = db.scalar(select(NutritionWeeklyPlan).where(NutritionWeeklyPlan.user_id == user.id))
+    assert stored is not None
+    assert len(stored.days) == 7 and all(day.meals for day in stored.days)
+    replay = client.post("/api/v1/nutrition/plans", headers=headers)
+    assert replay.status_code == 201 and replay.json()["plan"]["id"] == plan["id"]
+    locked_meal = stored.days[1].meals[0]
+    assert (
+        client.get(
+            f"{path}/meal-replacement-options", params={"meal_id": str(locked_meal.id)}
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get("/api/v1/nutrition/plan-bundles/latest").json()["plan"]["days"] == plan["days"]
+    )
+    bundle_id = generated.json()["bundle_id"]
+    assert (
+        client.post(
+            f"/api/v1/nutrition/plan-bundles/{bundle_id}/select",
+            headers=ORIGIN,
+            json={"plan_id": plan["id"]},
+        ).status_code
+        == 403
+    )
+    started = client.post(
+        f"{path}/start",
+        headers=ORIGIN,
+        json={"start_date": plan["start_date"], "timezone": "UTC"},
+    )
+    assert started.status_code == 200, started.text
+    plan = started.json()
+    assert [day["day_index"] for day in plan["days"]] == [0]
+    assert client.get("/api/v1/nutrition/plans/active").json()["days"] == plan["days"]
+
+    assert client.get(f"{path}/pdf").status_code == 403
+    assert client.post("/api/v1/nutrition/plans", headers=ORIGIN).status_code == 403
+
+    purchase_preview_offer(client, db, BillingOfferCode.NUTRITION_4W, path)
+    available = client.get(path).json()
+    assert available["id"] == plan["id"]
+    assert not available["is_preview"]
+    assert available["locked_day_indexes"] == []
+    assert len(available["days"]) == 7 and all(day["meals"] for day in available["days"])
+    assert client.get(f"{path}/pdf").content.startswith(b"%PDF")
+    assert client.get(f"{path}/shopping-list").json()["items"]
+
+    expires = datetime.now(UTC) - timedelta(seconds=1)
+    purchased = db.scalar(
+        select(UserAccessGrant).where(
+            UserAccessGrant.user_id == user.id,
+            UserAccessGrant.source == GrantSource.SUBSCRIPTION,
+        )
+    )
+    assert purchased is not None
+    purchased.starts_at = expires - timedelta(weeks=4)
+    purchased.ends_at = expires
+    db.flush()
+
+    expired = client.get(path).json()
+    assert expired["id"] == plan["id"] and expired["days"] == plan["days"]
+    assert client.get(f"{path}/pdf").status_code == 403
+    assert client.get(f"{path}/shopping-list").status_code == 403
+    assert client.get("/api/v1/nutrition/plans/history").json()[0]["weekly_cost_irr"] == 0
+
+    grant_package(
+        db,
+        user.id,
+        AccessPackageCode.NUTRITION,
+        source=GrantSource.SUBSCRIPTION,
+        ends_at=datetime.now(UTC) + timedelta(weeks=4),
+    )
+    db.flush()
+    assert client.get(path).json()["days"] == available["days"]
+    assert client.get(f"{path}/shopping-list").status_code == 200
+
+    assert (
+        len(
+            list(
+                db.scalars(
+                    select(NutritionWeeklyPlan).where(NutritionWeeklyPlan.user_id == user.id)
+                )
+            )
+        )
+        == 1
+    )
+
+    update_headers = {**ORIGIN, "Idempotency-Key": "nutrition-paid-replacement-001"}
+    update_path = "/api/v1/nutrition/plans?new_version=true"
+    updated = client.post(update_path, headers=update_headers)
+    assert updated.status_code == 201, updated.json()
+    new_plan = updated.json()["plan"]
+    assert new_plan["id"] != plan["id"] and len(new_plan["days"]) == 7
+    assert new_plan["lifecycle_status"] == "active"
+    retry = client.post(update_path, headers=update_headers)
+    assert retry.status_code == 201 and retry.json()["plan"]["id"] == new_plan["id"]
+    assert client.get("/api/v1/nutrition/plans/active").json()["id"] == new_plan["id"]
+    assert client.get(path).json()["id"] == plan["id"]
+
+    assert (
+        client.post(
+            "/api/v1/auth/register",
+            headers=ORIGIN,
+            json={"email": "nutrition-preview-other@example.com", "password": "long password"},
+        ).status_code
+        == 201
+    )
+    assert client.get(path).status_code == 404
+    assert client.get(f"{path}/pdf").status_code == 404
+    other = db.scalar(select(User).where(User.email == "nutrition-preview-other@example.com"))
+    assert other is not None
+    grant_package(db, other.id, AccessPackageCode.NUTRITION, source=GrantSource.MANUAL)
+    db.flush()
+    assert client.get(f"{path}/shopping-list").status_code == 404

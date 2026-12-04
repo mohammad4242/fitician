@@ -26,7 +26,7 @@ export type AuthenticatedWorkoutDownload = (
 export interface WorkoutPlanApi {
   deletePlan(planId: string): Promise<void>;
   downloadPdf(planId: string): Promise<BinaryDownload>;
-  generate(overrides?: ProgramGenerationOverrides | null): Promise<WorkoutPlanGeneration>;
+  generate(overrides?: ProgramGenerationOverrides | null, newVersion?: boolean, operationId?: string): Promise<WorkoutPlanGeneration>;
   get(planId: string): Promise<WorkoutPlan>;
   getActive(): Promise<WorkoutPlan | null>;
   getHistory(): Promise<WorkoutPlanVersionSummary[]>;
@@ -58,18 +58,14 @@ export function createWorkoutPlanApi(
       });
     },
 
-    generate(overrides) {
-      const input: TransportRequest = overrides === undefined
-        ? {
-          method: "POST",
-          path: `${workoutPlansPath}/generate`,
-        }
-        : {
-          body: jsonBody(overrides),
-          method: "POST",
-          path: `${workoutPlansPath}/generate`,
-        };
-      return request<WorkoutPlanGeneration>(input);
+    generate(overrides, newVersion = false, operationId) {
+      return request<WorkoutPlanGeneration>({
+        method: "POST",
+        path: `${workoutPlansPath}/generate`,
+        body: overrides === undefined ? undefined : jsonBody(overrides),
+        query: newVersion ? { new_version: true } : undefined,
+        headers: operationId ? { "Idempotency-Key": operationId } : undefined,
+      });
     },
 
     get: (planId) => request<WorkoutPlan>({

@@ -19,7 +19,8 @@ def test_tetrapay_migration_extends_the_current_release_head():
 
 
 def test_recovery_migration_preserves_historical_fake_transactions(test_settings, monkeypatch):
-    config = Config(str(Path(__file__).parents[2] / "alembic.ini"))
+    # Keep Alembic's CLI logging configuration out of the shared pytest process.
+    config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[2] / "alembic"))
     config.set_main_option("sqlalchemy.url", test_settings.database_url.replace("%", "%%"))
     # env.py reads Settings; bind it explicitly to this isolated pytest database.

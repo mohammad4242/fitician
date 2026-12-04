@@ -188,3 +188,22 @@ test("interprets Persian datetime in Tehran and returns an ISO instant", () => {
 
   expect(onChange).toHaveBeenCalledWith("2026-09-14T15:00:00.000Z");
 });
+test("snaps each birth-date wheel independently and clamps Esfand when the year changes", () => {
+  const onChange = jest.fn();
+  render(<PersianDatePicker label="تاریخ تولد" min="2008-03-20" onChange={onChange} value="2009-03-20" variant="birth-date" />);
+
+  fireEvent.press(screen.getByTestId("persian-date-picker-trigger"));
+  expect(screen.getByText("تاریخ جدید")).toBeTruthy();
+  const yearWheel = screen.getByTestId("persian-date-picker-wheel-year");
+  const rowHeight = yearWheel.props.snapToInterval as number;
+  const nextRow = { nativeEvent: { contentOffset: { x: 0, y: yearWheel.props.contentOffset.y + rowHeight } } };
+  fireEvent(yearWheel, "scrollBeginDrag");
+  fireEvent(yearWheel, "scrollEndDrag", nextRow);
+  fireEvent(yearWheel, "momentumScrollEnd", nextRow);
+  expect(screen.getByTestId("persian-date-picker-option-year-1388").props.accessibilityState.selected).toBe(true);
+  expect(screen.getByTestId("persian-date-picker-option-month-12").props.accessibilityState.selected).toBe(true);
+  expect(screen.queryByTestId("persian-date-picker-option-day-30")).toBeNull();
+  expect(screen.getByTestId("persian-date-picker-option-day-29").props.accessibilityState.selected).toBe(true);
+  fireEvent.press(screen.getByRole("button", { name: "انتخاب" }));
+  expect(onChange).toHaveBeenCalledWith("2010-03-20");
+});

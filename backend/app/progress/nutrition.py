@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session, load_only
 
+from app.entitlements.plan_preview import NUTRITION, has_full_plan_access
 from app.nutrition.adherence_policy import CALORIE_ALIGNMENT_LOWER, CALORIE_ALIGNMENT_UPPER
 from app.nutrition.calendar import nutrition_pattern_day_index
 from app.nutrition.enums import SafetyOutcome
@@ -148,6 +149,7 @@ def nutrition_series(
         )
     }
     decision = current_medical_safety_decision(db, user_id)
+    preview = not has_full_plan_access(db, user_id, NUTRITION)
     blocked = decision is not None and decision.outcome == SafetyOutcome.UNSUPPORTED_OR_HARD_BLOCKED
     series = []
     state: dict[UUID, NutritionPlanLifecycleEvent] = {}
@@ -191,7 +193,7 @@ def nutrition_series(
             source = "recorded_plan_reference"
         target = (
             targets.get((plan_id, nutrition_pattern_day_index(start_date, day)))
-            if plan_id and start_date
+            if plan_id and start_date and (not preview or day == start_date)
             else None
         )
         if blocked:

@@ -15,6 +15,7 @@ import type {
   EntitlementSnapshot,
   QuotaStatus,
 } from "@fitician/core/entitlements";
+import { nextAccessGrantExpiry } from "@fitician/core/entitlements";
 
 import { useAuth } from "../auth/AuthContext";
 import * as api from "./api";
@@ -131,19 +132,39 @@ export function EntitlementProvider({ children }: { children: ReactNode }) {
     };
   }, [retryAttempt, userId]);
 
+  const memberSnapshot = loadedUserId.current === userId ? snapshot : null;
+  const expiresAt = nextAccessGrantExpiry(memberSnapshot);
+  const currentSnapshot = expiresAt !== null && Date.now() >= expiresAt ? null : memberSnapshot;
+  useEffect(() => {
+    if (expiresAt === null) return;
+    const timer = window.setTimeout(() => { void refresh(); }, Math.max(0, Math.min(2_147_483_647, expiresAt - Date.now())));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt, memberSnapshot, refresh]);
+
+  useEffect(() => {
+    if (userId === null) return;
+    const refreshVisible = () => { if (!document.hidden) void refresh(); };
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("online", refreshVisible);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.removeEventListener("online", refreshVisible);
+    };
+  }, [refresh, userId]);
+
   const value = useMemo<EntitlementContextValue>(
     () => ({
-      snapshot,
+      snapshot: currentSnapshot,
       loading,
       error,
       retry: () => { void refresh(); },
       refresh,
-      hasEntitlement: (entitlement) => snapshot?.entitlements.granted.includes(entitlement) ?? false,
-      quotaFor: (entitlement) => snapshot?.entitlements.quotas.find(
+      hasEntitlement: (entitlement) => currentSnapshot?.entitlements.granted.includes(entitlement) ?? false,
+      quotaFor: (entitlement) => currentSnapshot?.entitlements.quotas.find(
         (quota) => quota.entitlement === entitlement,
       ) ?? null,
     }),
-    [error, loading, refresh, snapshot],
+    [currentSnapshot, error, loading, refresh],
   );
 
   return <EntitlementContext.Provider value={value}>{children}</EntitlementContext.Provider>;

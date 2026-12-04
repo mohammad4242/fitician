@@ -74,8 +74,11 @@ export async function getActiveWorkoutPlan(): Promise<WorkoutPlan | null> {
   }
 }
 
-export function generateWorkoutPlan(): Promise<WorkoutPlanGeneration> {
-  return request<WorkoutPlanGeneration>(`${workoutPlansPath}/generate`, { method: "POST" });
+export function generateWorkoutPlan(newVersion = false, operationId?: string): Promise<WorkoutPlanGeneration> {
+  return request<WorkoutPlanGeneration>(`${workoutPlansPath}/generate${newVersion ? "?new_version=true" : ""}`, {
+    method: "POST",
+    headers: operationId ? { "Idempotency-Key": operationId } : undefined,
+  });
 }
 
 export function getAiConnectivity(): Promise<{ network_unavailable: boolean; error_code: string | null }> {

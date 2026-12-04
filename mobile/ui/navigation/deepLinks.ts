@@ -1,9 +1,8 @@
 import { isSupportTicketId } from "@fitician/core";
+import androidDev from "../../config/androidDev.json";
 import { DEFAULT_APP_LINK_HOST } from "../../config/runtimeConfig";
 
-const deepLinkBase = "fitician://app";
 const nativeLinkHosts = new Set(["app", "auth", "link", "member"]);
-const authSessionCallbackSchemes = new Set(["fitician:", "com.fitician.app:"]);
 
 type MemberDeepLinkResource = "cycles" | "exercises" | "plans";
 
@@ -15,18 +14,20 @@ export function normalizeMemberDeepLinkPath(path: string): string {
 
 export interface NativeDeepLinkOptions {
   readonly appLinkHost?: string;
+  readonly scheme?: string;
 }
 
 export function normalizeNativeDeepLinkPath(
   path: string,
   options: NativeDeepLinkOptions = {},
 ): string | null {
-  if (isExpoDevelopmentClientIntent(path)) return null;
+  const scheme = options.scheme ?? "fitician";
+  if (isExpoDevelopmentClientIntent(path, scheme)) return null;
 
-  const parsed = parseDeepLink(path);
+  const parsed = parseDeepLink(path, scheme);
   if (parsed === null) return "/";
-  if (isAuthSessionCallback(parsed)) return null;
-  if (!isAllowedNativeLink(parsed, options.appLinkHost ?? DEFAULT_APP_LINK_HOST)) {
+  if (isAuthSessionCallback(parsed, scheme)) return null;
+  if (!isAllowedNativeLink(parsed, options.appLinkHost ?? DEFAULT_APP_LINK_HOST, scheme)) {
     return "/";
   }
 
@@ -46,10 +47,10 @@ export function normalizeNativeDeepLinkPath(
   return `/auth/${authRoute}?token=${encodeURIComponent(token)}`;
 }
 
-function isExpoDevelopmentClientIntent(path: string): boolean {
+function isExpoDevelopmentClientIntent(path: string, scheme: string): boolean {
   try {
     const parsed = new URL(path);
-    return parsed.protocol === "fitician:"
+    return parsed.protocol === `${scheme}:`
       && parsed.hostname === "expo-development-client"
       && parsed.pathname === "/"
       && parsed.searchParams.has("url");
@@ -58,31 +59,32 @@ function isExpoDevelopmentClientIntent(path: string): boolean {
   }
 }
 
-function isAuthSessionCallback(parsed: URL): boolean {
-  if (!authSessionCallbackSchemes.has(parsed.protocol)) return false;
-  const isBundleCallback = parsed.protocol === "com.fitician.app:"
+function isAuthSessionCallback(parsed: URL, scheme: string): boolean {
+  const packageName = scheme === androidDev.scheme ? androidDev.packageName : "com.fitician.app";
+  const isBundleCallback = parsed.protocol === `${packageName}:`
     && parsed.pathname === "/oauthredirect";
-  const isFiticianCallback = parsed.protocol === "fitician:"
+  const isFiticianCallback = parsed.protocol === `${scheme}:`
     && (parsed.pathname === "/oauthredirect" || parsed.hostname === "oauthredirect");
   if (!isBundleCallback && !isFiticianCallback) return false;
   return ["code", "id_token", "error", "state"].some((key) => parsed.searchParams.has(key));
 }
 
-function parseDeepLink(path: string): URL | null {
+function parseDeepLink(path: string, scheme = "fitician"): URL | null {
   try {
-    return new URL(path, deepLinkBase);
+    return new URL(path, `${scheme}://app`);
   } catch {
     return null;
   }
 }
 
-function isAllowedNativeLink(parsed: URL, appLinkHost: string): boolean {
+function isAllowedNativeLink(parsed: URL, appLinkHost: string, scheme: string): boolean {
   if (parsed.protocol === "https:") {
     const host = appLinkHost.trim().toLowerCase();
     return parsed.hostname === host
       && (parsed.pathname === "/link" || parsed.pathname.startsWith("/link/"));
   }
-  return parsed.protocol === "fitician:" && nativeLinkHosts.has(parsed.hostname);
+  return parsed.protocol === `${scheme}:`
+    && (nativeLinkHosts.has(parsed.hostname) || (scheme === androidDev.scheme && parsed.hostname === ""));
 }
 
 function routeSegments(parsed: URL): string[] {

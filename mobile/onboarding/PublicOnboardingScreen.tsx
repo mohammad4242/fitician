@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaFrame } from "react-native-safe-area-context";
 
@@ -10,11 +10,11 @@ import {
   type OnboardingState,
 } from "@fitician/core/onboarding";
 import { ApiError } from "@fitician/core";
-import type { ProductMode, ProfileFormValues } from "@fitician/core/profile";
+import type { ProfileFormValues } from "@fitician/core/profile";
 import { validateStep } from "@fitician/core/profile-validation";
 
 import { onboardingRoute, PUBLIC_ONBOARDING_SOURCE } from "../auth/authRoute";
-import { BrandMark, AppIcon, Notice, StateSkeleton } from "../ui/components";
+import { Notice, StateSkeleton } from "../ui/components";
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { Screen } from "../ui/layout";
 import { mobileRequestErrorMessage } from "../ui/requestState";
@@ -26,6 +26,9 @@ import {
   profileInputForOnboarding,
   sharedProfileInputForFormValues,
 } from "./onboardingForms";
+import { OnboardingHeader } from "./OnboardingHeader";
+import { OnboardingModeHero } from "./OnboardingModeHero";
+import { hasSavedOnboardingAnswers } from "./onboardingController";
 import { SecurePublicOnboardingDraftStore } from "./publicOnboardingDraftStore";
 import { GuidedSharedProfileQuestions } from "./public/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "./public/GuidedTrainingQuestions";
@@ -36,14 +39,11 @@ import {
 } from "./public/PublicNutritionOnboardingFlow";
 
 const copy = {
-  header: "اطلاعاتت تا زمان ساخت حساب فقط در همین تب نگه‌داری می‌شود.",
+  header: "تا حسابت رو بسازی، جواب‌هات فقط روی همین دستگاه می‌مونن.",
   mode: {
-    both: "تمرین و تغذیه",
     eyebrow: "شروع با مربی فیتیشن",
-    nutrition: "برنامه تغذیه",
-    recommended: "پیشنهاد فیتیشن",
-    title: "تو چه زمینه‌ای به کمک نیاز داری؟",
-    training: "برنامه تمرینی",
+    title: "سلام، خوش اومدی!",
+    subtitle: "قراره با هم یه برنامه مخصوص خودت بسازیم.",
   },
 } as const;
 
@@ -53,6 +53,7 @@ export function PublicOnboardingScreen() {
   const compactLayout = width <= 650;
   const store = useMemo(() => new SecurePublicOnboardingDraftStore(), []);
   const questionBackRef = useRef<(() => void) | null>(null);
+  const [hasQuestionBack, setHasQuestionBack] = useState(false);
   const [state, setState] = useState<OnboardingState | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -65,7 +66,18 @@ export function PublicOnboardingScreen() {
     void store.load()
       .then((result) => {
         if (!active) return;
-        setState(result.status === "valid" ? result.state : createInitialOnboardingState());
+        if (
+          result.status === "valid"
+          && result.state.step !== "complete"
+          && hasSavedOnboardingAnswers(result.state)
+        ) {
+          setState(result.state);
+          return;
+        }
+        if (result.status === "valid") {
+          void store.clear().catch(() => undefined);
+        }
+        setState(createInitialOnboardingState());
       })
       .catch(() => {
         if (!active) return;
@@ -93,8 +105,12 @@ export function PublicOnboardingScreen() {
 
   const registerQuestionBack = useCallback((handler: () => void) => {
     questionBackRef.current = handler;
+    setHasQuestionBack(true);
     return () => {
-      if (questionBackRef.current === handler) questionBackRef.current = null;
+      if (questionBackRef.current === handler) {
+        questionBackRef.current = null;
+        setHasQuestionBack(false);
+      }
     };
   }, []);
 
@@ -104,7 +120,8 @@ export function PublicOnboardingScreen() {
     setError(null);
     void (async () => {
       const next = transitionOnboardingState(state, event);
-      await store.save(next);
+      if (hasSavedOnboardingAnswers(next)) await store.save(next);
+      else await store.clear();
       setState(next);
     })()
       .catch((transitionError: unknown) => setError(publicOnboardingErrorMessage(transitionError)))
@@ -118,7 +135,8 @@ export function PublicOnboardingScreen() {
     setError(null);
     void (async () => {
       const previous = transitionOnboardingState(state, { type: "back" });
-      await store.save(previous);
+      if (hasSavedOnboardingAnswers(previous)) await store.save(previous);
+      else await store.clear();
       setState(previous);
     })()
       .catch((backError: unknown) => setError(publicOnboardingErrorMessage(backError)))
@@ -197,8 +215,8 @@ export function PublicOnboardingScreen() {
     return (
       <Screen contentWidth="reading" contentContainerStyle={styles.loadingScreen}>
         <StateSkeleton style={styles.loadingSkeleton} variant="hero" />
-        <ActivityIndicator accessibilityLabel="در حال آماده‌سازی" color={fiticianTokens.colors.aqua} />
-        <Text style={styles.loadingText}>در حال آماده‌سازی مسیر شخصی تو…</Text>
+        <ActivityIndicator accessibilityLabel="داریم مسیرت رو آماده می‌کنیم..." color={fiticianTokens.colors.aqua} />
+        <Text style={styles.loadingText}>داریم مسیرت رو آماده می‌کنیم...</Text>
       </Screen>
     );
   }
@@ -207,6 +225,7 @@ export function PublicOnboardingScreen() {
   if (accountMode !== null) {
     return (
       <Screen contentWidth="full" contentContainerStyle={styles.accountScreen} keyboardFocusAware keyboardDismissMode="none">
+        <OnboardingHeader brandLabel="فیتیشن" brandTestID="public-onboarding-brand-mark" />
         {error ? <Notice message={error} variant="danger" /> : null}
         <PublicAccountStep
           mode={accountMode}
@@ -219,22 +238,21 @@ export function PublicOnboardingScreen() {
 
   return (
     <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
-      <View style={styles.header}>
-        <BrandMark
-          accessibilityLabel="فیتیشن"
-          label="فیتیشن"
-          onPress={() => router.replace("/")}
-          testID="public-onboarding-brand-mark"
-        />
-        {compactLayout ? null : <Text style={styles.headerNote}>{copy.header}</Text>}
-      </View>
+      <OnboardingHeader
+        actions={compactLayout ? undefined : <Text style={styles.headerNote}>{copy.header}</Text>}
+        brandLabel="فیتیشن"
+        brandTestID="public-onboarding-brand-mark"
+        onBack={hasQuestionBack ? handleAndroidBack : undefined}
+        onBrandPress={() => router.replace("/")}
+      />
       {error ? <Notice message={error} variant="danger" /> : null}
       {state.step === "product_mode" ? (
-        <ModeSelection
-          busy={busy}
-          compactLayout={compactLayout}
-          onSelect={(mode) => run({ mode, type: "select_product_mode" })}
-        />
+        <View style={styles.modeSelection} testID="public-mode-selection">
+          <Text style={styles.eyebrow}>{copy.mode.eyebrow}</Text>
+          <Text accessibilityRole="header" style={styles.modeTitle}>{copy.mode.title}</Text>
+          <Text style={styles.modeSubtitle}>{copy.mode.subtitle}</Text>
+          <OnboardingModeHero busy={busy} onSelect={(mode) => run({ mode, type: "select_product_mode" })} />
+        </View>
       ) : null}
       {state.step === "shared_profile" ? (
         <GuidedSharedProfileQuestions
@@ -274,60 +292,8 @@ export function PublicOnboardingScreen() {
           onEdit={editAnswers}
         />
       ) : null}
-      {state.step === "complete" ? <Notice message="این مسیر قبلاً تکمیل شده است." variant="success" /> : null}
+      {state.step === "complete" ? <Notice message="این مسیر رو قبلاً کامل کردی." variant="success" /> : null}
     </Screen>
-  );
-}
-
-function ModeSelection({
-  busy,
-  compactLayout,
-  onSelect,
-}: {
-  readonly busy: boolean;
-  readonly compactLayout: boolean;
-  readonly onSelect: (mode: ProductMode) => void;
-}) {
-  const modes = [
-    ["training", copy.mode.training, "training"],
-    ["nutrition", copy.mode.nutrition, "nutrition"],
-    ["both", copy.mode.both, "target"],
-  ] as const;
-  return (
-    <View style={styles.modeSelection} testID="public-mode-selection">
-      <Text style={styles.eyebrow}>{copy.mode.eyebrow}</Text>
-      <Text accessibilityRole="header" style={styles.modeTitle}>{copy.mode.title}</Text>
-      <View style={styles.modeCards}>
-        {modes.map(([mode, label, icon]) => (
-          <Pressable
-            accessibilityLabel={label}
-            accessibilityRole="button"
-            disabled={busy}
-            key={mode}
-            onPress={() => onSelect(mode)}
-            style={[
-              styles.modeCard,
-              compactLayout && styles.modeCardCompact,
-              mode === "both" && styles.modeCardRecommended,
-            ]}
-          >
-            <View
-              style={[
-                styles.modeIcon,
-                compactLayout && styles.modeIconCompact,
-                mode === "both" && styles.modeIconRecommended,
-              ]}
-            >
-              <AppIcon color={mode === "both" ? fiticianTokens.colors.canvas : fiticianTokens.colors.aqua} name={icon} size={24} />
-            </View>
-            <View style={styles.modeCopy}>
-              <Text style={styles.modeLabel}>{label}</Text>
-              {mode === "both" ? <Text style={styles.modeBadge}>{copy.mode.recommended}</Text> : null}
-            </View>
-          </Pressable>
-        ))}
-      </View>
-    </View>
   );
 }
 
@@ -356,23 +322,12 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  header: {
-    alignItems: "center",
-    borderBottomColor: fiticianTokens.colors.line,
-    borderBottomWidth: 1,
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[3],
-    justifyContent: "space-between",
-    minHeight: 80,
-    paddingVertical: fiticianTokens.spacing[3],
-    width: "100%",
-  },
   headerNote: {
     color: fiticianTokens.colors.muted,
-    flex: 1,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.xs,
     lineHeight: 20,
+    maxWidth: "100%",
     textAlign: "auto",
     writingDirection: "rtl",
   },
@@ -391,81 +346,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
     writingDirection: "rtl",
   },
-  modeBadge: {
-    backgroundColor: fiticianTokens.colors.aqua,
-    borderRadius: fiticianTokens.radii.pill,
-    color: fiticianTokens.colors.canvas,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.xs,
-    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
-    overflow: "hidden",
-    paddingHorizontal: fiticianTokens.spacing[2],
-    paddingVertical: 3,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
-  modeCard: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surface,
-    borderColor: fiticianTokens.colors.line,
-    borderRadius: fiticianTokens.radii.large,
-    borderWidth: 1,
-    flexDirection: "row",
-    gap: fiticianTokens.spacing[3],
-    minHeight: 116,
-    paddingHorizontal: fiticianTokens.spacing[4],
-    paddingVertical: fiticianTokens.spacing[3],
-    width: "100%",
-  },
-  modeCardCompact: {
-    minHeight: 100,
-  },
-  modeCardRecommended: {
-    backgroundColor: fiticianTokens.colors.aquaAtmosphere,
-    borderColor: fiticianTokens.colors.aqua,
-  },
-  modeCards: {
-    gap: fiticianTokens.spacing[3],
-    width: "100%",
-  },
-  modeCopy: {
-    alignItems: "flex-start",
-    flex: 1,
-    gap: fiticianTokens.spacing[2],
-  },
-  modeIcon: {
-    alignItems: "center",
-    backgroundColor: fiticianTokens.colors.surfaceInteractive,
-    borderColor: fiticianTokens.colors.lineStrong,
-    borderRadius: fiticianTokens.radii.medium,
-    borderWidth: 1,
-    height: 60,
-    justifyContent: "center",
-    width: 60,
-  },
-  modeIconCompact: {
-    height: 52,
-    width: 52,
-  },
-  modeIconRecommended: {
-    backgroundColor: fiticianTokens.colors.aqua,
-    borderColor: fiticianTokens.colors.aqua,
-  },
-  modeLabel: {
-    color: fiticianTokens.colors.ink,
-    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.lg,
-    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
-    textAlign: "auto",
-    writingDirection: "rtl",
-  },
   modeSelection: {
     alignSelf: "center",
     gap: fiticianTokens.spacing[4],
-    maxWidth: 520,
-    paddingBottom: fiticianTokens.spacing[7],
-    paddingTop: fiticianTokens.spacing[6],
+    maxWidth: 432,
+    paddingBottom: fiticianTokens.spacing[4],
+    paddingTop: fiticianTokens.spacing[2],
     width: "100%",
+  },
+  modeSubtitle: {
+    color: fiticianTokens.colors.muted,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    lineHeight: 20,
+    textAlign: "center",
+    writingDirection: "rtl",
   },
   modeTitle: {
     color: fiticianTokens.colors.ink,
@@ -476,7 +371,7 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   screen: {
-    gap: fiticianTokens.spacing[4],
+    gap: fiticianTokens.spacing[3],
     paddingBottom: fiticianTokens.spacing[7],
   },
   accountScreen: {

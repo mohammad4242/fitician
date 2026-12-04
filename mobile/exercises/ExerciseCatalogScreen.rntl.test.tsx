@@ -186,7 +186,7 @@ test("selecting a body region reveals its target muscles", () => {
   expect(screen.getByRole("button", { name: "سینه" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "پشت و زیر بغل" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "سرشانه" })).toBeTruthy();
-  expect(screen.getByText("حالا عضله هدفت را انتخاب کن.")).toBeTruthy();
+  expect(screen.getByText("حالا عضله موردنظرت رو انتخاب کن.")).toBeTruthy();
   expect(latestExerciseQueryOptions().enabled).toBe(false);
 });
 

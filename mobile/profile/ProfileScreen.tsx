@@ -624,6 +624,7 @@ function PersonalSection({
           value={values.display_name}
         />
         <PersianDatePicker
+          variant="birth-date"
           accessibilityLabel="تاریخ تولد"
           error={errors.birth_date}
           label="تاریخ تولد"
@@ -1122,7 +1123,7 @@ function ProfileMeasurements({
           <View style={styles.measurementCopy}>
             <Text accessibilityRole="header" style={styles.measurementTitle}>تحلیل بدن</Text>
             <Text numberOfLines={2} style={styles.measurementDescription}>
-              اختیاری — برای برنامه تمرینی دقیق‌تر و شخصی‌تر، عکس‌های استاندارد بدن را اضافه کن.
+              اختیاریه. می‌تونی عکس‌های استاندارد بدن رو اضافه کنی تا اطلاعات بیشتری برای تنظیم برنامه‌ات داشته باشیم.
             </Text>
           </View>
           <Pressable
@@ -1310,7 +1311,7 @@ function profileErrorMessage(error: unknown): string {
   if (error instanceof Error && error.message !== "") {
     if (error.message.includes("profile")) return "اطلاعات پروفایل در دسترس نیست.";
   }
-  return mobileRequestErrorMessage(error, "ذخیره یا دریافت پروفایل انجام نشد. اتصال را بررسی کن و دوباره تلاش کن.", {
+  return mobileRequestErrorMessage(error, "نتونستیم پروفایلت رو بگیریم یا ذخیره کنیم. اتصال اینترنتت رو بررسی کن و دوباره امتحان کن.", {
     audience: "member",
     context: "profile",
   });

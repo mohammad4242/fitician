@@ -179,7 +179,7 @@ it("does not upload a photo when browser processing rejects it", async () => {
 
   await uploadPhoto(user, "front");
 
-  expect(await screen.findByRole("alert")).toHaveTextContent(/too blurry/i);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/photo is blurry/i);
   expect(api.createBodyPhotoSession).not.toHaveBeenCalled();
   expect(api.uploadBodyPhoto).not.toHaveBeenCalled();
 });
@@ -459,9 +459,9 @@ it("explains that photos were submitted when body analysis cannot start", async 
 
   await user.click(await screen.findByRole("button", { name: /submit photos/i }));
 
-  expect(await screen.findByText(/photos were submitted successfully, but body analysis has not started/i)).toBeInTheDocument();
+  expect(await screen.findByText(/your photos uploaded, but analysis hasn’t started/i)).toBeInTheDocument();
   expect(screen.getAllByRole("alert")[0]).toHaveTextContent(
-    /photos were submitted successfully, but body analysis has not started/i,
+    /your photos uploaded, but analysis hasn’t started/i,
   );
   expect(screen.getAllByRole("alert")[1]).toHaveTextContent(
     /body analysis is temporarily unavailable/i,
@@ -502,8 +502,8 @@ it.each([
   ["shoulders_not_visible", /shoulders are not fully visible/i],
   ["legs_or_feet_not_visible", /legs, ankles, and feet must remain fully inside/i],
   ["body_out_of_frame", /part of the body is outside the frame/i],
-  ["image_too_blurry", /image is too blurry/i],
-  ["insufficient_lighting", /lighting is not sufficient/i],
+  ["image_too_blurry", /photo is blurry/i],
+  ["insufficient_lighting", /enough light for analysis/i],
   ["unexpected_body_view", /does not match the required view/i],
   ["multiple_people_detected", /more than one person was detected/i],
 ] as const)("shows the actionable %s error", async (code, message) => {

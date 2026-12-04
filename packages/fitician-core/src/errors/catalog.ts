@@ -159,7 +159,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   invalid_file_size: entry(
     text("حجم عکس مجاز نیست", "Image size is not allowed"),
-    text("حجم عکس بیشتر از حد مجاز است. عکس کوچک‌تری انتخاب کنید.", "The image is larger than the allowed limit. Choose a smaller image."),
+    text("حجم عکس از حد مجاز بیشتره. عکس کم‌حجم‌تری انتخاب کن.", "The image is larger than the allowed limit. Choose a smaller image."),
   ),
   invalid_geometry: entry(
     text("اندازه عکس معتبر نیست", "Image dimensions are invalid"),
@@ -183,7 +183,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   EXERCISE_NOT_FOUND: entry(
     text("حرکت پیدا نشد", "Exercise not found"),
-    text("حرکت موردنظر پیدا نشد.", "The requested exercise was not found."),
+    text("این حرکت رو پیدا نکردیم. می‌تونی به فهرست حرکت‌ها برگردی.", "We couldn’t find this exercise. Go back to the library to pick another one."),
   ),
   PRODUCT_MODE_REQUIRED: entry(
     text("مسیر محصول انتخاب نشده است", "Product path required"),
@@ -199,11 +199,11 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   WORKOUT_GENERATION_IN_PROGRESS: entry(
     text("ساخت برنامه در حال انجام است", "Workout generation in progress"),
-    text("ساخت برنامه تمرینی در حال انجام است. پس از پایان دوباره بررسی کنید.", "Your workout plan is still being generated. Check again when it finishes."),
+    text("داریم برنامه تمرینی‌ات رو می‌سازیم. کمی بعد دوباره سر بزن.", "We’re still building your workout plan. Check back in a bit."),
   ),
   WORKOUT_GENERATION_COOLDOWN: entry(
     text("کمی صبر کنید", "Please wait"),
-    text("ساخت برنامه تازه انجام شده است. کمی بعد دوباره تلاش کنید.", "A workout plan was generated recently. Try again later."),
+    text("به‌تازگی یه برنامه ساختی. کمی بعد دوباره امتحان کن.", "A workout plan was generated recently. Try again later."),
   ),
   WORKOUT_GENERATION_UNSUPPORTED: entry(
     text("ساخت برنامه ممکن نیست", "Workout generation is not available"),
@@ -223,7 +223,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   WORKOUT_GENERATION_FAILED: entry(
     text("ساخت برنامه ناموفق بود", "Workout generation failed"),
-    text("ساخت برنامه تمرینی کامل نشد. دوباره تلاش کنید.", "The workout plan could not be generated. Try again."),
+    text("این بار برنامه‌ات ساخته نشد. دوباره امتحان کن.", "We couldn’t build your workout plan. Try again."),
   ),
   BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED: entry(
     text("سطح تمرین پشتیبانی نمی‌شود", "Workout level is not supported"),
@@ -242,20 +242,20 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   BODYWEIGHT_PULL_UP_BAR_REQUIRED: entry(
     text("میله بارفیکس لازم است", "Pull-up bar required"),
     text(
-      "برای اجرای کامل این برنامه و تمرین عضلات پشت و زیربغل به میله بارفیکس نیاز دارید. میله بارفیکس را به تجهیزات اضافه کنید.",
+      "برای اجرای کامل برنامه و تمرین عضلات پشت و زیربغل، به میله بارفیکس نیاز داری. میله رو به فهرست تجهیزاتی که داری اضافه کن.",
       "A pull-up bar is needed to complete this plan and train your back and lats. Add a pull-up bar to your equipment.",
     ),
   ),
   BODYWEIGHT_TEMPLATE_EXERCISE_UNAVAILABLE: entry(
     text("حرکت مناسب پیدا نشد", "A suitable exercise is unavailable"),
     text(
-      "با محدودیت‌های فعلی شما یکی از حرکات این برنامه قابل اجرا یا ایمن نیست. تجهیزات و محدودیت‌های تمرینی خود را بررسی کنید.",
+      "با محدودیت‌های فعلی‌ات، یکی از حرکت‌های برنامه قابل اجرا یا ایمن نیست. تجهیزات و محدودیت‌های تمرینی‌ات رو بررسی کن.",
       "One exercise in this plan cannot be performed safely with your current limitations. Check your equipment and training restrictions.",
     ),
   ),
   WORKOUT_SESSION_ACTION_FAILED: entry(
     text("تغییر وضعیت جلسه انجام نشد", "Workout session could not be updated"),
-    text("تغییر وضعیت جلسه تمرین انجام نشد. دوباره تلاش کنید.", "The workout session could not be updated. Try again."),
+    text("نتونستیم تغییر جلسه رو ثبت کنیم. دوباره امتحان کن.", "We couldn’t save that workout change. Try again."),
   ),
   WORKOUT_REPLACEMENT_NOT_ALLOWED: entry(
     text("جایگزین حرکت مجاز نیست", "Exercise replacement is not allowed"),
@@ -263,7 +263,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   WORKOUT_CHECKIN_INVALID: entry(
     text("چک‌این معتبر نیست", "Check-in is invalid"),
-    text("اطلاعات چک‌این معتبر نیست. موارد واردشده را بررسی کنید.", "The check-in is invalid. Review the submitted information."),
+    text("یه مورد توی گزارش هفتگی درست نیست. اطلاعاتی رو که وارد کردی بررسی کن.", "Something in your check-in needs fixing. Review what you entered."),
   ),
   WORKOUT_PLAN_DELETE_FAILED: entry(
     text("حذف نسخه برنامه انجام نشد", "Plan version could not be deleted"),
@@ -410,11 +410,11 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   ENTRY_GRAMS_REQUIRED: entry(
     text("مقدار غذا لازم است", "Food amount is required"),
-    text("مقدار غذا را به گرم وارد کنید.", "Enter the food amount in grams."),
+    text("مقدار غذا رو به گرم وارد کن.", "Enter the food amount in grams."),
   ),
   FOOD_PHOTO_PROVIDER_UNAVAILABLE: entry(
     text("تحلیل عکس غذا موقتاً در دسترس نیست", "Food photo provider unavailable"),
-    text("تحلیل عکس غذا فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.", "Food photo analysis is temporarily unavailable. Try again later."),
+    text("فعلاً نمی‌تونیم عکس غذا رو تحلیل کنیم. بعداً دوباره امتحان کن.", "We can’t analyse food photos right now. Try again later."),
   ),
   FOOD_PHOTO_ESTIMATE_NOT_FOUND: entry(
     text("برآورد عکس پیدا نشد", "Photo estimate not found"),
@@ -426,11 +426,11 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   FOOD_PHOTO_TOO_LARGE: entry(
     text("عکس خیلی بزرگ است", "Photo is too large"),
-    text("حجم عکس بیشتر از حد مجاز است. عکس کوچک‌تری انتخاب کنید.", "The photo is larger than the allowed limit. Choose a smaller photo."),
+    text("حجم عکس از حد مجاز بیشتره. عکس کم‌حجم‌تری انتخاب کن.", "The photo is larger than the allowed limit. Choose a smaller photo."),
   ),
   FOOD_PHOTO_ITEM_NOT_FOUND: entry(
     text("مورد عکس پیدا نشد", "Photo item not found"),
-    text("مورد انتخاب‌شده در برآورد عکس پیدا نشد.", "The selected item was not found in this photo estimate."),
+    text("نتونستیم موردی رو که توی عکس انتخاب کردی پیدا کنیم. نتیجه عکس رو دوباره باز کن.", "The selected item was not found in this photo estimate."),
   ),
   FOOD_PRICE_RESEARCH_NOT_CONFIGURED: entry(
     text("قیمت‌یابی پیکربندی نشده است", "Price research is not configured"),
@@ -819,7 +819,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   BODY_PHOTO_SESSION_STATE_INVALID: entry(
     text("وضعیت نشست معتبر نیست", "Photo session state changed"),
-    text("وضعیت این نشست تغییر کرده است. آن را دوباره باز کنید.", "This photo session changed state. Open it again."),
+    text("وضعیت این جلسه عکس عوض شده. دوباره بازش کن.", "This photo session changed state. Open it again."),
   ),
   BODY_ANALYSIS_NOT_FOUND: entry(
     text("تحلیل بدن پیدا نشد", "Body analysis not found"),
@@ -827,11 +827,11 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   BODY_ANALYSIS_NOT_READY: entry(
     text("تحلیل هنوز آماده نیست", "Body analysis is not ready"),
-    text("این نشست هنوز برای تحلیل آماده نیست. عکس‌ها و اطلاعات لازم را تکمیل کنید.", "This session is not ready for analysis. Complete the required photos and information."),
+    text("هنوز نمی‌تونیم تحلیل رو شروع کنیم. عکس‌ها و اطلاعات لازم رو کامل کن.", "We can’t start the analysis yet. Add the required photos and details."),
   ),
   BODY_ANALYSIS_PROVIDER_UNAVAILABLE: entry(
     text("تحلیل بدن موقتاً در دسترس نیست", "Body Analysis provider unavailable"),
-    text("تحلیل بدن فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.", "Body analysis is temporarily unavailable. Try again later."),
+    text("فعلاً نمی‌تونیم تحلیل بدن رو انجام بدیم. بعداً دوباره امتحان کن.", "Body analysis is temporarily unavailable. Try again later."),
     text("دوباره تلاش کنید", "Try again"),
     {
       admin: {
@@ -853,7 +853,7 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   MEASUREMENT_CONFIRMATION_REQUIRED: entry(
     text("تأیید اندازه‌گیری لازم است", "Measurement confirmation required"),
-    text("تأیید کنید اندازه‌گیری‌های فعلی مربوط به این اسکن هستند.", "Confirm that the current measurements represent this scan."),
+    text("تأیید کن که اندازه‌های فعلی برای همین اسکن هستن.", "Confirm that the current measurements represent this scan."),
   ),
   missing_body_analysis_inputs: entry(
     text("اطلاعات تحلیل کامل نیست", "Body analysis inputs are incomplete"),
@@ -1098,12 +1098,12 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
   ),
   BILLING_PROVIDER_UNAVAILABLE: entry(
     text("درگاه پرداخت موقتاً در دسترس نیست", "Payment provider unavailable"),
-    text("درگاه پرداخت فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.", "The payment provider is temporarily unavailable. Try again later."),
+    text("درگاه پرداخت فعلاً در دسترس نیست. کمی بعد دوباره امتحان کن.", "The payment provider is temporarily unavailable. Try again later."),
     text("دوباره تلاش کنید", "Try again"),
   ),
   BILLING_ORDER_NOT_FOUND: entry(
     text("سفارش پرداخت پیدا نشد", "Billing order not found"),
-    text("سفارش پرداخت موردنظر پیدا نشد.", "The requested billing order was not found."),
+    text("نتونستیم این سفارش رو پیدا کنیم. سابقه خریدت رو بررسی کن.", "We couldn’t find this order. Check your purchase history."),
   ),
   ACCESS_AUDIT_UNAVAILABLE: entry(
     text("تاریخچه دسترسی در دسترس نیست", "Access audit is unavailable"),

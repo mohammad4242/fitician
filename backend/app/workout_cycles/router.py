@@ -8,6 +8,7 @@ from app.auth.cookies import require_trusted_origin
 from app.auth.dependencies import get_current_user
 from app.auth.models import User
 from app.database.session import get_db
+from app.entitlements.plan_preview import TRAINING, has_full_plan_access, require_full_plan_access
 from app.profile.training_compatibility import UnsupportedResistanceTrainingCombinationError
 from app.time_context import DEFAULT_MEMBER_TIMEZONE
 from app.workout_cycles.body_progress_schemas import (
@@ -63,6 +64,7 @@ from app.workout_cycles.service import (
     get_current_weekly_check_in,
     get_cycle_exercise_feedback_suggestions,
     get_cycle_feedback_body_progress_context,
+    is_preview_session,
     record_exercise_replacement,
     reschedule_current_cycle_session,
     skip_current_cycle_session,
@@ -78,7 +80,7 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def _cycle_response(
-    cycle: WorkoutCycle, *, timezone_name: str = DEFAULT_MEMBER_TIMEZONE
+    cycle: WorkoutCycle, *, timezone_name: str = DEFAULT_MEMBER_TIMEZONE, preview: bool = False
 ) -> WorkoutCycleCurrentResponse:
     sessions = sorted(
         cycle.sessions,
@@ -94,7 +96,11 @@ def _cycle_response(
         has_exact_session_tracking=bool(sessions),
         completed_sessions=sum(session.status.value == "completed" for session in sessions),
         total_sessions=len(sessions),
-        sessions=[WorkoutCycleSessionResponse.model_validate(session) for session in sessions],
+        sessions=[
+            WorkoutCycleSessionResponse.model_validate(session)
+            for session in sessions
+            if not preview or is_preview_session(session)
+        ],
     )
 
 
@@ -139,7 +145,11 @@ def start_current_cycle(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "WORKOUT_CYCLE_INPUT_INVALID"},
         ) from None
-    return _cycle_response(cycle, timezone_name=payload.timezone)
+    return _cycle_response(
+        cycle,
+        timezone_name=payload.timezone,
+        preview=not has_full_plan_access(db, user.id, TRAINING),
+    )
 
 
 @router.get("/current", response_model=WorkoutCycleCurrentResponse)
@@ -156,6 +166,7 @@ def read_current_cycle(
     return _cycle_response(
         cycle,
         timezone_name=workout_cycle_timezone(db, user_id=user.id, cycle=cycle),
+        preview=not has_full_plan_access(db, user.id, TRAINING),
     )
 
 
@@ -271,7 +282,7 @@ def reschedule_current_session(
 
 
 def _completion_feedback_response(
-    cycle: WorkoutCycle, *, timezone_name: str = DEFAULT_MEMBER_TIMEZONE
+    cycle: WorkoutCycle, *, timezone_name: str = DEFAULT_MEMBER_TIMEZONE, preview: bool = False
 ) -> WorkoutCycleCompletionFeedbackResponse:
     feedback = cycle.completion_feedback
     return WorkoutCycleCompletionFeedbackResponse(
@@ -295,6 +306,7 @@ def read_current_completion_feedback(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleCompletionFeedbackResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         cycle = get_current_completion_feedback_cycle(db, user_id=user.id)
     except WorkoutCycleCompletionFeedbackNotFoundError:
@@ -318,6 +330,7 @@ def submit_current_completion_feedback_route(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleCompletionFeedbackResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         cycle = submit_current_completion_feedback(
             db,
@@ -378,6 +391,7 @@ def read_current_weekly_check_in(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleWeeklyCheckInResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         check_in = get_current_weekly_check_in(db, user_id=user.id)
     except WorkoutCycleWeeklyCheckInNoActiveCycleError:
@@ -403,6 +417,7 @@ def upsert_current_weekly_check_in_route(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleWeeklyCheckInResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         check_in = upsert_current_weekly_check_in(
             db,
@@ -459,6 +474,7 @@ def create_current_cycle_replacement(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutExerciseReplacementResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         replacement = record_exercise_replacement(
             db,
@@ -500,6 +516,7 @@ def read_cycle_exercise_feedback_suggestions(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleExerciseFeedbackSuggestionsResponse:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         suggestions = get_cycle_exercise_feedback_suggestions(
             db,
@@ -551,6 +568,7 @@ def read_cycle_feedback_body_progress_context(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> WorkoutCycleFeedbackBodyProgressContext:
+    require_full_plan_access(db, user.id, TRAINING)
     try:
         context = get_cycle_feedback_body_progress_context(
             db,

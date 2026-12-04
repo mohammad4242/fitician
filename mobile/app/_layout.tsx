@@ -30,6 +30,7 @@ import { configureNotificationRuntime } from "../notifications/notificationRunti
 import { NotificationRoutingBootstrap } from "../notifications/NotificationRoutingBootstrap";
 import { MobileRouteStateProviderFromAuth } from "../ui/navigation/RouteGuards";
 import { AndroidBackBehaviorProvider } from "../ui/navigation/BackBehaviorProvider";
+import { AndroidStartupSplash } from "../ui/navigation/AndroidStartupSplash";
 import { RTL_LAYOUT, configureFiticianRtl } from "../ui/rtl";
 import "../platform/backgroundSync";
 
@@ -132,6 +133,7 @@ export default function RootLayout() {
               </AndroidBackBehaviorProvider>
             </MobileRouteStateProviderFromAuth>
           </EntitlementProvider>
+          <AndroidStartupSplash />
         </MobileAuthProvider>
       </View>
     </SafeAreaProvider>

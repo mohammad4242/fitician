@@ -1,0 +1,118 @@
+.public-onboarding__stage:has(.guided-question--goal) {
+  padding-block: 0.75rem 1.25rem;
+}
+
+.public-question-card--fullscreen:has(> .guided-question--goal) {
+  min-height: 0;
+  padding: 0;
+}
+
+.public-onboarding .guided-question--goal {
+  width: min(100%, 28rem);
+  min-height: 0;
+  gap: 0.75rem;
+  margin-inline: auto;
+  align-content: start;
+}
+
+.guided-question--goal .guided-question__nav {
+  margin-block-end: 0;
+}
+
+.guided-question--goal .public-onboarding-progress {
+  gap: 0.45rem;
+}
+
+.guided-question--goal > h1.fitician-display {
+  max-width: none;
+  font-size: clamp(1.85rem, 5vw, 2.35rem);
+  line-height: 1.18;
+  text-align: center;
+}
+
+.training-goal-hero {
+  position: relative;
+  width: 100%;
+  height: clamp(18.75rem, 42svh, 23.75rem);
+  overflow: hidden;
+  border: 1px solid rgb(72 219 203 / 22%);
+  border-radius: 1.125rem;
+  background: linear-gradient(135deg, #0b191d, #111518 52%, #1d140e);
+  box-shadow: 0 0 14px rgb(72 219 203 / 10%);
+}
+
+.training-goal-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 4%;
+}
+
+.training-goal-choices {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.training-goal-card {
+  direction: ltr;
+  display: grid;
+  grid-template-columns: 2rem minmax(0, 1fr) 2rem;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid rgb(72 219 203 / 36%);
+  border-radius: 0.875rem;
+  background: #141719;
+  box-shadow: 0 0 8px rgb(72 219 203 / 15%), inset 0 0 6px rgb(72 219 203 / 5%);
+  color: #f1f6f5;
+  font: inherit;
+  font-size: 0.97rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: box-shadow 150ms ease, border-color 150ms ease, background-color 150ms ease;
+}
+
+@media (hover: hover) {
+  .training-goal-card:hover {
+    border-color: rgb(95 245 226 / 64%);
+    background: #171d20;
+    box-shadow: 0 0 12px rgb(72 219 203 / 24%), inset 0 0 8px rgb(72 219 203 / 8%);
+  }
+}
+
+.training-goal-card[aria-pressed="true"] {
+  border-color: #62f5e2;
+  background: #162426;
+  box-shadow: 0 0 16px rgb(84 244 224 / 42%), inset 0 0 10px rgb(84 244 224 / 16%);
+}
+
+.training-goal-card:focus-visible {
+  outline: 2px solid #affff2;
+  outline-offset: 2px;
+}
+
+.training-goal-card__icon {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 1.75rem;
+}
+
+.training-goal-card__label {
+  text-align: center;
+  line-height: 1.35;
+}
+
+.training-goal-card__spacer {
+  width: 2rem;
+  height: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .training-goal-card {
+    transition: none;
+  }
+}

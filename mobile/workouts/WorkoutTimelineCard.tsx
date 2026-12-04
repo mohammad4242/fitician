@@ -54,7 +54,7 @@ export function WorkoutTimelineCard({
       {presentation.state === "ready" ? (
         <>
           <Text style={styles.eyebrow}>برنامه تمرینی</Text>
-          <Text style={styles.title}>برنامه آماده شروع است</Text>
+          <Text style={styles.title}>برنامه‌ات آماده‌ست</Text>
           <PersianDatePicker
             accessibilityLabel="تاریخ شروع برنامه"
             label="تاریخ شروع"
@@ -134,7 +134,7 @@ export function WorkoutTimelineCard({
               تمرین بعدی · جلسه {formatPersianNumber(presentation.nextSession.session_number, { maximumFractionDigits: 0 })}
               {" · "}{formatWorkoutDate(presentation.nextSession.scheduled_date) ?? "تاریخ نامعتبر"}
             </Text>
-          ) : <Text style={styles.body}>همهٔ جلسه‌های این برنامه کامل شده‌اند.</Text>}
+          ) : <Text style={styles.body}>آفرین! همه جلسه‌های این برنامه رو تموم کردی.</Text>}
         </>
       ) : null}
 
@@ -142,7 +142,7 @@ export function WorkoutTimelineCard({
         <>
           <Text style={styles.eyebrow}>برنامه تمرینی</Text>
           <Text style={styles.title}>برنامه فعلی</Text>
-          <Text style={styles.body}>جزئیات روزانهٔ این برنامهٔ قدیمی در دسترس نیست، اما خلاصهٔ هفتگی همچنان فعال است.</Text>
+          <Text style={styles.body}>جزئیات روزانه این برنامه قدیمی در دسترس نیست. هنوز می‌تونی خلاصه هفتگی رو ببینی.</Text>
         </>
       ) : null}
     </Card>

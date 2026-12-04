@@ -12,6 +12,8 @@ it("uses authenticated transport for offers, orders, checkout, and verification"
   });
 
   await api.getOffers();
+  await api.getCheckoutMethods();
+  await api.getPendingCheckouts();
   await api.createOrder({
     client_idempotency_key: "mobile-attempt-1",
     offer_code: "training_4w",
@@ -24,6 +26,8 @@ it("uses authenticated transport for offers, orders, checkout, and verification"
 
   expect(requests).toEqual([
     { method: "GET", path: "/api/v1/billing/offers" },
+    { method: "GET", path: "/api/v1/billing/checkout-methods" },
+    { method: "GET", path: "/api/v1/billing/pending-checkouts" },
     {
       body: { client_idempotency_key: "mobile-attempt-1", offer_code: "training_4w", provider: "fake" },
       method: "POST",

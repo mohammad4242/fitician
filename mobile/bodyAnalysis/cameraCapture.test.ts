@@ -50,10 +50,10 @@ it("keeps capture failures user-safe and does not expose native details", () => 
 
 it("resolves backend body-photo failures by code instead of HTTP status", () => {
   expect(bodyPhotoUploadErrorMessage(new ApiError(409, "private state detail", null, "BODY_PHOTO_SESSION_STATE_INVALID"))).toBe(
-    "وضعیت این نشست تغییر کرده است. آن را دوباره باز کنید.",
+    "وضعیت این جلسه عکس عوض شده. دوباره بازش کن.",
   );
   expect(bodyPhotoUploadErrorMessage(new ApiError(503, "provider secret", null, "BODY_ANALYSIS_PROVIDER_UNAVAILABLE"))).toBe(
-    "تحلیل بدن فعلاً در دسترس نیست. بعداً دوباره تلاش کنید.",
+    "فعلاً نمی‌تونیم تحلیل بدن رو انجام بدیم. بعداً دوباره امتحان کن.",
   );
 });
 

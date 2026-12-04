@@ -205,7 +205,7 @@ describe("profile route matrix", () => {
       renderRoute(path);
 
       expect(
-        await screen.findByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" }),
+        await screen.findByRole("heading", { name: "سلام، خوش اومدی!" }),
       ).toBeInTheDocument();
     },
   );
@@ -216,9 +216,9 @@ describe("profile route matrix", () => {
     renderRoute("/onboarding");
 
     expect(
-      await screen.findByRole("heading", { name: "تو چه زمینه‌ای به کمک نیاز داری؟" }),
+      await screen.findByRole("heading", { name: "سلام، خوش اومدی!" }),
     ).toBeInTheDocument();
-    expect(screen.getByText("پیشنهاد فیتیشن")).toBeInTheDocument();
+    expect(screen.getByText("پیشنهاد فیتیشن برای تو")).toBeInTheDocument();
   });
 
   it.each(["/onboarding", "/login"])(

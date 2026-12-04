@@ -45,7 +45,7 @@ const technicalContracts: readonly TextContract[] = [
   { align: "center", file: "../exercises/ExerciseCatalogScreen.tsx", style: "removeFilterGlyph" },
   { align: "center", file: "../exercises/ExerciseDetailScreen.tsx", style: "instructionNumber" },
   { align: "center", file: "../exercises/ExerciseMediaCarousel.tsx", style: "indicatorText" },
-  { align: "right", file: "../home/NutritionSummaryCard.tsx", style: "calorieValue" },
+  { align: "auto", file: "../home/NutritionSummaryCard.tsx", style: "calorieValue" },
   { align: "center", file: "../nutrition/NutritionDualMetricRing.tsx", style: "label" },
   { align: "center", file: "../nutrition/NutritionDualMetricRing.tsx", style: "value" },
   { align: "left", file: "../nutrition/NutritionScienceDetails.tsx", style: "metadataValue" },
@@ -105,7 +105,9 @@ it("keeps technical and numeric values LTR without changing their RTL container"
   for (const contract of technicalContracts) {
     const source = await readFile(new URL(contract.file, import.meta.url), "utf8");
     const style = extractStyleBlock(source, contract.style);
-    expect(style, `${contract.file} ${contract.style}`).toContain(`textAlign: "${contract.align}"`);
+    const hasAlignment = style.includes(`textAlign: "${contract.align}"`)
+      || (contract.align === "auto" && style.includes("...RTL_TEXT"));
+    expect(hasAlignment, `${contract.file} ${contract.style} alignment`).toBe(true);
     expect(style, `${contract.file} ${contract.style}`).toContain('writingDirection: "ltr"');
   }
 });

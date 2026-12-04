@@ -234,3 +234,27 @@ it("uses a compatible persisted draft before rebuilding from remote profile stat
   expect(controller.getState()).toEqual(storedState);
   expect(api.getSharedProfile).not.toHaveBeenCalled();
 });
+
+it("starts at product_mode when remote status has only a selected mode and no shared profile answers", async () => {
+  const api = fakeApi();
+  const modeOnlyStored: OnboardingState = {
+    schema_version: 1,
+    mode: "training",
+    step: "shared_profile",
+    revision: 1,
+    shared: null,
+    training: null,
+    safety: null,
+    structuredExercise: null,
+    nutritionBasics: null,
+    nutrition: null,
+  };
+  const store = fakeStore({ status: "valid", savedAt: 1_000, state: modeOnlyStored });
+  vi.mocked(api.getProfileStatus).mockResolvedValue(profileStatus("shared_profile_incomplete", "training"));
+
+  const controller = await initialized(api, store);
+
+  expect(controller.getState().step).toBe("product_mode");
+  expect(controller.getState().mode).toBeNull();
+  expect(store.clear).toHaveBeenCalledOnce();
+});

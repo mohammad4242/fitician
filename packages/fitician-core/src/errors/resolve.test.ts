@@ -205,7 +205,7 @@ describe("resolveAppError", () => {
   });
 
   it.each([
-    ["WORKOUT_GENERATION_IN_PROGRESS", "ساخت برنامه تمرینی در حال انجام است"],
+    ["WORKOUT_GENERATION_IN_PROGRESS", "داریم برنامه تمرینی‌ات رو می‌سازیم"],
     ["BODYWEIGHT_PULL_UP_BAR_REQUIRED", "میله بارفیکس"],
     ["WORKOUT_REPLACEMENT_NOT_ALLOWED", "حرکت جایگزین"],
   ])("resolves workout workflow code %s from the shared catalog", (code, expected) => {

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import type { PropsWithChildren } from "react";
 
 jest.mock("@tanstack/react-query", () => ({ useQuery: jest.fn() }));
 jest.mock("expo-router", () => ({ useRouter: jest.fn() }));
@@ -151,15 +152,19 @@ function resolved<T>(value: T) {
   return jest.fn<() => Promise<T>>().mockResolvedValue(value);
 }
 
-function renderHome() {
-  return render(
+function HomeTestProvider({ children }: PropsWithChildren) {
+  return (
     <SafeAreaProvider initialMetrics={{
       frame: { height: 800, width: 400, x: 0, y: 0 },
       insets: { bottom: 0, left: 0, right: 0, top: 0 },
     }}>
-      <MemberHomeScreen />
-    </SafeAreaProvider>,
+      {children}
+    </SafeAreaProvider>
   );
+}
+
+function renderHome() {
+  return render(<MemberHomeScreen />, { wrapper: HomeTestProvider });
 }
 
 beforeEach(() => {
@@ -300,16 +305,23 @@ test("shows a ready-to-start workout program on Home", () => {
 
   renderHome();
 
-  expect(screen.getByText("برنامه آماده شروع است")).toBeTruthy();
+  expect(screen.getByText("برنامه‌ات آماده‌ست")).toBeTruthy();
   expect(screen.getByRole("button", { name: "شروع برنامه" })).toBeTruthy();
 });
 
-test("uses timeline targets and absolute nutrition day eight on Home", () => {
+test("keeps all active day-eight goals while the logged intake query changes", () => {
   mockTimeline = {
     local_date: "2026-09-13",
     nutrition: {
       absolute_day_number: 8,
-      nutrient_totals: { energy_kcal: 2_100, protein_g: 140, total_fat_g: 65 },
+      effective_today: {
+        absolute_day_number: 8,
+        day_id: "day-one",
+        nutrient_totals: { energy_kcal: 2622, protein_g: 150, carbohydrate_g: 290, total_fat_g: 78 },
+        pattern_day_index: 0,
+        plan_id: "nutrition-plan-1",
+        start_date: "2026-09-06",
+      },
       pattern_day_index: 0,
       plan_id: "nutrition-plan-1",
       start_date: "2026-09-06",
@@ -317,20 +329,40 @@ test("uses timeline targets and absolute nutrition day eight on Home", () => {
     },
     workout: { completed_sessions: 0, state: "no_plan", total_sessions: 0 },
   };
+  let actualCalories: number | undefined;
   mockUseQuery.mockImplementation(({ queryKey }) => {
     const key = queryKey as readonly unknown[];
     if (key[0] === "profile") return queryResult({ display_name: "مریم" });
     if (key[0] === "program-timeline") return queryResult(mockTimeline);
     if (key[0] === "workouts") return queryResult(null);
     if (key[1] === "plan") return queryResult({ ...nutritionPlan, id: "nutrition-plan-1" });
-    if (key[1] === "estimate") return queryResult(null);
-    return queryResult(dailyTracking);
+    if (key[1] === "estimate") return queryResult({ targets: { tdee: { preferred: 3049 } } });
+    return queryResult({
+      ...dailyTracking,
+      entry_date: "2026-09-13",
+      actual_totals: actualCalories === undefined ? {} : { energy_kcal: actualCalories },
+      entries: actualCalories === undefined ? [] : [{ id: "logged-food" }],
+      data_status: actualCalories === undefined ? "insufficient_data" : "sufficient",
+    });
   });
 
-  renderHome();
+  const view = renderHome();
 
-  expect(screen.getByText("۲٬۱۰۰")).toBeTruthy();
+  for (const value of ["۲٬۶۲۲", "۱۵۰ g", "۲۹۰ g", "۷۸ g", "۳٬۰۴۹", "کالری مورد نیاز فعلی"]) {
+    expect(screen.getByText(value)).toBeTruthy();
+  }
+  expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" }).props.accessibilityValue.now).toBe(0);
   expect(screen.getByText("امروز · روز ۸ برنامه")).toBeTruthy();
+
+  actualCalories = 1311;
+  view.rerender(<MemberHomeScreen />);
+  expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" }).props.accessibilityValue.now).toBe(50);
+  expect(screen.getByText(/ثبت‌شده: ۱٬۳۱۱/)).toBeTruthy();
+
+  actualCalories = undefined;
+  view.rerender(<MemberHomeScreen />);
+  expect(screen.getByRole("progressbar", { name: "پیشرفت کالری امروز" }).props.accessibilityValue.now).toBe(0);
+  expect(screen.getByText("۱۵۰ g")).toBeTruthy();
 });
 
 test("keeps Home targets on the effective plan during a future nutrition handoff", () => {
@@ -374,7 +406,7 @@ test("keeps Home targets on the effective plan during a future nutrition handoff
   renderHome();
 
   expect(screen.getByText("۲٬۲۰۰")).toBeTruthy();
-  expect(screen.queryByText("۱۵۰g")).toBeNull();
+  expect(screen.getByText("۱۵۰ g")).toBeTruthy();
   expect(screen.queryByText("۳٬۰۰۰")).toBeNull();
 });
 
@@ -423,7 +455,7 @@ test("previews a pending workout when no active plan exists", () => {
   expect(screen.getByRole("button", { name: "مشاهده برنامه" })).toBeTruthy();
 });
 
-test("shows a locked workout card instead of implying generation is available to free members", () => {
+test("links free members to the workout page to generate a preview", () => {
   workoutEntitled = false;
   mockUseQuery.mockImplementation(({ queryKey }) => {
     const key = queryKey as readonly unknown[];
@@ -437,9 +469,8 @@ test("shows a locked workout card instead of implying generation is available to
 
   renderHome();
 
-  expect(screen.getByText("دسترسی لازم است")).toBeTruthy();
-  expect(screen.getByText("برنامه‌ای وجود ندارد؛ ساخت برنامه با دسترسی فعلی ممکن نیست.")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "مشاهده وضعیت دسترسی" })).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "مشاهده برنامه" }));
+  expect(mockPush).toHaveBeenCalledWith("/member/workouts");
 });
 
 test("locks the body analysis quick action while keeping the action visible", () => {

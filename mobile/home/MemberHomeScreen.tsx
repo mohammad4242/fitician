@@ -59,7 +59,6 @@ export function MemberHomeScreen() {
   const hasTraining = productMode === null || productMode === "training" || productMode === "both";
   const hasNutrition = productMode === "nutrition" || productMode === "both";
   const entitlementStateReady = entitlements.snapshot !== null && !entitlements.loading;
-  const canGenerateWorkout = entitlementStateReady && entitlements.hasEntitlement("training.plan.generate");
   const bodyAnalysisAccessState = resolveBodyAnalysisAccessState(
     entitlements.loading || (entitlements.snapshot === null && entitlements.error === null),
     entitlementStateReady && entitlements.hasEntitlement("body_analysis.run"),
@@ -168,7 +167,8 @@ export function MemberHomeScreen() {
     .some((state) => state.status === "error");
   const nutritionErrorMessage = [nutritionPlanState, nutritionEstimateState, trackingState]
     .find((state) => state.status === "error");
-  const summary = nutritionSummary(nutritionPlan, nutritionEstimate, tracking, today, timeline?.nutrition);
+  const fullNutritionAccess = auth.user?.is_admin === true || entitlements.hasEntitlement("nutrition.plan.generate");
+  const summary = nutritionSummary(nutritionPlan, nutritionEstimate, tracking, today, timeline?.nutrition, fullNutritionAccess);
   const waitingForPendingWorkout = activeWorkoutState.status === "empty" && (
     workoutHistoryQuery.isPending
     || (pendingWorkoutPlanId !== null && pendingWorkoutQuery.isPending)
@@ -184,28 +184,23 @@ export function MemberHomeScreen() {
     : pendingWorkoutQuery.isError
       ? mobileRequestErrorMessage(
         pendingWorkoutQuery.error,
-        "دریافت برنامه تمرینی انجام نشد.",
+        "این بار نتونستیم برنامه‌ات رو بگیریم. دوباره امتحان کن.",
         { audience: "member", context: "workout" },
       )
       : workoutHistoryQuery.isError
         ? mobileRequestErrorMessage(
           workoutHistoryQuery.error,
-          "دریافت برنامه تمرینی انجام نشد.",
+          "این بار نتونستیم برنامه‌ات رو بگیریم. دوباره امتحان کن.",
           { audience: "member", context: "workout" },
         )
         : null;
-  const resolvedWorkoutState: WorkoutHomeState = pendingWorkoutPlan !== undefined
+  const workoutState: WorkoutHomeState = pendingWorkoutPlan !== undefined
     ? "pending"
     : waitingForPendingWorkout
       ? "loading"
       : pendingWorkoutFailed
         ? "error"
         : resolveWorkoutState(activeWorkoutState);
-  const workoutState: WorkoutHomeState = entitlementStateReady
-    && !canGenerateWorkout
-    && resolvedWorkoutState === "empty"
-    ? "locked"
-    : resolvedWorkoutState;
   const displayName = sharedProfileQuery.data?.display_name?.trim()
     || snapshot.session.user?.email?.split("@", 1)[0]
     || "دوست";
@@ -223,7 +218,7 @@ export function MemberHomeScreen() {
         >
           <Text style={styles.avatarText}>{avatar}</Text>
         </Pressable>}
-        supportingText="برای امروز آماده‌ای؟"
+        supportingText="آماده‌ای شروع کنیم؟"
         title={`سلام، ${displayName}`}
       />
 
@@ -282,10 +277,10 @@ export function MemberHomeScreen() {
       />
 
       {hasTraining && workoutState === "error" ? (
-        <Text style={styles.supportingText}>برای تلاش دوباره، بخش تمرین را باز کن.</Text>
+        <Text style={styles.supportingText}>برای امتحان دوباره، بخش تمرین رو باز کن.</Text>
       ) : null}
       {hasTraining && workoutState === "offline" ? (
-        <Text style={styles.offlineText}>اتصال اینترنت برقرار نیست؛ داده‌های ذخیره‌شده را می‌بینی.</Text>
+        <Text style={styles.offlineText}>الان آفلاینی. آخرین اطلاعات ذخیره‌شده رو می‌بینی.</Text>
       ) : null}
     </Screen>
   );

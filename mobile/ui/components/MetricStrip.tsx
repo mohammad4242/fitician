@@ -1,11 +1,12 @@
 import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { fiticianTokens } from "../tokens";
-import { RTL_ROW, RTL_TEXT } from "../rtl";
+import { LTR_CENTER_TEXT, RTL_CENTER_TEXT, RTL_ROW } from "../rtl";
 
 export interface MetricStripItem {
   readonly accent?: string;
   readonly label: string;
+  readonly unit?: string;
   readonly value: string;
 }
 
@@ -18,10 +19,13 @@ export function MetricStrip({ items, style }: MetricStripProps) {
   return (
     <View style={[styles.strip, RTL_ROW, style]}>
       {items.map((item, index) => (
-        <View key={`${item.label}-${index}`} style={[styles.item, index > 0 && styles.divided]}>
+        <View key={item.label} style={[styles.item, index > 0 && styles.divided]}>
+          <Text style={styles.label}>{item.label}</Text>
           {item.accent ? <View style={[styles.dot, { backgroundColor: item.accent }]} /> : null}
-          <Text numberOfLines={1} style={styles.value}>{item.value}</Text>
-          <Text numberOfLines={1} style={styles.label}>{item.label}</Text>
+          <Text adjustsFontSizeToFit minimumFontScale={0.8} numberOfLines={1} style={styles.value}>
+            {item.value}
+            {item.unit ? <Text style={styles.unit}>{`\u00a0${item.unit}`}</Text> : null}
+          </Text>
         </View>
       ))}
     </View>
@@ -30,8 +34,8 @@ export function MetricStrip({ items, style }: MetricStripProps) {
 
 const styles = StyleSheet.create({
   divided: {
-    borderRightColor: fiticianTokens.colors.line,
-    borderRightWidth: 1,
+    borderStartColor: fiticianTokens.colors.line,
+    borderStartWidth: 1,
   },
   dot: {
     borderRadius: fiticianTokens.radii.pill,
@@ -41,17 +45,17 @@ const styles = StyleSheet.create({
   item: {
     alignItems: "center",
     flex: 1,
-    gap: 3,
+    gap: fiticianTokens.spacing[1],
     minWidth: 0,
-    paddingHorizontal: fiticianTokens.spacing[2],
+    paddingHorizontal: 6,
     paddingVertical: fiticianTokens.spacing[3],
   },
   label: {
-    ...RTL_TEXT,
+    ...RTL_CENTER_TEXT,
     color: fiticianTokens.colors.muted,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: 10,
-    textAlign: "center",
+    fontSize: fiticianTokens.typography.fontSize.xs,
+    lineHeight: 17,
   },
   strip: {
     backgroundColor: fiticianTokens.colors.surfaceSubtle,
@@ -61,11 +65,16 @@ const styles = StyleSheet.create({
     overflow: "hidden",
   },
   value: {
-    ...RTL_TEXT,
+    ...LTR_CENTER_TEXT,
     color: fiticianTokens.colors.ink,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
-    fontSize: fiticianTokens.typography.fontSize.sm,
-    fontWeight: fiticianTokens.typography.fontWeight.bold,
-    textAlign: "center",
+    fontSize: fiticianTokens.typography.fontSize.lg,
+    fontVariant: ["tabular-nums"],
+    fontWeight: fiticianTokens.typography.fontWeight.extraBold,
+  },
+  unit: {
+    color: fiticianTokens.colors.muted,
+    fontSize: fiticianTokens.typography.fontSize.xs,
+    fontWeight: fiticianTokens.typography.fontWeight.medium,
   },
 });

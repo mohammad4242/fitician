@@ -1,13 +1,16 @@
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.auth.models import User
-from app.nutrition.calendar import archive_superseded_future_nutrition_successors
+from app.nutrition.calendar import (
+    archive_superseded_future_nutrition_successors,
+    set_nutrition_plan_started,
+)
 from app.nutrition.enums import (
     NutritionPlanLifecycleStatus,
     NutritionPlanReviewStatus,
@@ -163,11 +166,7 @@ def start_nutrition_plan(
     should_start = _ensure_startable_lifecycle(plan, start_date)
 
     if should_start:
-        plan.start_date = start_date
-        plan.started_at = reference
-        plan.lifecycle_status = NutritionPlanLifecycleStatus.ACTIVE
-        for day in plan.days:
-            day.plan_date = start_date + timedelta(days=day.day_index)
+        set_nutrition_plan_started(plan, start_date=start_date, started_at=reference)
         _persist_timezone(db, user_id=user_id, timezone_name=timezone_name)
         record_activity(
             db,

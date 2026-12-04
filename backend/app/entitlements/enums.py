@@ -27,10 +27,12 @@ class GrantSource(StrEnum):
 
 
 class EntitlementCode(StrEnum):
+    TRAINING_PLAN_PREVIEW = "training.plan.preview"
     TRAINING_PLAN_GENERATE = "training.plan.generate"
     TRAINING_CYCLE_MANAGE = "training.cycle.manage"
     TRAINING_COACH_REVIEW = "training.coach_review"
 
+    NUTRITION_PLAN_PREVIEW = "nutrition.plan.preview"
     NUTRITION_PLAN_GENERATE = "nutrition.plan.generate"
     NUTRITION_PLAN_MANAGE = "nutrition.plan.manage"
     NUTRITION_FOOD_PHOTO_ANALYZE = "nutrition.food_photo.analyze"

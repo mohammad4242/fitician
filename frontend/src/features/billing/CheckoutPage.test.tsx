@@ -67,7 +67,7 @@ it("creates an order from the selected offer and starts provider checkout", asyn
   );
 
   expect(await screen.findByText("800000T")).toBeInTheDocument();
-  await user.click(await screen.findByRole("button", { name: "ادامه به پرداخت" }));
+  await user.click(await screen.findByRole("button", { name: "برو به پرداخت" }));
 
   expect(billingApi.createOrder).toHaveBeenCalledWith({
     offer_code: "training_4w",
@@ -84,7 +84,7 @@ it("does not offer checkout when the server has no enabled method", async () => 
   render(<MemoryRouter initialEntries={["/billing/checkout/training_4w"]}><Routes>
     <Route path="/billing/checkout/:offerCode" element={<CheckoutPage />} />
   </Routes></MemoryRouter>);
-  await waitFor(() => expect(screen.getByRole("button", {name: "ادامه به پرداخت"})).toBeDisabled());
+  await waitFor(() => expect(screen.getByRole("button", {name: "برو به پرداخت"})).toBeDisabled());
   expect(billingApi.createOrder).not.toHaveBeenCalled();
 });
 
@@ -95,11 +95,11 @@ it("retains the purchase identity across a checkout page reload", async () => {
     <Route path="/billing/result" element={<span>checkout-placeholder</span>} />
   </Routes></MemoryRouter>;
   const first = render(page());
-  await user.click(await screen.findByRole("button", {name: "ادامه به پرداخت"}));
+  await user.click(await screen.findByRole("button", {name: "برو به پرداخت"}));
   await screen.findByText("checkout-placeholder");
   first.unmount();
   render(page());
-  await user.click(await screen.findByRole("button", {name: "ادامه به پرداخت"}));
+  await user.click(await screen.findByRole("button", {name: "برو به پرداخت"}));
   await screen.findByText("checkout-placeholder");
   expect(billingApi.createOrder.mock.calls[0][0].client_idempotency_key).toBe(billingApi.createOrder.mock.calls[1][0].client_idempotency_key);
 });

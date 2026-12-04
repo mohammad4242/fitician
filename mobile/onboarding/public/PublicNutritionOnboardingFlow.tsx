@@ -35,6 +35,7 @@ export interface PublicNutritionOnboardingFlowProps {
   readonly onBack: () => void;
   readonly onComplete: (answers: PublicNutritionAnswers) => void;
   readonly onRegisterBack?: (handler: () => void) => () => void;
+  readonly onTrainingQuestionChange?: (question: string) => void;
   readonly state: OnboardingState;
 }
 
@@ -138,6 +139,7 @@ export function PublicNutritionOnboardingFlow({
   onBack,
   onComplete,
   onRegisterBack,
+  onTrainingQuestionChange,
   state,
 }: PublicNutritionOnboardingFlowProps) {
   const [phase, setPhase] = useState<NutritionPhase>("training");
@@ -197,7 +199,7 @@ export function PublicNutritionOnboardingFlow({
   function finishPreAccount() {
     const normalizedBudget = normalizeOnboardingDigits(budget.trim());
     if (normalizedBudget === "" || !/\d/u.test(normalizedBudget) || !Number.isFinite(tomanToIrr(normalizedBudget))) {
-      setBudgetError("بودجه ماهانه غذا را وارد کن.");
+      setBudgetError("بودجه ماهانه غذات رو بنویس.");
       setQuestion("budget");
       return;
     }
@@ -223,6 +225,12 @@ export function PublicNutritionOnboardingFlow({
     else setQuestion("budget");
   }
 
+  useEffect(() => {
+    if (phase !== "training" || mode !== "both") {
+      onTrainingQuestionChange?.("other");
+    }
+  }, [mode, onTrainingQuestionChange, phase]);
+
   if (phase === "training") {
     if (mode === "both") {
       return (
@@ -230,6 +238,7 @@ export function PublicNutritionOnboardingFlow({
           onBack={onBack}
           onChange={updateTraining}
           onComplete={completeTraining}
+          onQuestionChange={onTrainingQuestionChange}
           onRegisterBack={onRegisterBack}
           values={trainingValues}
         />
@@ -248,10 +257,10 @@ export function PublicNutritionOnboardingFlow({
 
   const activeStage = question === "conditions" ? 0 : question === "dietary" ? 2 : 1;
   const title = {
-    activity: "میزان فعالیت روزانه‌ات چقدر است؟",
-    budget: "بودجه ماهانه غذای تو چقدر است؟",
-    conditions: "آیا شرایط پزشکی مشخصی داری؟",
-    dietary: "چه سبک غذایی را ترجیح می‌دهی؟",
+    activity: "روزت معمولاً چقدر پرتحرکه؟",
+    budget: "ماهی چقدر برای غذا کنار می‌ذاری؟",
+    conditions: "بیماری یا مشکل پزشکی خاصی داری؟",
+    dietary: "معمولاً چه سبک غذایی‌ای داری؟",
   }[question];
   const progressIndex = ["conditions", "activity", "budget", "dietary"].indexOf(question);
 
@@ -265,7 +274,7 @@ export function PublicNutritionOnboardingFlow({
         />
       ) : undefined}
       onBack={handleBack}
-      progressLabel={`سؤال ${progressIndex + 1} از 4`}
+      progressLabel={`سؤال ${formatPersianNumber(progressIndex + 1)} از ۴`}
       question={progressIndex}
       onRegisterBack={onRegisterBack}
       stageLabel="بخش‌های تغذیه"
@@ -309,7 +318,7 @@ export function PublicNutritionOnboardingFlow({
       {question === "budget" ? (
         <TextField
           error={budgetError ?? undefined}
-          hint="بودجه شخصی خودت را فقط به تومان وارد کن."
+          hint="بودجه غذای خودت رو به تومان بنویس."
           inputMode="numeric"
           keyboardType="number-pad"
           label="بودجه ماهانه غذا (تومان)"
@@ -416,11 +425,11 @@ function PublicNutritionExerciseQuestions({
   return (
     <PublicQuestionFrame
       activeStage={0}
-      description="فقط همین اطلاعات برای جلوگیری از دوباره‌شماری انرژی لازم است."
+      description="این جواب‌ها کمک می‌کنن انرژی تمرینت رو دوبار حساب نکنیم."
       hideStageTrack
       onBack={back}
       onRegisterBack={onRegisterBack}
-      progressLabel={`تمرین ${index + 1} از ${questions.length}`}
+      progressLabel={`تمرین ${formatPersianNumber(index + 1)} از ${formatPersianNumber(questions.length)}`}
       question={index}
       stageLabel="بخش تمرین تغذیه"
       stages={[]}
@@ -526,17 +535,17 @@ function PublicNutritionExerciseQuestions({
           ))}
         </View>
       ) : null}
-      {blocked ? <Text accessibilityRole="alert" style={styles.error}>برای این هدف باید هدفت را تغییر بدهی یا مسیر تمرینی را انتخاب کنی.</Text> : null}
+      {blocked ? <Text accessibilityRole="alert" style={styles.error}>برای ادامه، یه هدف دیگه یا مسیر تمرین رو انتخاب کن.</Text> : null}
     </PublicQuestionFrame>
   );
 }
 
 function exerciseTitle(question: ExerciseQuestion): string {
   return {
-    days: "چند روز در هفته تمرین می‌کنی؟",
-    duration: "هر جلسه معمولاً چقدر طول می‌کشد؟",
-    intensity: "شدت معمول تمرینت چقدر است؟",
-    trains: "در حال حاضر تمرین منظم داری؟",
-    type: "نوع اصلی تمرینت چیست؟",
+    days: "معمولاً هفته‌ای چند روز تمرین می‌کنی؟",
+    duration: "هر جلسه معمولاً چقدر طول می‌کشه؟",
+    intensity: "معمولاً چقدر پرفشار تمرین می‌کنی؟",
+    trains: "این روزها منظم تمرین می‌کنی؟",
+    type: "بیشتر چه جور تمرینی می‌کنی؟",
   }[question];
 }

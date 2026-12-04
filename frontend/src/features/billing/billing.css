@@ -353,3 +353,75 @@
   .billing-feature-toggle__chevron,
   .billing-package-card__cta { animation: none; transition: none; }
 }
+
+.fitician-plan-picker {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  width: min(58rem, calc(100vw - 3rem));
+  max-width: none;
+  max-height: min(88dvh, 58rem);
+  border-radius: 1.5rem;
+  color: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.fitician-plan-picker::backdrop {
+  background: rgb(0 0 0 / 72%);
+}
+
+.fitician-plan-picker__surface {
+  position: relative;
+  min-height: 0;
+  background: #10191a;
+  border: 1px solid rgb(136 198 193 / 24%);
+  border-radius: inherit;
+  animation: fitician-picker-in 170ms ease-out;
+}
+
+.fitician-plan-picker__surface .billing-pricing {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 3rem clamp(1rem, 3vw, 2rem) 1.5rem;
+}
+
+.fitician-plan-picker__close {
+  position: absolute;
+  inset-block-start: .4rem;
+  inset-inline-end: .4rem;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: transparent;
+  color: #a7c3c0;
+  border-radius: 50%;
+  font-size: 1.35rem;
+  cursor: pointer;
+}
+
+.fitician-plan-picker__close:hover,
+.fitician-plan-picker__close:focus-visible {
+  background: rgb(146 222 213 / 12%);
+  color: #e2fbf8;
+}
+
+@keyframes fitician-picker-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 640px) {
+  .fitician-plan-picker {
+    margin: auto 0 0;
+    width: 100%;
+    max-height: 90dvh;
+    border-radius: 1.4rem 1.4rem 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fitician-plan-picker__surface { animation: none; }
+}

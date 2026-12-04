@@ -8,6 +8,7 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.entitlements.plan_preview import NUTRITION, has_full_plan_access
 from app.nutrition.calendar import nutrition_pattern_day_index
 from app.nutrition.estimate_service import create_estimate
 from app.nutrition.models import (
@@ -60,7 +61,7 @@ def adherence_history(db: Session, user_id: UUID, start: date, end: date) -> dic
             plan.id: plan
             for plan in db.scalars(
                 select(NutritionWeeklyPlan)
-                .where(NutritionWeeklyPlan.id.in_(plan_ids))
+                .where(NutritionWeeklyPlan.user_id == user_id, NutritionWeeklyPlan.id.in_(plan_ids))
                 .options(
                     selectinload(NutritionWeeklyPlan.days).selectinload(
                         NutritionWeeklyPlanDay.meals
@@ -71,6 +72,7 @@ def adherence_history(db: Session, user_id: UUID, start: date, end: date) -> dic
         if plan_ids
         else {}
     )
+    preview = not has_full_plan_access(db, user_id, NUTRITION)
     days: list[dict[str, object]] = []
     current = start
     while current <= end:
@@ -90,7 +92,7 @@ def adherence_history(db: Session, user_id: UUID, start: date, end: date) -> dic
         )
         planned: dict[str, Decimal] = {}
         meal_count = 0
-        if plan is not None:
+        if plan is not None and (not preview or current == plan.start_date):
             index = nutrition_pattern_day_index(plan.start_date, current)
             plan_day = next((row for row in plan.days if row.day_index == index), None)
             if plan_day:

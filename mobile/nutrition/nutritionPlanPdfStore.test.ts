@@ -60,6 +60,14 @@ const fileSystem = vi.hoisted(() => {
     Paths: { document: { uri: "file:///document" } },
   };
 });
+const android = vi.hoisted(() => ({
+  getContentUriAsync: vi.fn(async () => "content://fitician/authorized-plan"),
+  startActivityAsync: vi.fn(async () => ({ resultCode: 0 })),
+}));
+
+vi.mock("react-native", () => ({ Linking: { openURL: vi.fn() }, Platform: { OS: "android" } }));
+vi.mock("expo-file-system/legacy", () => ({ getContentUriAsync: android.getContentUriAsync }));
+vi.mock("expo-intent-launcher", () => ({ startActivityAsync: android.startActivityAsync }));
 
 vi.mock("expo-crypto", () => ({
   randomUUID: vi.fn(() => "temporary-nutrition-pdf-id"),
@@ -87,7 +95,7 @@ const pdf: BinaryDownload = {
 };
 
 it("stores nutrition PDFs atomically and restores them after a new store instance", async () => {
-  const first = new ExpoNutritionPlanPdfStore();
+  const first = new ExpoNutritionPlanPdfStore("member-1");
 
   await expect(first.save("plan-1", pdf)).resolves.toMatchObject({
     byteSize: 4,
@@ -102,18 +110,40 @@ it("stores nutrition PDFs atomically and restores them after a new store instanc
   expect(temporary?.write).toHaveBeenCalledWith(pdf.bytes);
   expect(temporary?.move).toHaveBeenCalledWith(destination, { overwrite: true });
 
-  const second = new ExpoNutritionPlanPdfStore();
+  const second = new ExpoNutritionPlanPdfStore("member-1");
   await expect(second.get("plan-1")).resolves.toMatchObject({
     fileName: "fitician-nutrition-plan-plan-1.pdf",
     planId: "plan-1",
   });
+  await expect(new ExpoNutritionPlanPdfStore("member-2").get("plan-1")).resolves.toBeNull();
 });
 
 it("rejects invalid nutrition PDF downloads and clears persistent files", async () => {
-  const store = new ExpoNutritionPlanPdfStore();
+  const store = new ExpoNutritionPlanPdfStore("member-1");
 
   await expect(store.save("plan-1", { ...pdf, bytes: new Uint8Array() })).rejects.toThrow("empty");
   await expect(store.save("plan-1", { ...pdf, contentType: "image/jpeg" })).rejects.toThrow("PDF");
   await store.clear();
   expect(fileSystem.directories.at(-1)?.delete).toHaveBeenCalledOnce();
+});
+
+it("opens an authorized file using a read-only Android content URI", async () => {
+  const store = new ExpoNutritionPlanPdfStore("member-1");
+  const file = await store.save("plan-1", pdf);
+
+  await store.open(file, () => true);
+
+  expect(android.getContentUriAsync).toHaveBeenCalledWith(file.uri);
+  expect(android.startActivityAsync).toHaveBeenCalledWith("android.intent.action.VIEW", {
+    data: "content://fitician/authorized-plan", flags: 1, type: "application/pdf",
+  });
+});
+
+it("does not give a PDF reader the file if the member session changes during URI conversion", async () => {
+  const store = new ExpoNutritionPlanPdfStore("member-1");
+  const file = await store.save("plan-1", pdf);
+
+  await store.open(file, () => false);
+
+  expect(android.startActivityAsync).not.toHaveBeenCalled();
 });

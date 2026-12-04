@@ -77,7 +77,7 @@ it("uses the web-like workout page hierarchy without cinematic overview componen
   expect(source).toContain('testID={`workout-plan-view-${plan.id}`}');
   expect(source).toContain("GenerationMethodSelector");
   expect(source).toContain("SegmentedControl");
-  expect(source).toContain("چه کسی برنامه‌ات را بنویسد؟");
+  expect(source).toContain("می‌خوای برنامه‌ات چطور ساخته بشه؟");
   expect(source).toContain("هوش مصنوعی");
   expect(source).toContain("موتور داخلی");
   expect(source).toContain("برنامه هفتگی");
@@ -285,7 +285,7 @@ it("keeps session duration compact and removes only stale informational notices"
   expect(source).not.toContain("برای هر جلسه");
   expect(source).not.toContain("این برنامه از حافظهٔ آفلاین خوانده شده و ممکن است تازه‌ترین نسخه نباشد.");
   expect(source).not.toContain("اطلاعات این برنامه قدیمی است؛ قبل از اجرا وضعیت آنلاین را بررسی کن.");
-  expect(source).toContain("اتصال اینترنت برقرار نیست؛ آخرین برنامهٔ ذخیره‌شده نمایش داده می‌شود.");
+  expect(source).toContain("الان آفلاینی. آخرین نسخه ذخیره‌شده برنامه‌ات رو می‌بینی.");
 });
 
 it("keeps video preview separate from the exercise detail action", async () => {
@@ -338,7 +338,7 @@ it("keeps executable replacement inline and blocks non-executable submission", a
 
   expect(source).toContain("<WorkoutExerciseReplacementFlow item={exercise}");
   expect(source).not.toContain("replacementRequest");
-  expect(source).toContain("canReplace={executable && !pending}");
+  expect(source).toContain("canReplace={executable && !pending && !plan.is_preview}");
   expect(source).toContain("!canReplace && alternativesExpanded");
   expect(source).toContain("setAlternativesExpanded");
   expect(source).toContain("onOpenAlternative");

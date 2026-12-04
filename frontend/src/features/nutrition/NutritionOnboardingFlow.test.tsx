@@ -85,7 +85,7 @@ async function renderExistingNutrition(
       onComplete={vi.fn()}
     />,
   );
-  await screen.findByRole("heading", { name: "اطلاعات تغذیه‌ای" });
+  await screen.findByRole("heading", { name: "اطلاعات تغذیه" });
 }
 
 beforeEach(async () => {
@@ -144,7 +144,7 @@ it("asks training status and medical questions before account creation", async (
   await user.type(await screen.findByLabelText("Height (centimeters)"), "165");
   await user.type(screen.getByLabelText("Current weight (kilograms)"), "62.5");
   await user.click(screen.getByRole("button", { name: "Continue" }));
-  await user.click(await screen.findByRole("button", { name: "Fat loss 🔥" }));
+  await user.click(await screen.findByRole("button", { name: "Fat loss" }));
   await user.click(await screen.findByRole("button", { name: "I do not train" }));
 
   expect(await screen.findByRole("heading", { name: "Do you have any medical conditions?" })).toBeInTheDocument();
@@ -154,22 +154,22 @@ async function completeSharedQuestions(
   user: ReturnType<typeof userEvent.setup>,
   expectTransition = true,
 ) {
-  await user.type(screen.getByLabelText("نام نمایشی"), "سارا");
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), "سارا");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - روز" }), "25");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - ماه" }), "2");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - سال" }), "1379");
+  await user.click(screen.getByRole("option", { name: "۲۵" }));
+  await user.click(screen.getByRole("option", { name: "اردیبهشت" }));
+  await user.click(screen.getByRole("option", { name: "۱۳۷۹" }));
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "زن" }));
-  await user.type(await screen.findByLabelText("قد (سانتی‌متر)"), "165");
-  await user.type(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "62.5");
+  await user.type(await screen.findByLabelText("قد"), "165");
+  await user.type(screen.getByLabelText("وزن"), "62.5");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  await user.click(await screen.findByRole("button", { name: "چربی‌سوزی 🔥" }));
+  await user.click(await screen.findByRole("button", { name: "چربی‌سوزی" }));
   if (expectTransition) {
     await waitFor(() => {
-      expect(screen.queryByRole("heading", { name: "هدف اصلی تو چیست؟" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "هدفت از تمرین چیه؟" })).not.toBeInTheDocument();
     });
   }
 }
@@ -183,19 +183,19 @@ async function reachSafety() {
       onComplete={vi.fn()}
     />,
   );
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user);
-  await screen.findByRole("heading", { name: "آیا شرایط پزشکی مشخصی داری؟" });
+  await screen.findByRole("heading", { name: "بیماری یا مشکل پزشکی خاصی داری؟" });
   return user;
 }
 
 async function completeSafetyQuestions(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
 }
 
 it("saves shared data before showing the early safety screen", async () => {
@@ -223,7 +223,7 @@ it("shows the shared resolver message when saving the shared profile fails", asy
     />,
   );
 
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user, false);
 
   const alert = await screen.findByRole("alert");
@@ -243,7 +243,7 @@ it("stops unnecessary questions for a manual-only safety outcome", async () => {
   await user.click(screen.getByLabelText("بیماری کلیه"));
   await completeSafetyQuestions(user);
 
-  expect(await screen.findByRole("heading", { name: "ادامه مسیر با پزشک فیتیشن" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "اینجا پزشک فیتیشن کمکت می‌کنه" })).toBeInTheDocument();
   expect(screen.queryByLabelText("بودجه ماهانه غذا (تومان)")).not.toBeInTheDocument();
 });
 
@@ -256,30 +256,30 @@ it("asks safety before training in combined mode", async () => {
       onComplete={vi.fn()}
     />,
   );
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user);
-  expect(await screen.findByRole("heading", { name: "آیا شرایط پزشکی مشخصی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).toBeInTheDocument();
 
   await completeSafetyQuestions(user);
-  expect(await screen.findByRole("heading", { name: "چقدر سابقه تمرین مداوم داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "چقدر تجربه تمرین داری؟" })).toBeInTheDocument();
 });
 
 it("lets nutrition-only members opt out of training before medical questions", async () => {
   const user = userEvent.setup();
   render(<NutritionOnboardingFlow productMode="nutrition" draftMode onCreateTrainingProfile={vi.fn()} onComplete={vi.fn()} />);
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user);
 
-  expect(await screen.findByRole("heading", { name: "در حال حاضر تمرین منظم داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "این روزها منظم تمرین می‌کنی؟" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "تمرین نمی‌کنم" }));
-  expect(await screen.findByRole("heading", { name: "آیا شرایط پزشکی مشخصی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).toBeInTheDocument();
   expect(screen.queryByRole("heading", { name: "چند روز در هفته تمرین می‌کنی؟" })).not.toBeInTheDocument();
 
-  expect(screen.queryByText("کدام موارد ایمنی دربارهٔ تو صدق می‌کند؟")).not.toBeInTheDocument();
+  expect(screen.queryByText("کدوم یکی از این موارد درباره تو صدق می‌کنه؟")).not.toBeInTheDocument();
   expect(screen.queryByText("حساسیت یا عدم‌تحمل غذایی داری؟")).not.toBeInTheDocument();
   await user.click(screen.getByLabelText("بیماری کلیه"));
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  expect(await screen.findByRole("heading", { name: "میزان فعالیت روزانه‌ات چقدر است؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "روزت معمولاً چقدر پرتحرکه؟" })).toBeInTheDocument();
 });
 
 it("resumes moved safety and allergy questions after registration", async () => {
@@ -308,16 +308,16 @@ it("resumes moved safety and allergy questions after registration", async () => 
     />,
   );
 
-  expect(await screen.findByRole("heading", { name: "کدام موارد ایمنی دربارهٔ تو صدق می‌کند؟" })).toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: "آیا شرایط پزشکی مشخصی داری؟" })).not.toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "کدوم یکی از این موارد درباره تو صدق می‌کنه؟" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).not.toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
-  await user.click(screen.getByRole("button", { name: "رد کردن این سؤال" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
+  await user.click(screen.getByRole("button", { name: "فعلاً ردش کن" }));
 
   expect(await screen.findByRole("heading", { name: "حساسیت یا عدم‌تحمل غذایی داری؟" })).toBeInTheDocument();
   expect(screen.getByLabelText(/حساسیت‌های غذایی/)).toHaveClass("catalogue-target-picker__input");
-  expect(screen.getByLabelText(/عدم‌تحمل‌های غذایی/)).toHaveClass("catalogue-target-picker__input");
+  expect(screen.getByLabelText(/غذاهایی که بدنت باهاشون سازگار نیست/)).toHaveClass("catalogue-target-picker__input");
 });
 
 it("shows essential and remaining nutrition details together after account creation", async () => {
@@ -343,10 +343,10 @@ it("shows essential and remaining nutrition details together after account creat
 
   render(<NutritionOnboardingFlow productMode="nutrition" editExisting onCreateTrainingProfile={vi.fn()} onComplete={vi.fn()} />);
 
-  expect(await screen.findByRole("heading", { name: "اطلاعات تغذیه‌ای" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "اطلاعات تغذیه" })).toBeInTheDocument();
   expect(screen.getByLabelText("میزان فعالیت روزانه")).toHaveValue("moderate");
   expect(screen.getByLabelText("بودجه ماهانه غذا (تومان)")).toHaveValue("1,300,000");
-  expect(screen.getByLabelText("الگوی غذایی")).toHaveValue("omnivore");
+  expect(screen.getByLabelText("نوع تغذیه")).toHaveValue("omnivore");
   expect(screen.getByLabelText("وعده اصلی در روز")).toHaveValue("3");
   expect(screen.queryByLabelText("ترجیح آماده‌سازی غذا")).not.toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "تجهیزات آشپزی" })).not.toBeInTheDocument();
@@ -366,14 +366,14 @@ it("converts a grouped Toman budget to the existing IRR payload", async () => {
       onComplete={onComplete}
     />,
   );
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user);
   await completeSafetyQuestions(user);
 
   await user.click(await screen.findByRole("button", { name: "تمرین نمی‌کنم" }));
   await user.type(await screen.findByLabelText("بودجه ماهانه غذا (تومان)"), "1300000");
   for (let index = 0; index < 6; index += 1) await user.click(screen.getByRole("button", { name: "ادامه" }));
-  await user.click(screen.getByRole("button", { name: "ثبت پروفایل تغذیه" }));
+  await user.click(screen.getByRole("button", { name: "ثبت اطلاعات" }));
 
   await waitFor(() => expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledOnce());
   expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledWith(
@@ -390,7 +390,7 @@ it("converts a grouped Toman budget to the existing IRR payload", async () => {
   expect(submitted).not.toHaveProperty("foods_available_at_home");
   expect(submitted).not.toHaveProperty("preferred_variety");
   expect(onComplete).not.toHaveBeenCalled();
-  expect(screen.getByRole("heading", { name: "پروفایل تغذیه‌ات ثبت شد" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "همه‌چی ثبت شد." })).toBeInTheDocument();
 });
 
 it("shows warning when target weight change rate is above 1.0 kg/week", async () => {
@@ -428,8 +428,8 @@ it("shows warning when target weight change rate is above 1.0 kg/week", async ()
 
   render(<NutritionOnboardingFlow productMode="nutrition" editExisting onCreateTrainingProfile={vi.fn()} onComplete={vi.fn()} />);
 
-  expect(await screen.findByRole("heading", { name: "اطلاعات تغذیه‌ای" })).toBeInTheDocument();
-  expect(screen.getByText("نرخ بالای ۱.۰ کیلوگرم در هفته پیشنهاد نمی‌شود.")).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "اطلاعات تغذیه" })).toBeInTheDocument();
+  expect(screen.getByText("بیشتر از ۱ کیلوگرم در هفته رو پیشنهاد نمی‌کنیم.")).toBeInTheDocument();
 });
 
 it("renders the authenticated nutrition information page with the goal-aware rate title", async () => {
@@ -481,7 +481,7 @@ it("saves the selected safe rate through the existing nutrition payload", async 
   vi.mocked(nutritionApi.saveNutritionProfile).mockResolvedValue(makeNutritionProfile());
   await renderExistingNutrition("fat_loss", { target_weight_change_kg_per_week: 0.5, weight_rate_mode: "safe" });
 
-  await user.click(screen.getByRole("button", { name: "ذخیره اطلاعات" }));
+  await user.click(screen.getByRole("button", { name: "ذخیره" }));
 
   await waitFor(() => expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledOnce());
   expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledWith(expect.objectContaining({
@@ -498,7 +498,7 @@ it("saves a direct override rate through the existing nutrition payload", async 
   await user.click(screen.getByRole("radio", { name: /اعمال نرخ دلخواه من/ }));
   await user.click(screen.getByRole("button", { name: /۰٫۵ کیلوگرم در هفته/ }));
   await user.click(screen.getByRole("option", { name: /۱٫۵ کیلوگرم در هفته/ }));
-  await user.click(screen.getByRole("button", { name: "ذخیره اطلاعات" }));
+  await user.click(screen.getByRole("button", { name: "ذخیره" }));
 
   await waitFor(() => expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledOnce());
   expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledWith(expect.objectContaining({
@@ -539,27 +539,27 @@ it("advances to account creation when selecting omnivore on the last pre-account
     />,
   );
 
-  await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" });
+  await screen.findByRole("heading", { name: "چی صدات کنم؟" });
   await completeSharedQuestions(user);
 
-  expect(await screen.findByRole("heading", { name: "در حال حاضر تمرین منظم داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "این روزها منظم تمرین می‌کنی؟" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "تمرین نمی‌کنم" }));
 
   // Q0: Medical conditions
-  expect(await screen.findByRole("heading", { name: "آیا شرایط پزشکی مشخصی داری؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "بیماری یا مشکل پزشکی خاصی داری؟" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
   // Q1: Daily activity level
-  expect(await screen.findByRole("heading", { name: "میزان فعالیت روزانه‌ات چقدر است؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "روزت معمولاً چقدر پرتحرکه؟" })).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: /کم‌تحرک/ }));
 
   // Q2: Monthly food budget
-  expect(await screen.findByRole("heading", { name: "بودجه ماهانه غذای تو چقدر است؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "ماهی چقدر برای غذا کنار می‌ذاری؟" })).toBeInTheDocument();
   await user.type(screen.getByLabelText("بودجه ماهانه غذا (تومان)"), "5000000");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
 
   // Q3: Food style / dietary pattern
-  expect(await screen.findByRole("heading", { name: "چه سبک غذایی را ترجیح می‌دهی؟" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "معمولاً چه سبک غذایی‌ای داری؟" })).toBeInTheDocument();
   const omnivoreButton = screen.getByRole("button", { name: /همه‌چیزخوار/ });
   expect(omnivoreButton).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "ادامه و ساخت حساب" })).toBeInTheDocument();
@@ -590,7 +590,7 @@ it("does not render an inert back action on authenticated shared-profile onboard
   );
 
   expect(
-    await screen.findByRole("heading", { name: "دوست داری چه صدایت کنیم؟" }),
+    await screen.findByRole("heading", { name: "چی صدات کنم؟" }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "بازگشت" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "برگشت" })).not.toBeInTheDocument();
 });

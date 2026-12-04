@@ -61,7 +61,7 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
       const loaded = await api.conversation(kind, { reviewId: data.review_id });
       if (epoch.current === current) setData(previous => mergeConversationLatest(previous, loaded));
     } catch {
-      if (epoch.current === current) setError(sent ? l("پیام ارسال شد؛ تاریخچه به‌روز نشد.", "Message sent; history could not refresh.") : l("ارسال ناموفق؛ دوباره تلاش کن.", "Send failed; retry."));
+      if (epoch.current === current) setError(sent ? l("پیامت فرستاده شد. نتونستیم تاریخچه رو به‌روز کنیم.", "Message sent; history could not refresh.") : l("پیام فرستاده نشد. دوباره امتحان کن.", "Send failed; retry."));
     } finally {
       if (epoch.current === current) { sending.current = false; setBusy(false); }
     }

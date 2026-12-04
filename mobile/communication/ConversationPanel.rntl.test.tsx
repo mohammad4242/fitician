@@ -23,7 +23,7 @@ test("retains retry identity and gracefully rejects an invalid response", async 
   await waitFor(() => expect(screen.getByLabelText("متن پیام").props.editable).toBe(true));
   fireEvent.changeText(screen.getByLabelText("متن پیام"), "Question");
   fireEvent.press(screen.getByText("ارسال"));
-  await screen.findByText(/ارسال ناموفق/);
+  await screen.findByText(/پیام فرستاده نشد/);
   fireEvent.press(screen.getByText("ارسال"));
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(bodies[0]).toEqual(bodies[1]);

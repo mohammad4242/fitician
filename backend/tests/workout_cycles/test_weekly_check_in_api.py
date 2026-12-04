@@ -8,6 +8,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.entitlements.enums import AccessPackageCode, GrantSource
+from app.entitlements.service import grant_package
 from app.exercises.enums import (
     BodyRegion,
     Difficulty,
@@ -25,14 +27,16 @@ from app.workouts.models import WorkoutDay, WorkoutPlan, WorkoutPlanExercise
 ORIGIN = {"Origin": "http://localhost:5173"}
 
 
-def _register(client: TestClient, email: str) -> UUID:
+def _register_training_member(client: TestClient, db: Session, email: str) -> UUID:
     response = client.post(
         "/api/v1/auth/register",
         headers=ORIGIN,
         json={"email": email, "password": "long password"},
     )
     assert response.status_code == 201
-    return UUID(response.json()["id"])
+    user_id = UUID(response.json()["id"])
+    grant_package(db, user_id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
+    return user_id
 
 
 def _user(db: Session, email_prefix: str) -> User:
@@ -148,7 +152,7 @@ def test_get_returns_the_current_weeks_existing_check_in(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"weekly-get-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-get-{uuid4()}@example.com")
     _plan, cycle, _prescribed = _plan_with_cycle(db, user_id, days_ago=7)
 
     created = client.put(
@@ -173,7 +177,7 @@ def test_get_returns_404_when_current_week_has_no_check_in(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"weekly-empty-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-empty-{uuid4()}@example.com")
     _plan_with_cycle(db, user_id)
 
     response = client.get("/api/v1/workout-cycles/current/weekly-check-in")
@@ -186,7 +190,7 @@ def test_put_creates_current_weeks_check_in_without_client_week_number(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"weekly-create-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-create-{uuid4()}@example.com")
     _plan, cycle, _prescribed = _plan_with_cycle(db, user_id, days_ago=7)
 
     response = client.put(
@@ -205,7 +209,7 @@ def test_put_updates_existing_check_in_instead_of_creating_duplicate(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"weekly-update-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-update-{uuid4()}@example.com")
     _plan, cycle, _prescribed = _plan_with_cycle(db, user_id)
 
     first = client.put(
@@ -238,7 +242,7 @@ def test_put_persists_valid_pain_follow_up_from_current_plan(
     client: TestClient,
     db: Session,
 ) -> None:
-    user_id = _register(client, f"weekly-pain-valid-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-pain-valid-{uuid4()}@example.com")
     _plan, cycle, prescribed = _plan_with_cycle(db, user_id)
     payload = _payload(pain=True)
     payload["pain_follow_up"] = {
@@ -266,7 +270,7 @@ def test_another_users_cycle_and_check_in_are_never_returned(
 ) -> None:
     owner = _user(db, "weekly-owner")
     _plan_with_cycle(db, owner.id)
-    _register(client, f"weekly-other-{uuid4()}@example.com")
+    _register_training_member(client, db, f"weekly-other-{uuid4()}@example.com")
 
     response = client.get("/api/v1/workout-cycles/current/weekly-check-in")
 
@@ -275,7 +279,9 @@ def test_another_users_cycle_and_check_in_are_never_returned(
 
 
 def test_invalid_sessions_are_rejected(client: TestClient, db: Session) -> None:
-    user_id = _register(client, f"weekly-invalid-sessions-{uuid4()}@example.com")
+    user_id = _register_training_member(
+        client, db, f"weekly-invalid-sessions-{uuid4()}@example.com"
+    )
     _plan_with_cycle(db, user_id, training_days=1)
 
     response = client.put(
@@ -292,7 +298,7 @@ def test_invalid_sessions_are_rejected(client: TestClient, db: Session) -> None:
 
 
 def test_invalid_difficulty_and_recovery_are_rejected(client: TestClient, db: Session) -> None:
-    user_id = _register(client, f"weekly-invalid-enums-{uuid4()}@example.com")
+    user_id = _register_training_member(client, db, f"weekly-invalid-enums-{uuid4()}@example.com")
     _plan_with_cycle(db, user_id)
     payload = _payload()
     payload["perceived_difficulty"] = "impossible"
@@ -308,7 +314,7 @@ def test_invalid_difficulty_and_recovery_are_rejected(client: TestClient, db: Se
 
 
 def test_invalid_pain_reference_is_rejected(client: TestClient, db: Session) -> None:
-    owner_id = _register(client, f"weekly-pain-owner-{uuid4()}@example.com")
+    owner_id = _register_training_member(client, db, f"weekly-pain-owner-{uuid4()}@example.com")
     _plan, owner_cycle, _owner_exercise = _plan_with_cycle(db, owner_id)
     other_user = _user(db, "weekly-pain-other")
     _other_plan, _other_cycle, other_exercise = _plan_with_cycle(db, other_user.id)
@@ -329,8 +335,8 @@ def test_invalid_pain_reference_is_rejected(client: TestClient, db: Session) -> 
     assert owner_cycle.user_id == owner_id
 
 
-def test_put_returns_404_without_an_active_cycle(client: TestClient) -> None:
-    _register(client, f"weekly-no-cycle-{uuid4()}@example.com")
+def test_put_returns_404_without_an_active_cycle(client: TestClient, db: Session) -> None:
+    _register_training_member(client, db, f"weekly-no-cycle-{uuid4()}@example.com")
 
     response = client.put(
         "/api/v1/workout-cycles/current/weekly-check-in",

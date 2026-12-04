@@ -8,6 +8,7 @@ import type { ProfileFormValues } from "@fitician/core/profile";
 import { AppIcon, Button, PersianDatePicker, TextField } from "../../ui/components";
 import { fiticianTokens } from "../../ui/tokens";
 import { PublicChoiceCard, PublicQuestionFrame } from "./PublicQuestionFrame";
+import { TrainingGoalChoices } from "./TrainingGoalChoices";
 import { publicOnboardingStyles as styles } from "./publicOnboardingStyles";
 import { usePublicAutoAdvance } from "./usePublicAutoAdvance";
 
@@ -21,26 +22,18 @@ export interface GuidedSharedProfileQuestionsProps {
   readonly values: ProfileFormValues;
 }
 
-const stages = ["شخصی", "بدن", "هدف"] as const;
+const stages = ["اطلاعات اولیه", "اطلاعات بدنی", "هدفت"] as const;
 const titles = [
-  "دوست داری چه صدایت کنیم؟",
-  "چه تاریخی به دنیا آمدی؟",
-  "جنسیتت چیست؟",
-  "قد و وزنت چقدر است؟",
-  "هدف اصلی تو چیست؟",
+  "چی صدات کنم؟",
+  "کی به دنیا اومدی؟",
+  "جنسیتت چیه؟",
+  "قد و وزنت چقدره؟",
+  "هدفت از تمرین چیه؟",
 ] as const;
 
 const sexOptions = [
   { icon: "genderFemale" as const, label: "زن", value: "female" },
   { icon: "genderMale" as const, label: "مرد", value: "male" },
-] as const;
-
-const goalOptions = [
-  { label: "کاهش وزن 🔻", value: "lose_weight" },
-  { label: "افزایش وزن 🔺️", value: "gain_weight" },
-  { label: "چربی‌سوزی 🔥", value: "fat_loss" },
-  { label: "عضله‌سازی 💪", value: "build_muscle" },
-  { label: "چربی‌سوزی + عضله‌سازی 🔥💪", value: "body_recomposition" },
 ] as const;
 
 function parseIsoDate(value: string): Date | null {
@@ -105,9 +98,9 @@ export function GuidedSharedProfileQuestions({
 
   function birthDateError(value: string): string | null {
     const trimmedValue = value.trim();
-    if (parseIsoDate(trimmedValue) === null) return birthDateCopy.birthDateInvalid;
+    if (parseIsoDate(trimmedValue) === null) return "تاریخ تولدت درست نیست.";
     if (trimmedValue > birthDateBounds.max) return birthDateCopy.birthDateUnder18;
-    if (trimmedValue < birthDateBounds.min) return birthDateCopy.birthDateOutOfRange;
+    if (trimmedValue < birthDateBounds.min) return "تاریخ تولدت باید با سن ۱۸ تا ۱۰۰ سال جور دربیاد.";
     return null;
   }
 
@@ -126,6 +119,8 @@ export function GuidedSharedProfileQuestions({
   return (
     <PublicQuestionFrame
       activeStage={activeStage}
+      compact={question === 4}
+      description={question === 0 ? "اسمت رو بنویس تا با هم شخصی‌تر جلو بریم." : undefined}
       footer={question === 0 || question === 1 || question === 3 ? (
         <Button
           disabled={!ready}
@@ -135,7 +130,7 @@ export function GuidedSharedProfileQuestions({
       ) : undefined}
       onBack={handleBack}
       onRegisterBack={onRegisterBack}
-      progressLabel={`مرحله ${question + 1} از ${titles.length}`}
+      progressLabel={`مرحله ${(question + 1).toLocaleString("fa-IR")} از ${titles.length.toLocaleString("fa-IR")}`}
       question={question}
       stageLabel="بخش‌های پروفایل"
       stages={stages}
@@ -147,7 +142,8 @@ export function GuidedSharedProfileQuestions({
         <TextField
           autoFocus
           autoCapitalize="words"
-          label="نام نمایشی"
+          label="چی صدات کنم؟"
+          placeholder="اسمت رو اینجا بنویس"
           maxLength={80}
           onChangeText={(value) => onChange("display_name", value)}
           value={values.display_name}
@@ -155,15 +151,16 @@ export function GuidedSharedProfileQuestions({
       ) : null}
       {question === 1 ? (
         <View style={styles.fieldStack}>
-          <Text style={styles.questionDescription}>روز، ماه و سال تولد را انتخاب کن.</Text>
+          <Text style={styles.questionDescription}>روز، ماه و سال تولدت رو انتخاب کن.</Text>
           <PersianDatePicker
+            variant="birth-date"
             accessibilityLabel="تاریخ تولد"
             error={birthError ?? undefined}
             label="تاریخ تولد"
             max={birthDateBounds.max}
             maxError={birthDateCopy.birthDateUnder18}
             min={birthDateBounds.min}
-            minError={birthDateCopy.birthDateOutOfRange}
+            minError="تاریخ تولدت باید با سن ۱۸ تا ۱۰۰ سال جور دربیاد."
             onChange={(value) => {
               setBirthError(null);
               onChange("birth_date", value);
@@ -194,7 +191,8 @@ export function GuidedSharedProfileQuestions({
           <TextField
             keyboardType="number-pad"
             hint="۱۲۰ تا ۲۳۰ سانتی‌متر"
-            label="قد (سانتی‌متر)"
+            label="قد"
+            placeholder="قدت چقدره؟"
             maxLength={3}
             onChangeText={(value) => updateBodyValue("height_cm", value)}
             textDirection="ltr"
@@ -203,7 +201,8 @@ export function GuidedSharedProfileQuestions({
           <TextField
             keyboardType="decimal-pad"
             hint="۳۵ تا ۳۰۰ کیلوگرم"
-            label="وزن فعلی (کیلوگرم)"
+            label="وزن"
+            placeholder="الان چند کیلویی؟"
             maxLength={6}
             onChangeText={(value) => updateBodyValue("current_weight_kg", value)}
             textDirection="ltr"
@@ -211,7 +210,7 @@ export function GuidedSharedProfileQuestions({
           />
           {showBodyConfirmation ? (
             <Pressable
-              accessibilityLabel="این مقادیر درست هستند."
+              accessibilityLabel="قد و وزنم درسته."
               accessibilityRole="checkbox"
               accessibilityState={{ checked: bodyValuesConfirmed }}
               onPress={() => setBodyValuesConfirmed((current) => !current)}
@@ -222,25 +221,19 @@ export function GuidedSharedProfileQuestions({
                 name={bodyValuesConfirmed ? "check" : "close"}
                 size={20}
               />
-              <Text style={styles.bodyConfirmationText}>این مقادیر درست هستند.</Text>
+              <Text style={styles.bodyConfirmationText}>قد و وزنم درسته.</Text>
             </Pressable>
           ) : null}
         </View>
       ) : null}
       {question === 4 ? (
-        <View style={styles.choiceGrid}>
-          {goalOptions.map((option) => (
-            <PublicChoiceCard
-              {...option}
-              key={option.value}
-              onPress={() => selectAndAdvance(
-                () => onChange("fitness_goal", option.value),
-                () => onCompleteRef.current({ ...values, fitness_goal: option.value }),
-              )}
-              selected={values.fitness_goal === option.value}
-            />
-          ))}
-        </View>
+        <TrainingGoalChoices
+          value={values.fitness_goal}
+          onSelect={(goal) => selectAndAdvance(
+            () => onChange("fitness_goal", goal),
+            () => onCompleteRef.current({ ...values, fitness_goal: goal }),
+          )}
+        />
       ) : null}
     </PublicQuestionFrame>
   );

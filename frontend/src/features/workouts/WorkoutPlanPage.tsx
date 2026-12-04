@@ -1,7 +1,11 @@
+import { completePlanOperation, pendingPlanOperation } from "../billing/planUpgrade";
+import { useAuthIsAdmin } from "../auth/AuthContext";
+import { memberWorkoutPlan, workoutWeek } from "@fitician/core/workouts";
+import { PlanPickerProvider, usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
 import { ConversationPanel } from "../communication/ConversationPanel";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 
 import { ApiError, resolveAppError, workoutExecutionGuidance, cardioGuidance, formatIsoDate, formatPersianDateWithWeekday, formatTehranDateTimeForLocale } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
@@ -152,8 +156,18 @@ async function loadMemberPlans(): Promise<MemberPlans> {
   };
 }
 
-export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: number }) {
+export function WorkoutPlanPage(props: { planDurationWeeks: number }) {
+  return <PlanPickerProvider><WorkoutPlanPageContent {...props} /></PlanPickerProvider>;
+}
+
+function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: number }) {
   const { i18n, t } = useTranslation();
+  const openPicker = usePlanPicker();
+  const returned = usePlanReturn("training");
+  const resumedOperation = useRef<string | null>(null);
+  const [freshPlanId, setFreshPlanId] = useState<string | null>(null);
+  const [searchParams] = useSearchParams();
+  const returnPlanId = searchParams.get("planId");
   const [activePlan, setActivePlan] = useState<WorkoutPlan | null>(null);
   const [pendingPlan, setPendingPlan] = useState<WorkoutPlan | null>(null);
   const [selectedHistoricalPlan, setSelectedHistoricalPlan] = useState<WorkoutPlan | null>(null);
@@ -189,7 +203,8 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
   const [memberReviewError, setMemberReviewError] = useState<unknown | null>(null);
   const [deviceTimezone] = useState(() => resolvedIanaTimeZone());
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
-  const canGenerate = hasEntitlement("training.plan.generate");
+  const isAdmin = useAuthIsAdmin();
+  const hasFullAccess = isAdmin || hasEntitlement("training.plan.generate");
   const isEnglish = i18n.resolvedLanguage === "en";
   const l = (fa: string, en: string) => isEnglish ? en : fa;
   useEffect(() => {
@@ -214,7 +229,8 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
       : null
   );
   const currentPlan = loadedCurrentPlan;
-  const displayedPlan = selectedHistoricalPlan ?? currentPlan;
+  const candidate = selectedHistoricalPlan ?? currentPlan;
+  const displayedPlan = candidate && memberWorkoutPlan(candidate, hasFullAccess);
   const isViewingHistorical = selectedHistoricalPlan !== null;
   const displayedPlanDuration = displayedPlan?.plan_duration_weeks ?? planDurationWeeks;
   const hasPendingReview = pendingVersionId !== null;
@@ -249,9 +265,17 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
     setState("loading");
     setLoadError(null);
     void loadMemberPlans()
-      .then((loaded) => {
+      .then(async (loaded) => {
         if (!active) return;
         applyMemberPlans(loaded);
+        if (returnPlanId !== null && returnPlanId !== loaded.activePlan?.id && returnPlanId !== loaded.pendingPlan?.id) {
+          const restored = await getWorkoutPlan(returnPlanId);
+          if (active) {
+            setSelectedHistoricalPlan(restored);
+            setState("ready");
+          }
+        }
+
       })
       .catch((cause: unknown) => {
         if (active) {
@@ -262,7 +286,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
     return () => {
       active = false;
     };
-  }, [loadAttempt]);
+  }, [hasFullAccess, loadAttempt, returnPlanId]);
 
   useEffect(() => {
     void getProfile().then((profile) => {
@@ -297,7 +321,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
   }
 
   async function respondToMemberReview(action: "accept" | "reject", explanation?: string) {
-    if (memberReview === null || memberReviewAction !== null) return;
+    if (!hasFullAccess || memberReview === null || memberReviewAction !== null) return;
     setMemberReviewAction(action);
     setMemberReviewError(null);
     try {
@@ -367,15 +391,21 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
       .finally(() => setSavingGenerationMethod(false));
   }
 
-  function generate() {
-    if (entitlementsLoading || !canGenerate || generating) return;
+  function generate(operationId = pendingPlanOperation(returned)) {
+    if (entitlementsLoading || generating) return;
+    if (currentPlan?.is_preview && !hasFullAccess) {
+      openPicker({ product: "training", planId: currentPlan.id, reason: "generation", operationId });
+      return;
+    }
     setGenerating(true);
     setReused(false);
     setGenerationError(null);
     setGenerationCause(null);
     setGenerationNotice(null);
-    void generateWorkoutPlan()
+    const newVersion = operationId !== undefined || currentPlan !== null;
+    void generateWorkoutPlan(newVersion, operationId)
       .then(async (result) => {
+        completePlanOperation(returned, operationId);
         setGenerationNotice(result.notice_code === "agent_network_unavailable"
           ? resolveAppError(new ApiError(503, "", null, result.notice_code, { retryable: true }), {
             audience: "member",
@@ -384,6 +414,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
           }).message
           : null);
         setSelectedHistoricalPlan(null);
+        if (!result.reused) setFreshPlanId(result.plan.id);
         setActivePlan(result.plan.status === "active" ? result.plan : null);
         setPendingPlan(result.plan.status === "pending_review" ? result.plan : null);
         setState("ready");
@@ -397,6 +428,10 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
         await refreshTimeline().catch((cause: unknown) => setTimelineLoadError(cause));
       })
       .catch((error: unknown) => {
+        if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && !hasFullAccess) {
+          openPicker({ product: "training", planId: currentPlan?.id ?? history[0]?.id ?? null, reason: "generation", operationId });
+          return;
+        }
         const errorKind = classifyGenerationError(error);
         setState(currentPlan === null ? "empty" : "ready");
         setGenerationError(errorKind);
@@ -492,9 +527,26 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
       .finally(() => setDeletingVersionId(null));
   }
 
+  useEffect(() => {
+    const operationId = pendingPlanOperation(returned);
+    if (!operationId || !hasFullAccess
+      || entitlementsLoading || state === "loading" || generating || resumedOperation.current === operationId) return;
+    resumedOperation.current = operationId;
+    generate(operationId);
+  }); // The current render supplies fresh access and plan state.
+
+  useEffect(() => {
+    if (!returned || (returned.intent.planId && displayedPlan?.id !== returned.intent.planId)) return;
+    if (returned.scrollY > 0) window.scrollTo(0, returned.scrollY);
+  }, [displayedPlan?.id, returned]);
+
   function downloadPdf() {
     if (displayedPlan === null || downloadingPdf) return;
     const planId = displayedPlan.id;
+    if (displayedPlan.is_preview) {
+      openPicker({ product: "training", planId, reason: "pdf" });
+      return;
+    }
     setDownloadingPdf(true);
     setPdfError(null);
     void downloadWorkoutPlanPdf(planId)
@@ -535,13 +587,10 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
         {state === "ready" && currentPlan !== null && !isViewingHistorical && (
             <GenerateButton
               generating={generating}
-              onClick={generate}
+              onClick={() => generate()}
               update
-              disabled={entitlementsLoading || !canGenerate || generationError === "cooldown"}
+              disabled={entitlementsLoading || generationError === "cooldown"}
             />
-          )}
-          {state === "ready" && currentPlan !== null && !isViewingHistorical && !entitlementsLoading && !canGenerate && (
-            <AccessLockedNotice />
           )}
         </div>
         <AppErrorNotice
@@ -563,7 +612,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
           locale={isEnglish ? "en" : "fa"}
         />
 
-        {!isViewingHistorical && memberReview !== null && (
+        {!isViewingHistorical && hasFullAccess && memberReview !== null && (
           <MemberWorkoutReviewCard
             review={memberReview}
             busy={memberReviewAction !== null}
@@ -628,7 +677,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
               cause={generationCause}
               errorKind={generationError}
               locale={isEnglish ? "en" : "fa"}
-              onRetry={generate}
+              onRetry={() => generate()}
             />
             {hasPendingReview ? (
               <StatusPanel role="status" message={t("workoutPlan.loading")} />
@@ -638,10 +687,9 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
                 <p>{t("workoutPlan.emptyBody")}</p>
                 <GenerateButton
                   generating={generating}
-                  onClick={generate}
-                  disabled={entitlementsLoading || !canGenerate || generationError === "cooldown"}
+                  onClick={() => generate()}
+                  disabled={entitlementsLoading || generationError === "cooldown"}
                 />
-                {!entitlementsLoading && !canGenerate && <AccessLockedNotice />}
               </section>
             )}
           </>
@@ -657,6 +705,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
               </div>
               {generating && <p className="workout-generating" role="status">{t("workoutPlan.generating")}</p>}
               <WorkoutDays
+                firstDay={displayedPlan.id === freshPlanId}
                 plan={displayedPlan}
                 isEnglish={isEnglish}
                 titleId="workout-schedule-title"
@@ -684,7 +733,7 @@ export function WorkoutPlanPage({ planDurationWeeks }: { planDurationWeeks: numb
                 cause={generationCause}
                 errorKind={generationError}
                 locale={isEnglish ? "en" : "fa"}
-                onRetry={generate}
+                onRetry={() => generate()}
               />
             </div>
             {!isViewingHistorical && displayedPlan.status === "active" && <WeeklyCheckInCard plan={displayedPlan} />}
@@ -860,7 +909,7 @@ function WorkoutPlanHistoryOverview({ plan, isEnglish }: { plan: WorkoutPlan; is
         </div>
         <div>
           <dt>{l("فرم کلی", "Format")}</dt>
-          <dd>{l(`${number.format(plan.days.length)} روز تمرین`, `${number.format(plan.days.length)} training days`)}</dd>
+          <dd>{plan.is_preview ? l("روز اول در دسترس", "Day one available") : l(`${number.format(plan.days.length)} روز تمرین`, `${number.format(plan.days.length)} training days`)}</dd>
         </div>
       </dl>
       <div className="workout-version-overview__days">
@@ -915,7 +964,7 @@ function WorkoutPlanDeleteDialog({
           </button>
         </header>
         <p className="workout-delete-dialog__body">
-          {l("این نسخه و اطلاعات کلی آن از تاریخچه برنامه‌ها حذف می‌شود و قابل بازگشت نیست.", "This version and its overview will be removed from your plan history and cannot be restored.")}
+          {l("این نسخه و اطلاعات کلیش برای همیشه از تاریخچه برنامه‌هات حذف می‌شن.", "This version and its overview will be removed from your plan history and cannot be restored.")}
         </p>
         <WorkoutPlanHistoryOverview plan={plan} isEnglish={isEnglish} />
         <AppErrorNotice
@@ -1002,7 +1051,7 @@ function WorkoutPlanOverview({
         </span>
         <span>
           <small>{t("workoutPlan.trainingDays")}</small>
-          <strong>{t("workoutPlan.daysCount", { count: number.format(plan.days.length) })}</strong>
+          <strong>{plan.is_preview ? l("روز اول در دسترس", "Day one available") : t("workoutPlan.daysCount", { count: number.format(plan.days.length) })}</strong>
         </span>
         <span>
           <small>{t("workoutPlan.sessionDuration")}</small>
@@ -1223,7 +1272,7 @@ function WorkoutTimelineCard({
       {workout.state === "rest_day" && <p>{l("امروز تمرین نداری؛ برای ریکاوری وقت بگذار.", "No workout is scheduled today; use the day to recover.")}</p>}
       {(workout.state === "rest_day" || workout.state === "completed_today" || workout.state === "overdue") && renderNextSession()}
       {workout.state === "legacy_cycle" && <p>{l("اطلاعات دوره و چک‌این هفتگی همچنان در دسترس است.", "Your cycle summary and weekly check-in are still available.")}</p>}
-      {workout.state === "cycle_completed" && <p>{l("برای ادامه، برنامه بعدی‌ات را انتخاب یا آماده کن.", "Choose or prepare your next plan to continue.")}</p>}
+      {workout.state === "cycle_completed" && <p>{l("برای ادامه، برنامه بعدی‌ات رو انتخاب کن یا یه برنامه تازه بساز.", "Choose or prepare your next plan to continue.")}</p>}
       <AppErrorNotice
         audience="member"
         context="workout"
@@ -1234,12 +1283,32 @@ function WorkoutTimelineCard({
   );
 }
 
-function WorkoutDays({ plan, isEnglish, titleId, interactive, presentation }: { plan: WorkoutPlan; isEnglish: boolean; titleId: string; interactive: boolean; presentation?: WorkoutDaysPresentation }) {
+function WorkoutDays({ plan, isEnglish, titleId, interactive, presentation, firstDay }: { plan: WorkoutPlan; isEnglish: boolean; titleId: string; interactive: boolean; presentation?: WorkoutDaysPresentation; firstDay?: boolean }) {
   const { t } = useTranslation();
   const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const openPicker = usePlanPicker();
+  const returned = usePlanReturn("training");
+  const dayToOpen = returned?.verified && returned.intent.reason === "day" && returned.intent.planId === plan.id
+    ? returned.intent.day : firstDay ? 1 : undefined;
   return (
     <div className="workout-days" role="list" aria-labelledby={titleId}>
-      {plan.days.map((day) => {
+      {workoutWeek(plan.days, plan.is_preview === true).map(({ day, number }) => {
+        if (day?.is_locked || (plan.is_preview && number > 1)) {
+          return (
+            <div className="workout-day" key={number} role="listitem">
+              <button aria-label={l(`روز ${new Intl.NumberFormat("fa-IR").format(number)}، قفل`, `Day ${number}, locked`)} className="plan-preview-lock" type="button" onClick={() => openPicker({ product: "training", planId: plan.id, reason: "day", day: number, week: 1 })}>
+                <AppIcon name="lock" />
+                <span><strong>{l(`روز ${new Intl.NumberFormat("fa-IR").format(number)}`, `Day ${number}`)}</strong></span>
+              </button>
+            </div>
+          );
+        }
+        if (!day) {
+          return <details className="workout-day" key={number} open={dayToOpen === number || undefined} role="listitem">
+            <summary><span>{String(number).padStart(2, "0")}</span><strong>{l("استراحت", "Rest day")}</strong></summary>
+            <p>{l("روز استراحت برنامهٔ تمرینی", "Scheduled recovery day")}</p>
+          </details>;
+        }
         const mainExercises = day.exercises.filter((item) => item.section !== "core");
         const coreExercises = day.exercises.filter((item) => item.section === "core");
         const leadExercise = mainExercises[0] ?? day.exercises[0];
@@ -1318,13 +1387,14 @@ function WorkoutDays({ plan, isEnglish, titleId, interactive, presentation }: { 
             + (isFocused ? " workout-day--focus" : "")
             + (isNext ? " workout-day--next" : "")
           }
+          open={dayToOpen === number || undefined}
           data-workout-day-id={day.id}
           key={day.id ?? day.day_number}
           role="listitem"
         >
           <summary>
             {isFocused && leadExercise?.exercise.media_path && <span className="workout-day__media"><ExerciseMedia ambient path={leadExercise.exercise.media_path} name={isEnglish ? leadExercise.exercise.name_en : leadExercise.exercise.name_fa} mediaType={leadExercise.exercise.media_type} /></span>}
-            <span>{String(day.day_number).padStart(2, "0")}</span>
+            <span>{String(number).padStart(2, "0")}</span>
             <div>
               {focusLabel !== null && <small>{focusLabel}</small>}
               <h3>{isEnglish ? day.title_en : day.title_fa}</h3>
@@ -1431,7 +1501,7 @@ function WorkoutExerciseReplacementFlow({ item, isEnglish }: { item: WorkoutPlan
 
   return (
     <div className="workout-replacement-flow">
-      {step === "reason" && <p>{l("اول دلیل تعویض را انتخاب کن.", "First, choose why you want to replace it.")}</p>}
+      {step === "reason" && <p>{l("اول بگو چرا می‌خوای این حرکت رو عوض کنی.", "First, choose why you want to replace it.")}</p>}
       <AppErrorNotice
         audience="member"
         context="workout"
@@ -1449,7 +1519,7 @@ function WorkoutExerciseReplacementFlow({ item, isEnglish }: { item: WorkoutPlan
       )}
       {step === "alternative" && (
         <>
-          <p>{l("حالا یک حرکت امن از فهرست زیر انتخاب کن.", "Now choose a safe movement from the list below.")}</p>
+          <p>{l("حالا حرکتی رو از فهرست انتخاب کن که با محدودیت‌هات سازگاره.", "Now choose a safe movement from the list below.")}</p>
           <div className="workout-replacement-options" role="group" aria-label={l("حرکت‌های جایگزین امن", "Safe alternatives")}>
             {item.alternatives.map((alternative) => (
               <button
@@ -1504,15 +1574,6 @@ function WorkoutExecutionGuide({ plan, isEnglish }: { plan: WorkoutPlan; isEngli
 function GenerateButton({ generating, onClick, update = false, disabled = false }: { generating: boolean; onClick: () => void; update?: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
   return <button className="workout-generate" type="button" disabled={generating || disabled} onClick={onClick}>{generating ? t("workoutPlan.generating") : t(update ? "workoutPlan.update" : "workoutPlan.generate")}</button>;
-}
-
-function AccessLockedNotice() {
-  const { t } = useTranslation();
-  return (
-    <p className="workout-status" role="status">
-      <strong>{t("entitlements.lockedAction")}</strong> {t("entitlements.upgradeHint")}
-    </p>
-  );
 }
 
 function GenerationErrorNotice({

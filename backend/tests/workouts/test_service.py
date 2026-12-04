@@ -2390,9 +2390,9 @@ def test_final_workout_quota_check_rolls_back_plan_with_correct_error(db, monkey
     service = _service(db)
     persist = service._persist_generated_plan
 
-    def competing_success(plan, generation, *, review_required):
+    def competing_success(plan, generation, *, review_required, preview):
         _fill_generation_capacity(db, user.id)
-        persist(plan, generation, review_required=review_required)
+        return persist(plan, generation, review_required=review_required, preview=preview)
 
     monkeypatch.setattr(service, "_persist_generated_plan", competing_success)
     with pytest.raises(EntitlementQuotaExceededError) as error:

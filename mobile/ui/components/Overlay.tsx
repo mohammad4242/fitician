@@ -25,12 +25,16 @@ interface OverlayBaseProps {
 
 export interface SheetProps extends OverlayBaseProps {
   readonly children: ReactNode;
+  readonly contentScrollEnabled?: boolean;
+  readonly backdropCloseLabel?: string;
   readonly style?: StyleProp<ViewStyle>;
 }
 
 export function Sheet({
   children,
+  backdropCloseLabel,
   closeLabel = "بستن",
+  contentScrollEnabled = true,
   onClose,
   style,
   title,
@@ -48,7 +52,7 @@ export function Sheet({
     >
       <View style={[styles.overlay, RTL_LAYOUT]}>
         <Pressable
-          accessibilityLabel={closeLabel}
+          accessibilityLabel={backdropCloseLabel ?? closeLabel}
           accessibilityRole="button"
           onPress={onClose}
           style={StyleSheet.absoluteFill}
@@ -66,7 +70,7 @@ export function Sheet({
               <Text style={styles.closeGlyph}>×</Text>
             </Pressable>
           </View>
-          <ScrollView contentContainerStyle={[styles.content, RTL_LAYOUT]} keyboardShouldPersistTaps="handled">
+          <ScrollView contentContainerStyle={[styles.content, RTL_LAYOUT]} keyboardShouldPersistTaps="handled" scrollEnabled={contentScrollEnabled}>
             {children}
           </ScrollView>
         </SafeAreaView>
@@ -145,8 +149,8 @@ const styles = StyleSheet.create({
   closeGlyph: {
     color: fiticianTokens.colors.muted,
     fontFamily: fiticianTokens.typography.fontFamily.bodyEnglish,
-    fontSize: 28,
-    lineHeight: 28,
+    fontSize: 22,
+    lineHeight: 26,
     textAlign: "center",
     writingDirection: "ltr",
   },

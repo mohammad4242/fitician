@@ -500,9 +500,9 @@ export function NutritionTrackingSection() {
             <AppIcon name="nutrition" color={fiticianTokens.colors.canvas} size={fiticianTokens.iconSize.lg} />
           </View>
           <View style={styles.entryRootCopy}>
-            <Text style={styles.entryHubEyebrow}>روش ثبت را انتخاب کن</Text>
+            <Text style={styles.entryHubEyebrow}>می‌خوای وعده‌ات رو چطور ثبت کنی؟</Text>
             <Text style={styles.entryRootTitle}>ثبت تغذیه</Text>
-            <Text style={styles.entryRootSubtitle}>یک روش را برای ثبت وعده انتخاب کن</Text>
+            <Text style={styles.entryRootSubtitle}>عکس بگیر یا غذا رو دستی ثبت کن.</Text>
           </View>
         </View>
         <View style={styles.entryBranchArea}>
@@ -516,7 +516,7 @@ export function NutritionTrackingSection() {
               mode="manual"
               onPress={() => toggleEntryMode("manual")}
               selected={entryMode === "manual"}
-              subtitle="غذا را از فهرست انتخاب و مقدار را ثبت کن"
+              subtitle="غذا رو از فهرست پیدا کن و مقدارش رو وارد کن."
               title="ثبت دستی"
             />
             <EntryMethodButton
@@ -592,7 +592,7 @@ export function NutritionTrackingSection() {
             <Notice compact message={estimateState.error.message} variant="warning" />
           ) : null}
           {entryMode === "manual" && (catalogueState.status === "offline" || catalogueState.status === "stale") ? (
-            <Notice compact message="فهرست مواد غذایی تازه‌سازی نشده است." variant="offline" />
+            <Notice compact message="نتونستیم فهرست غذاها رو به‌روز کنیم." variant="offline" />
           ) : null}
           {entryMode === "manual" && catalogueState.status === "error" ? (
             <Notice actionLabel="تلاش دوباره" compact message={catalogueState.error.message} onAction={() => void catalogueQuery.refetch()} variant="danger" />
@@ -642,7 +642,7 @@ export function NutritionTrackingSection() {
           </View>
           {visibleEntries.length === 0 ? (
             <View style={styles.filteredEmpty}>
-              <Text style={styles.entryTitle}>برای این فیلتر ثبتی نیست.</Text>
+              <Text style={styles.entryTitle}>برای این فیلتر وعده‌ای پیدا نکردیم.</Text>
             </View>
           ) : (
             <View style={styles.entryStack}>
@@ -801,7 +801,7 @@ function ManualEntryPanel({
             </View>
           </View>
           {recentState === "offline" || recentState === "stale" ? (
-            <Notice compact message="غذاهای اخیر از آخرین نسخه ذخیره‌شده نمایش داده می‌شوند." variant="offline" />
+            <Notice compact message="آخرین فهرست ذخیره‌شده غذاهای اخیرت رو می‌بینی." variant="offline" />
           ) : null}
           <View style={styles.recentActions}>
             {recentFoods.map((food) => (
@@ -913,7 +913,7 @@ function FoodPhotoCard({
         {previewUri === null ? (
           <View style={styles.photoPlaceholder}>
             <AppIcon color={fiticianTokens.colors.aqua} name="camera" size={fiticianTokens.iconSize.xl} />
-            <Text style={styles.photoPlaceholderText}>عکس غذا را انتخاب کن</Text>
+            <Text style={styles.photoPlaceholderText}>یه عکس از غذات انتخاب کن.</Text>
           </View>
         ) : (
           <Image
@@ -932,7 +932,7 @@ function FoodPhotoCard({
         ) : null}
       </View>
 
-      <Text style={styles.photoDisclosure}>عکس فقط برای شناسایی تقریبی غذا از طریق سرویس هوش مصنوعی تنظیم‌شده پردازش می‌شود؛ اطلاعات حساب یا پزشکی همراه آن ارسال نمی‌شود.</Text>
+      <Text style={styles.photoDisclosure}>سرویس هوش مصنوعی عکس رو فقط برای تخمین نوع غذا بررسی می‌کنه. اطلاعات حساب یا پزشکی‌ات همراه عکس فرستاده نمی‌شن.</Text>
       {!canAnalyze ? (
         <Notice message="تحلیل خودکار عکس غذا در دسترسی فعلی فعال نیست. ثبت دستی و مشاهده یا مدیریت نتایج قبلی همچنان در دسترس است." variant="warning" />
       ) : null}
@@ -1010,7 +1010,7 @@ function FoodPhotoCard({
             defaultExpanded={false}
             icon="foodLog"
             style={styles.photoDetails}
-            summary="موارد شناسایی‌شده را بررسی کن"
+            summary="قبل از ثبت، مواردی رو که تشخیص دادیم بررسی کن."
             title={`جزئیات تشخیص · ${estimate.items.length} مورد`}
           >
             <View style={styles.photoItems}>
@@ -1253,7 +1253,7 @@ function numericValue(value: string): number {
 function nutritionTrackingError(error: unknown): string {
   return mobileRequestErrorMessage(
     error,
-    "ثبت تغذیه انجام نشد؛ اتصال و وضعیت برنامه را بررسی کن.",
+    "وعده ثبت نشد. اتصال اینترنت و وضعیت برنامه‌ات رو بررسی کن.",
     { audience: "member", context: "nutrition" },
   );
 }
@@ -1262,7 +1262,7 @@ function photoErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return mobileRequestErrorMessage(
       error,
-      "تخمین عکس انجام نشد؛ ثبت دستی همچنان در دسترس است.",
+      "نتونستیم عکس رو تحلیل کنیم. می‌تونی وعده‌ات رو دستی ثبت کنی.",
       { audience: "member", context: "nutrition" },
     );
   }
@@ -1272,7 +1272,7 @@ function photoErrorMessage(error: unknown): string {
   if (error instanceof Error && /format|size|pixel|orientation|consent/i.test(error.message)) {
     return "فرمت، اندازه یا رضایت عکس برای این عملیات قابل قبول نیست.";
   }
-  return mobileRequestErrorMessage(error, "تخمین عکس انجام نشد؛ ثبت دستی همچنان در دسترس است.", {
+  return mobileRequestErrorMessage(error, "نتونستیم عکس رو تحلیل کنیم. می‌تونی وعده‌ات رو دستی ثبت کنی.", {
     audience: "member",
     context: "nutrition",
   });

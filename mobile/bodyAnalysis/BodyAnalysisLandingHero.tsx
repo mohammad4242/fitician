@@ -5,7 +5,7 @@ import { fiticianTokens } from "../ui/tokens";
 const featureCards = [
   {
     icon: "🔒",
-    title: "حفظ ۱۰۰٪ حریم خصوصی",
+    title: "حریم خصوصی عکس‌ها",
     subtitle: "برش خودکار چهره روی گوشی پیش از بارگذاری",
   },
   {
@@ -32,10 +32,10 @@ export function BodyAnalysisLandingHero() {
         <Text style={styles.titleAqua}>Analysis</Text>
       </Text>
       <Text style={styles.subtitle}>
-        پایش دقیق روند تغییرات فیزیکی، دورسنجی‌ها و ثبت بصری پیشرفت بدن
+        عکس‌ها و اندازه‌های بدنت رو کنار هم ببین و روند تغییراتت رو دنبال کن.
       </Text>
       <Text style={styles.intro}>
-        اختیاری — برای برنامه تمرینی دقیق‌تر و شخصی‌تر، عکس‌های استاندارد بدن را اضافه کن.
+        اختیاریه. می‌تونی عکس‌های استاندارد بدن رو اضافه کنی تا اطلاعات بیشتری برای تنظیم برنامه‌ات داشته باشیم.
       </Text>
       <View accessibilityLabel="امکانات آنالیز بدن" style={styles.features}>
         {featureCards.map((feature) => (

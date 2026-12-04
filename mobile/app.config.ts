@@ -1,6 +1,12 @@
 import { loadModuleSync } from "@expo/require-utils";
 import type { ExpoConfig } from "expo/config";
-import { resolve } from "node:path";
+import { realpathSync } from "node:fs";
+import { relative, resolve } from "node:path";
+import androidDev from "./config/androidDev.json";
+
+const { androidDevApiBaseUrl, androidDevRuntime } = loadModuleSync(
+  resolve(__dirname, "config/androidDev.ts"),
+) as typeof import("./config/androidDev");
 
 const productionApiConfig = loadModuleSync(
   resolve(__dirname, "config/productionApiConfig.ts"),
@@ -16,8 +22,14 @@ type MobileRuntimeEnvironment = import("./config/productionApiConfig").MobileRun
 const withAndroidHardening = loadModuleSync(
   resolve(__dirname, "plugins/withAndroidHardening.ts"),
 ).default;
+const withAndroidDevCompatibility = loadModuleSync(
+  resolve(__dirname, "plugins/withAndroidDevCompatibility.ts"),
+).default;
 const withAndroidRtl = loadModuleSync(
   resolve(__dirname, "plugins/withAndroidRtl.ts"),
+).default;
+const withAndroidAnimatedGif = loadModuleSync(
+  resolve(__dirname, "plugins/withAndroidAnimatedGif.ts"),
 ).default;
 const withAndroidReleaseSymbols = loadModuleSync(
   resolve(__dirname, "plugins/withAndroidReleaseSymbols.ts"),
@@ -36,9 +48,13 @@ const PRODUCTION_APP_LINK_HOST = new URL(
 ).hostname;
 const supportedAppVariants = new Set(["development", "preview", "production"]);
 const appVariant = process.env.APP_VARIANT?.trim() || "development";
+const isAndroidDev = process.env.FITICIAN_ANDROID_DEV === "1";
 const isIosSideloadBuild = process.env.IOS_SIDELOAD_BUILD?.trim() === "1";
 if (!supportedAppVariants.has(appVariant)) {
   throw new Error("APP_VARIANT must be development, preview, or production");
+}
+if (isAndroidDev && appVariant !== "development") {
+  throw new Error("FITICIAN_ANDROID_DEV requires APP_VARIANT=development");
 }
 
 const fiticianFontConfig = {
@@ -106,16 +122,21 @@ function resolveAppLinkHost(rawHost: string | undefined, isProduction: boolean):
 
 const isProduction = appVariant === "production";
 const runtimeEnvironment = appVariant as MobileRuntimeEnvironment;
+const buildProfile = process.env.EAS_BUILD_PROFILE;
+const isDirectBillingBuild = buildProfile === "production-direct"
+  || (isAndroidDev && buildProfile !== "production");
+const billingDistribution = isDirectBillingBuild
+  && process.env.FITICIAN_DISTRIBUTION_CHANNEL === "direct" ? "direct" : "store";
 const updatesUrl = process.env.EXPO_UPDATES_URL?.trim();
 const easProjectId =
   process.env.EAS_PROJECT_ID?.trim() ||
   "55951ae7-6c79-4a3a-9b89-69d4585b4667";
-const googleServicesFile = process.env.GOOGLE_SERVICES_JSON?.trim();
-const appLinkHost = resolveAppLinkHost(process.env.FITICIAN_APP_LINK_HOST, isProduction);
-const googleAndroidClientId = process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim() || "";
-const googleIosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || "";
-const googleWebClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || "";
-const rawPublicMediaBaseUrl = process.env.VITE_MEDIA_PUBLIC_BASE_URL?.trim() || "";
+const googleServicesFile = isAndroidDev ? undefined : process.env.GOOGLE_SERVICES_JSON?.trim();
+const appLinkHost = isAndroidDev ? androidDev.host : resolveAppLinkHost(process.env.FITICIAN_APP_LINK_HOST, isProduction);
+const googleAndroidClientId = isAndroidDev ? "" : process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID?.trim() || "";
+const googleIosClientId = isAndroidDev ? "" : process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim() || "";
+const googleWebClientId = isAndroidDev ? "" : process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || "";
+const rawPublicMediaBaseUrl = isAndroidDev ? "" : process.env.VITE_MEDIA_PUBLIC_BASE_URL?.trim() || "";
 const publicMediaBaseUrl = rawPublicMediaBaseUrl.replace(/\/+$/u, "") || null;
 if (rawPublicMediaBaseUrl && publicMediaBaseUrl === null) {
   throw new Error("VITE_MEDIA_PUBLIC_BASE_URL must be a valid URL");
@@ -176,10 +197,11 @@ const config: ExpoConfig = {
   version: "0.1.3",
   orientation: "portrait",
   scheme: "fitician",
+  ...(isAndroidDev ? { name: "Fitician DEV", scheme: androidDev.scheme } : {}),
   icon: "./assets/branding/fitician-icon.png",
   userInterfaceStyle: "dark",
   plugins: [
-    ["@sentry/react-native/expo", {
+    ...(isAndroidDev ? [] : [["@sentry/react-native/expo", {
       organization: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
       url: process.env.SENTRY_URL || "https://sentry.io/",
@@ -192,9 +214,14 @@ const config: ExpoConfig = {
         includeNativeSources: false,
         includeSourceContext: false,
       },
-    }],
+    }] satisfies NonNullable<ExpoConfig["plugins"]>[number]]),
     "expo-router",
-    ...(appVariant === "development" ? ["expo-dev-client"] : []),
+    ...(isAndroidDev
+      ? [["expo-dev-client", {
+          addGeneratedScheme: false,
+          android: { defaultLaunchURL: `http://${androidDev.host}:${androidDev.metroPort}` },
+        }] satisfies NonNullable<ExpoConfig["plugins"]>[number]]
+      : appVariant === "development" ? ["expo-dev-client"] : []),
     "expo-web-browser",
     ...(isIosSideloadBuild ? [withIosSideloadEntitlements as never] : []),
     ...(isIosSideloadBuild ? [] : ["expo-apple-authentication"]),
@@ -204,6 +231,13 @@ const config: ExpoConfig = {
         backgroundColor: "#020607",
         image: "./assets/branding/fitician-splash.png",
         resizeMode: "contain",
+        android: {
+          backgroundColor: "#000000",
+          // Local Android prebuilds can stage app.config.ts with assets symlinked to mobile.
+          image: relative(__dirname, resolve(realpathSync(resolve(__dirname, "assets")), "../../logo.jpg")),
+          // Fit the complete square artwork inside Android 12's circular safe area.
+          imageWidth: 132,
+        },
       },
     ],
     ["expo-font", fiticianFontConfig],
@@ -236,12 +270,14 @@ const config: ExpoConfig = {
       },
     ],
     withAndroidHardening as never,
+    ...(isAndroidDev ? [withAndroidDevCompatibility as never] : []),
     withAndroidRtl as never,
+    withAndroidAnimatedGif as never,
     withAndroidReleaseSymbols as never,
     withIosHardening as never,
   ],
   runtimeVersion: { policy: "appVersion" },
-  updates: updatesUrl
+  updates: isAndroidDev ? { enabled: false } : updatesUrl
     ? {
         checkAutomatically: "ON_ERROR_RECOVERY",
         fallbackToCacheTimeout: 0,
@@ -250,13 +286,14 @@ const config: ExpoConfig = {
     : undefined,
   android: {
     package: "com.fitician.app",
+    ...(isAndroidDev ? { package: androidDev.packageName } : {}),
     permissions: ["android.permission.CAMERA"],
     adaptiveIcon: {
       foregroundImage: "./assets/branding/fitician-adaptive-foreground.png",
       backgroundColor: "#010101",
     },
     ...(googleServicesFile ? { googleServicesFile } : {}),
-    intentFilters: [
+    intentFilters: isAndroidDev ? [] : [
       {
         action: "VIEW",
         autoVerify: true,
@@ -274,19 +311,18 @@ const config: ExpoConfig = {
     },
   },
   extra: {
-    externalBillingEnabled: process.env.FITICIAN_EXTERNAL_BILLING_ENABLED === "true"
-      && process.env.FITICIAN_DISTRIBUTION_CHANNEL === "direct"
-      && process.env.EAS_BUILD_PROFILE !== "production",
-    billingDistribution: process.env.EAS_BUILD_PROFILE === "production" ? "store"
-      : (process.env.FITICIAN_DISTRIBUTION_CHANNEL ?? "store"),
+    externalBillingEnabled: billingDistribution === "direct"
+      && process.env.FITICIAN_EXTERNAL_BILLING_ENABLED === "true",
+    billingDistribution,
     diagnosticBuildCommit: diagnosticBuild.commit ?? null,
     environment: appVariant,
-    apiBaseUrl: productionApiConfig.resolveApiBaseUrl(
+    androidDevApiPort: isAndroidDev ? process.env.FITICIAN_ANDROID_DEV_API_PORT : undefined,
+    apiBaseUrl: isAndroidDev ? androidDevApiBaseUrl(process.env.FITICIAN_ANDROID_DEV_API_PORT) : productionApiConfig.resolveApiBaseUrl(
       process.env.EXPO_PUBLIC_API_BASE_URL,
       runtimeEnvironment,
     ),
     appLinkHost,
-    frontendOrigin: productionApiConfig.resolveFrontendOrigin(
+    frontendOrigin: isAndroidDev ? androidDevRuntime.frontendOrigin : productionApiConfig.resolveFrontendOrigin(
       process.env.EXPO_PUBLIC_FRONTEND_ORIGIN,
       runtimeEnvironment,
     ),
@@ -294,7 +330,7 @@ const config: ExpoConfig = {
     googleAndroidClientId: googleAndroidClientId || null,
     googleIosClientId: googleIosClientId || null,
     googleWebClientId: googleWebClientId || null,
-    eas: { projectId: easProjectId },
+    ...(isAndroidDev ? {} : { eas: { projectId: easProjectId } }),
   },
 };
 

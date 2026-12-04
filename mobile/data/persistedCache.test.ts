@@ -39,7 +39,8 @@ it("allowlists only offline plan query prefixes with bounded expiry", () => {
 
 it("persists successful allowlisted queries and excludes sensitive queries", async () => {
   const queryClient = new QueryClient();
-  queryClient.setQueryData(["workouts", "plan", "plan-1"], { status: "active" });
+  queryClient.setQueryData(["workouts", "plan", "plan-1"], { status: "active", is_preview: true });
+  queryClient.setQueryData(["nutrition", "plan", "paid"], { is_preview: false, meals: ["private"] });
   queryClient.setQueryData(["body-analysis", "session", "session-1"], {
     measurements: { waist: 80 },
   });
@@ -59,7 +60,8 @@ it("persists successful allowlisted queries and excludes sensitive queries", asy
 
 it("restores unexpired allowlisted queries and removes expired rows", async () => {
   const source = new QueryClient();
-  source.setQueryData(["nutrition", "plan", "plan-1"], { stale: true });
+  const preview = { stale: true, is_preview: true, days: [{ day_index: 0 }] };
+  source.setQueryData(["nutrition", "plan", "plan-1"], preview);
   const dehydrated = dehydrate(source);
   const query = dehydrated.queries[0];
   const database = fakeDatabase();
@@ -82,9 +84,27 @@ it("restores unexpired allowlisted queries and removes expired rows", async () =
 
   await cache.restore(target);
 
-  expect(target.getQueryData(["nutrition", "plan", "plan-1"])).toEqual({ stale: true });
+  expect(target.getQueryData(["nutrition", "plan", "plan-1"])).toEqual(preview);
   expect(database.runAsync).toHaveBeenCalledWith(
     expect.stringContaining("expires_at <= ?"),
     1_500,
   );
+});
+
+it("keeps day one offline while excluding paid days and weekly data from disk", async () => {
+  const db = fakeDatabase();
+  const cache = new EncryptedQueryCache(openedDatabase(db), { now: () => 1_000 });
+  const client = new QueryClient();
+  client.setQueryData(["nutrition", "plan", "paid"], {
+    is_preview: false,
+    days: [{ day_index: 0, meals: ["day one"] }, { day_index: 1, meals: ["locked meal"] }],
+    input_snapshot: { meals: ["locked ingredient"] },
+  });
+
+  await cache.persist(client);
+
+  const query = db.runAsync.mock.calls.find(([sql]) => String(sql).includes("INSERT"));
+  expect(query?.[2]).toContain("day one");
+  expect(query?.[2]).not.toMatch(/locked meal|locked ingredient/);
+  expect(JSON.parse(String(query?.[2])).state.data.is_preview).toBe(true);
 });

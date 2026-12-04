@@ -12712,9 +12712,11 @@
       },
       "EntitlementCode": {
         "enum": [
+          "training.plan.preview",
           "training.plan.generate",
           "training.cycle.manage",
           "training.coach_review",
+          "nutrition.plan.preview",
           "nutrition.plan.generate",
           "nutrition.plan.manage",
           "nutrition.food_photo.analyze",
@@ -30779,6 +30781,10 @@
             "title": "Day Index",
             "type": "integer"
           },
+          "is_locked": {
+            "title": "Is Locked",
+            "type": "boolean"
+          },
           "meals": {
             "items": {
               "$ref": "#/components/schemas/WeeklyPlanMealResponse"
@@ -31403,6 +31409,10 @@
             "title": "Input Snapshot",
             "type": "object"
           },
+          "is_preview": {
+            "title": "Is Preview",
+            "type": "boolean"
+          },
           "is_user_visible": {
             "title": "Is User Visible",
             "type": "boolean"
@@ -31410,6 +31420,13 @@
           "lifecycle_status": {
             "title": "Lifecycle Status",
             "type": "string"
+          },
+          "locked_day_indexes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Locked Day Indexes",
+            "type": "array"
           },
           "nutrients": {
             "additionalProperties": {
@@ -32454,6 +32471,10 @@
             "title": "Id",
             "type": "string"
           },
+          "is_locked": {
+            "title": "Is Locked",
+            "type": "boolean"
+          },
           "main_exercise_count": {
             "default": 0,
             "minimum": 0.0,
@@ -33165,6 +33186,10 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "is_preview": {
+            "title": "Is Preview",
+            "type": "boolean"
           },
           "is_stale": {
             "title": "Is Stale",
@@ -48374,6 +48399,16 @@
         "operationId": "generate_plan_api_v1_nutrition_plans_post",
         "parameters": [
           {
+            "in": "query",
+            "name": "new_version",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "New Version",
+              "type": "boolean"
+            }
+          },
+          {
             "in": "header",
             "name": "Idempotency-Key",
             "required": false,
@@ -53720,6 +53755,16 @@
       "post": {
         "operationId": "generate_plan_api_v1_workout_plans_generate_post",
         "parameters": [
+          {
+            "in": "query",
+            "name": "new_version",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "New Version",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "Idempotency-Key",

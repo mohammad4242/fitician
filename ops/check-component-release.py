@@ -25,6 +25,15 @@ def frontend_image_paths(paths: list[str]) -> list[str]:
         "package-lock.json",
         ".dockerignore",
         "mobile/assets/landing/pic_land.jpg",
+        "onboarding/F-first.gif",
+        "onboarding/F-first-poster.webp",
+        "onboarding/F-days.webp",
+        "onboarding/trainingDaysPresentation.ts",
+        "onboarding/F-goal.gif",
+        "onboarding/F-goal-poster.webp",
+        "onboarding/trainingGoalPresentation.ts",
+        "onboarding/F-home-gym.webp",
+        "onboarding/trainingLocationPresentation.ts",
         "backend/app/exercises/seed_data.py",
         "backend/app/exercises/enums.py",
         "backend/app/exercises/curated_safety_notes.py",
@@ -36,7 +45,7 @@ def frontend_image_paths(paths: list[str]) -> list[str]:
     return [
         path
         for path in paths
-        if path.startswith(("frontend/", "packages/", "vendor/"))
+        if path.startswith(("frontend/", "packages/", "vendor/", "onboarding/goal-icons/"))
         or path in copied_files
     ]
 

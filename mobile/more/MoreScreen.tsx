@@ -187,13 +187,13 @@ export function MoreScreen() {
       <GroupedList sections={sections} testID="more-groups" />
       {profileError !== null ? (
         <Notice
-          message={mobileRequestErrorMessage(profileError, "اطلاعات پروفایل دریافت نشد.", { audience: "member", context: "profile" })}
+          message={mobileRequestErrorMessage(profileError, "نتونستیم پروفایلت رو بگیریم. دوباره امتحان کن.", { audience: "member", context: "profile" })}
           variant="info"
         />
       ) : null}
       {logoutError !== null ? (
         <Notice
-          message={mobileRequestErrorMessage(logoutError, "خروج از حساب انجام نشد. دوباره تلاش کن.", { audience: "member", context: "auth" })}
+          message={mobileRequestErrorMessage(logoutError, "نتونستیم از حسابت خارج بشیم. دوباره امتحان کن.", { audience: "member", context: "auth" })}
           variant="danger"
         />
       ) : null}

@@ -1,5 +1,7 @@
+import { PlanPickerProvider, usePlanPicker, type PickerOrigin, type PickerScroll } from "../billing/PlanPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  ApiError,
   FITICIAN_WEEKDAY_LABELS_FA,
   foodMeasurementBasisLabel,
   formatPersianDate,
@@ -8,9 +10,11 @@ import {
   localIsoDate,
   resolvedIanaTimeZone,
 } from "@fitician/core";
+import { memberNutritionPlan, nutritionPlanDayTabs, nutritionPlanPreviewCopy } from "@fitician/core/nutrition";
 import type { TimelineNutrition } from "@fitician/core/program-timeline";
-import { useEffect, useMemo, useState } from "react";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useLocalSearchParams } from "expo-router";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { nutritionKeys, programTimelineKeys } from "../data/queryKeys";
@@ -66,7 +70,7 @@ type PdfStatus = "checking" | "downloading" | "error" | "idle" | "ready";
 type BundleRole = "budget" | "ideal";
 
 const generationMessages: Record<ReturnType<typeof classifyNutritionGenerationOutcome>, string> = {
-  failed: "ساخت برنامه غذایی انجام نشد؛ وضعیت پروفایل و اتصال را بررسی کن.",
+  failed: "این بار برنامه غذایی ساخته نشد. پروفایل و اتصال اینترنتت رو بررسی کن.",
   infeasible: "با تنظیمات فعلی، برنامه‌ای که همه محدودیت‌ها را رعایت کند پیدا نشد.",
   price_unavailable: "قیمت مرجع تأییدشده برای ساخت این برنامه در دسترس نیست.",
   safety_blocked: "به دلیل وضعیت ایمنی، ساخت برنامه غذایی فعلاً مسدود است.",
@@ -94,9 +98,23 @@ const planWarningMessages: Readonly<Record<string, string>> = {
   SAFETY_REVIEW_REQUIRED: "این نسخه به بررسی ایمنی تغذیه نیاز دارد.",
 };
 
-export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecision | null }) {
+export function NutritionPlanSection({ safety, scroll, origin }: {
+  readonly safety: SafetyDecision | null;
+  readonly scroll?: PickerScroll;
+  readonly origin?: PickerOrigin;
+}) {
+  const { user } = useMobileAuth();
+  return <PlanPickerProvider product="nutrition" origin={origin} scroll={scroll} key={user?.id}><NutritionPlanContent safety={safety} /></PlanPickerProvider>;
+}
+
+function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | null }) {
   const auth = useMobileAuth();
+  const { openPicker, returned } = usePlanPicker();
+  const resumedOperation = useRef<string | null>(null);
+  const { planId } = useLocalSearchParams<{ planId?: string }>();
+
   const entitlements = useMobileEntitlements();
+  const hasFullAccess = auth.user?.is_admin === true || entitlements.hasEntitlement("nutrition.plan.generate");
   const queryClient = useQueryClient();
   const connectivityStatus = useConnectivityStatus();
   const api = useMemo(
@@ -111,9 +129,11 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
     () => createProgramTimelineApi(auth.request),
     [auth.request],
   );
-  const pdfStore = useMemo(() => new ExpoNutritionPlanPdfStore(), []);
+  const userId = auth.user?.id ?? "";
+  const pdfStore = useMemo(() => new ExpoNutritionPlanPdfStore(userId), [userId]);
   const deviceTimezone = useMemo(resolvedIanaTimeZone, []);
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planId ?? null);
+  useEffect(() => { setSelectedPlanId(planId ?? null); }, [planId]);
   const [generationResult, setGenerationResult] = useState<WeeklyPlanGeneration | null>(null);
   const [generationError, setGenerationError] = useState<string | null>(null);
   const [nutritionStartDate, setNutritionStartDate] = useState(localIsoDate);
@@ -150,14 +170,17 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
   const bundleState = getMobileViewState(bundleQuery, { context: "nutrition", connectivityStatus });
   const historyState = getMobileViewState(historyQuery, { context: "nutrition", connectivityStatus });
   const selectedState = getMobileViewState(selectedQuery, { context: "nutrition", connectivityStatus });
-  const activePlan = viewData(activeState);
-  const latestPlan = viewData(latestState);
-  const bundle = viewData(bundleState);
+  const activeData = viewData(activeState);
+  const latestData = viewData(latestState);
+  const activePlan = activeData ? memberNutritionPlan(activeData, hasFullAccess) : activeData;
+  const latestPlan = latestData ? memberNutritionPlan(latestData, hasFullAccess) : latestData;
+  const bundle = hasFullAccess ? viewData(bundleState) : null;
   const history = viewData(historyState) ?? [];
-  const selectedPlan = viewData(selectedState);
+  const selectedData = viewData(selectedState);
+  const selectedPlan = selectedData ? memberNutritionPlan(selectedData, hasFullAccess) : selectedData;
   const primarySelection = selectNutritionPlan(activePlan ?? null, latestPlan ?? null);
   const displayedPlan = selectedPlanId === null ? primarySelection.plan : selectedPlan;
-  const historical = selectedPlanId !== null && selectedPlanId !== activePlan?.id;
+  const historical = selectedPlanId !== null && selectedPlanId !== primarySelection.plan?.id;
   const timeline = timelineQuery.data ?? null;
   const timelineNutrition = !historical
     && displayedPlan !== undefined
@@ -167,16 +190,22 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
     : null;
   const offline = connectivityStatus === "offline";
   const entitlementStateReady = entitlements.snapshot !== null && !entitlements.loading;
-  const canGeneratePlan = entitlementStateReady && entitlements.hasEntitlement("nutrition.plan.generate");
+  const canGeneratePlan = entitlementStateReady;
   const canManagePlan = entitlementStateReady && entitlements.hasEntitlement("nutrition.plan.manage");
   const canGenerate = canGenerateNutritionEstimate(safety) && canGeneratePlan && !offline;
   const generate = useMutation({
-    mutationFn: api.generate,
-    onError: (error: unknown) => setGenerationError(nutritionPlanErrorMessage(error)),
+    mutationFn: (command: { newVersion: boolean; operationId?: string }) => api.generate(command.newVersion, command.operationId),
+    onError: (error: unknown, command) => {
+      if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && error.meta.entitlement === "nutrition.plan.generate" && !hasFullAccess) {
+        openPicker({ product: "nutrition", planId: latestPlan?.id ?? history[0]?.id ?? null, reason: "generation", operationId: command.operationId });
+        return;
+      }
+      setGenerationError(nutritionPlanErrorMessage(error));
+    },
     onSuccess: async (result) => {
       setGenerationError(null);
       setGenerationResult(result);
-      setSelectedPlanId(null);
+      if (result.outcome === "success") setSelectedPlanId(null);
       await Promise.all([
         activeQuery.refetch(),
         latestQuery.refetch(),
@@ -234,12 +263,28 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
     void Promise.all([activeQuery.refetch(), latestQuery.refetch(), bundleQuery.refetch(), historyQuery.refetch()]);
   }
 
-  function startGeneration() {
+  function startGeneration(operationId?: string) {
     if (!canGenerate || generate.isPending) return;
+    const saved = displayedPlan ?? latestPlan ?? activePlan;
+    if (saved && !hasFullAccess) {
+      openPicker({ product: "nutrition", planId: saved.id, reason: "generation", operationId });
+      return;
+    }
     setGenerationError(null);
     setGenerationResult(null);
-    generate.mutate();
+    generate.mutate({ newVersion: operationId !== undefined || saved != null, operationId });
   }
+
+  useEffect(() => {
+    if (!returned || returned.reason !== "generation" || !hasFullAccess || !canGenerate
+      || generate.isPending || resumedOperation.current === returned.operationId) return;
+    resumedOperation.current = returned.operationId;
+    startGeneration(returned.operationId);
+  });
+
+  useEffect(() => {
+    if (returned && returned.reason !== "generation" && returned.planId) setSelectedPlanId(returned.planId);
+  }, [returned]);
 
   function selectHistoryVersion(version: WeeklyPlanHistoryItem) {
     if (version.id === activePlan?.id) {
@@ -277,6 +322,12 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
 
   return (
     <View style={styles.section}>
+      {displayedPlan == null && (
+        <View>
+          <Text style={styles.eyebrow}>برنامه هفتگی اختصاصی</Text>
+          <Text accessibilityRole="header" style={styles.planTitle}>برنامه غذایی تو</Text>
+        </View>
+      )}
       {loading ? <Skeleton height={260} /> : null}
       {loadError && displayedPlan === undefined ? (
         <Notice
@@ -285,14 +336,14 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
             ? latestState.error.message
             : activeState.status === "error"
               ? activeState.error.message
-              : "برنامه غذایی دریافت نشد."}
+              : "نتونستیم برنامه غذایی‌ات رو بگیریم. دوباره امتحان کن."}
           onAction={retry}
           variant="danger"
         />
       ) : null}
       {noPlanOffline ? <Notice message="برای دریافت برنامه غذایی به اینترنت وصل شو." variant="offline" /> : null}
       {offline && displayedPlan !== undefined ? (
-        <Notice message="این برنامه از حافظه امن آفلاین خوانده شده است." variant="offline" />
+        <Notice message="نسخه ذخیره‌شده برنامه‌ات رو در حالت آفلاین می‌بینی." variant="offline" />
       ) : null}
       <BundleChoice
         bundle={bundle}
@@ -306,6 +357,7 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
       />
       {displayedPlan !== undefined && displayedPlan !== null ? (
         <NutritionPlanCard
+          key={`${displayedPlan.id}:${displayedPlan.is_preview === true}`}
           api={api}
           actionsApi={actionsApi}
           canManagePlan={canManagePlan}
@@ -333,7 +385,7 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
       {displayedPlan === null && !loading && !loadError && !noPlanOffline ? (
         <EmptyState
           actionLabel={canGenerate ? "ساخت برنامه غذایی" : canGeneratePlan ? "ارزیابی ایمنی لازم است" : "دسترسی ساخت لازم است"}
-          onAction={canGenerate ? startGeneration : undefined}
+          onAction={canGenerate ? () => startGeneration() : undefined}
           title="هنوز برنامه غذایی نداری"
         >
           <Text style={styles.bodyText}>پس از تکمیل پروفایل و ارزیابی ایمنی، برنامه هفتگی از داده‌های تأییدشده ساخته می‌شود.</Text>
@@ -346,16 +398,13 @@ export function NutritionPlanSection({ safety }: { readonly safety: SafetyDecisi
       {generationResult !== null ? <GenerationNotice result={generationResult} /> : null}
       {generationError !== null ? <Notice message={generationError} variant="danger" /> : null}
 
-      <Button
+      {displayedPlan != null && <Button
         disabled={!canGenerate || generate.isPending}
         label={generate.isPending ? "در حال ساخت برنامه" : "ساخت نسخه جدید"}
         loading={generate.isPending}
-        onPress={startGeneration}
+        onPress={() => startGeneration()}
         variant="secondary"
-      />
-      {entitlementStateReady && !canGeneratePlan ? (
-        <Notice message="برای ساخت نسخه جدید برنامه غذایی، دسترسی تغذیه هوشمند لازم است. نسخه‌های قبلی همچنان قابل مشاهده‌اند." variant="warning" />
-      ) : null}
+      />}
       {entitlementStateReady && canGeneratePlan && !canGenerate && safety !== null ? <Notice message="ساخت برنامه تا تأیید ادامه مسیر ایمن انجام نمی‌شود." variant="warning" /> : null}
       {entitlementStateReady && canGeneratePlan && !canGenerate && safety === null ? <Notice message="ابتدا ارزیابی ایمنی تغذیه را کامل کن." variant="warning" /> : null}
     </View>
@@ -408,29 +457,32 @@ function NutritionPlanCard({
   readonly onStartNutrition: () => void;
 }) {
   const queryClient = useQueryClient();
+  const { openPicker, returned } = usePlanPicker();
   const [currentPlan, setCurrentPlan] = useState(plan);
   const feedbackQuery = useQuery({
-    enabled: !historical,
+    enabled: !historical && !plan.is_preview,
     queryFn: () => actionsApi.getFeedback(plan.id),
     queryKey: nutritionKeys.mealFeedback(plan.id),
   });
   const executable = isNutritionPlanExecutable(currentPlan, historical);
-  const editable = canManagePlan
+  const editable = !currentPlan.is_preview && canManagePlan
     && canEditNutritionPlan(currentPlan, historical, connectivityStatus === "offline")
     && safety?.can_continue_onboarding === true;
   const timelinePresentation = nutritionTimelinePresentation(nutritionTimeline);
   const [selectedDayIndex, setSelectedDayIndex] = useState(
-    () => timelinePresentation.selectedDayIndex ?? 0,
+    () => plan.is_preview ? 0 : timelinePresentation.selectedDayIndex ?? 0,
   );
-  const selectedDay = currentPlan.days.find((day) => day.day_index === selectedDayIndex) ?? currentPlan.days[0] ?? null;
+  const selectedDay = currentPlan.days.find((day) => day.day_index === selectedDayIndex && !day.is_locked) ?? currentPlan.days[0] ?? null;
 
   useEffect(() => {
     setCurrentPlan(plan);
-  }, [plan.id, plan.revision]);
+  }, [plan]);
 
   useEffect(() => {
-    setSelectedDayIndex(timelinePresentation.selectedDayIndex ?? 0);
-  }, [plan.id, plan.start_date, nutritionTimeline?.plan_id, nutritionTimeline?.start_date]);
+    const requestedDay = returned?.reason === "day" && returned.planId === plan.id && !plan.is_preview
+      ? (returned.day ?? 1) - 1 : null;
+    setSelectedDayIndex(requestedDay ?? (plan.is_preview ? 0 : timelinePresentation.selectedDayIndex ?? 0));
+  }, [plan.id, plan.is_preview, plan.start_date, nutritionTimeline?.plan_id, nutritionTimeline?.start_date, returned]);
 
   if (!currentPlan.is_user_visible) {
     return <Notice message="این نسخه برای نمایش عضو آماده نیست." variant="info" />;
@@ -442,11 +494,11 @@ function NutritionPlanCard({
         <Text style={styles.eyebrow}>{planHeadingEyebrow(currentPlan, historical)}</Text>
         <Text accessibilityRole="header" style={styles.planTitle}>{planTitle(currentPlan)}</Text>
       </View>
-      {!historical && !canManagePlan ? (
+      {!historical && !canManagePlan && !currentPlan.is_preview ? (
         <Notice message="دسترسی مدیریت نسخه فعلی منقضی یا غیرفعال است؛ محتوای برنامه و تاریخچه همچنان قابل مشاهده‌اند." variant="warning" />
       ) : null}
       {!historical && currentPlan.preference_refresh_required ? (
-        <Notice message="ترجیحات غذایی تغییر کرده؛ برای اعمال آن‌ها برنامه را دوباره بساز." variant="warning" />
+        <Notice message="ترجیحات غذایی‌ات تغییر کرده. برای اعمالشون، برنامه رو دوباره بساز." variant="warning" />
       ) : null}
       <NutritionPlanExecutionCard
         historical={historical}
@@ -468,11 +520,29 @@ function NutritionPlanCard({
       ) : null}
       <PlanWarnings codes={currentPlan.warning_codes} />
 
-      <DisclosureCard defaultExpanded={false} style={styles.planDisclosure} title="برنامه تغذیه">
-        <BudgetLedger plan={currentPlan} />
+      <DisclosureCard key={returned?.reason === "day" ? returned.operationId : currentPlan.id} defaultExpanded={currentPlan.is_preview === true || returned?.reason === "day"} style={styles.planDisclosure} title="برنامه تغذیه">
+        {!currentPlan.is_preview && <BudgetLedger plan={currentPlan} />}
         {selectedDay !== null ? (
           <View style={styles.daysSection}>
-            <DaySelector days={currentPlan.days} selectedDayIndex={selectedDayIndex} onSelect={setSelectedDayIndex} />
+            <DaySelector
+              plan={currentPlan}
+              selectedDayIndex={selectedDayIndex}
+              onSelect={(index, locked) => {
+                if (locked) {
+                  openPicker({ product: "nutrition", planId: currentPlan.id, reason: "day", day: index + 1, week: 1 });
+                } else {
+                  setSelectedDayIndex(index);
+                }
+              }}
+            />
+            {currentPlan.is_preview && (
+              <Notice
+                actionLabel="مشاهده اشتراک‌ها"
+                message={nutritionPlanPreviewCopy.fa}
+                onAction={() => openPicker({ product: "nutrition", planId: currentPlan.id, reason: "day" })}
+                variant="info"
+              />
+            )}
             {timelinePresentation.state === "active" && timelinePresentation.absoluteDayNumber !== null ? (
               <Text style={styles.todayPlanLabel} testID="nutrition-timeline-today">
                 امروز · روز {formatNutritionNumber(timelinePresentation.absoluteDayNumber)} برنامه
@@ -503,7 +573,7 @@ function NutritionPlanCard({
             />
           </View>
         ) : (
-          <Notice message="برای این نسخه هنوز روزی ثبت نشده است." variant="info" />
+          <Notice message="هنوز روزی برای این نسخه از برنامه ثبت نشده." variant="info" />
         )}
         <NutritionPlanHistory
           activePlanId={activePlanId}
@@ -515,15 +585,22 @@ function NutritionPlanCard({
         />
       </DisclosureCard>
 
-      <NutritionNutrientDisclosure currentPlan={currentPlan} />
-      <NutritionShoppingList
+      {!currentPlan.is_preview && <NutritionNutrientDisclosure currentPlan={currentPlan} />}
+      {!currentPlan.is_preview && <NutritionShoppingList
         api={api}
         connectivityStatus={connectivityStatus}
         executable={executable}
         historical={historical}
         planId={currentPlan.id}
-      />
-      <NutritionPlanPdf api={api} connectivityStatus={connectivityStatus} pdfStore={pdfStore} planId={plan.id} />
+      />}
+      {currentPlan.is_preview ? (
+        <>
+          <LockedPlanAction title="لیست خرید دقیق" detail="مقدار مواد غذایی برای هفت روز" onPress={() => openPicker({ product: "nutrition", planId: currentPlan.id, reason: "shopping" })} />
+          <LockedPlanAction title="دانلود نسخه کامل PDF برنامه غذایی" accessibilityLabel="دانلود نسخه PDF برنامه غذایی" detail="نسخه چاپی هفته با وعده‌ها، مقادیر مواد غذایی و جدول ماکروها" onPress={() => openPicker({ product: "nutrition", planId: currentPlan.id, reason: "pdf" })} />
+        </>
+      ) : (
+        <NutritionPlanPdf api={api} connectivityStatus={connectivityStatus} pdfStore={pdfStore} planId={plan.id} />
+      )}
     </View>
   );
 }
@@ -631,7 +708,7 @@ function PhysicianReviewCard({ plan }: { readonly plan: WeeklyPlan }) {
 function ReferencePlanNotice() {
   return (
     <View style={styles.referenceNotice}>
-      <Text style={styles.referenceNoticeText}>این نسخه فقط برای مشاهده تاریخچه است و برنامه فعال تو نیست.</Text>
+      <Text style={styles.referenceNoticeText}>این نسخه رو برای مرور در تاریخچه نگه داشتیم. برنامه فعلی‌ات جداست.</Text>
     </View>
   );
 }
@@ -1050,7 +1127,7 @@ function NutritionMealCard({
             </View>
           ))}
         </View>
-      ) : <Text style={styles.bodyText}>{meal.slot_role === "free_meal" ? "این مقدار، سهم برنامه‌ریزی‌شده وعده آزاد است؛ مصرف واقعی را جداگانه ثبت کن." : "جزئیات این وعده هنوز در دسترس نیست."}</Text>}
+      ) : <Text style={styles.bodyText}>{meal.slot_role === "free_meal" ? "این مقدار سهم وعده آزاد توی برنامه‌ست. غذایی رو که واقعاً خوردی جدا ثبت کن." : "جزئیات این وعده هنوز در دسترس نیست."}</Text>}
       {mealMacroEntries.length > 0 ? (
         <View style={[styles.mealNutrients, RTL_ROW]}>
           {mealMacroEntries.map((nutrient) => (
@@ -1253,6 +1330,29 @@ function PreparedRecipeSummary({ summary }: { readonly summary: PreparedRecipePr
   );
 }
 
+function LockedPlanAction({ title, detail, accessibilityLabel = title, onPress }: {
+  readonly title: string;
+  readonly detail: string;
+  readonly accessibilityLabel?: string;
+  readonly onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityHint="مشاهده اشتراک‌ها"
+      accessibilityRole="button"
+      onPress={onPress}
+      style={[styles.pdfCta, styles.lockedAction, RTL_ROW]}
+    >
+      <AppIcon color={fiticianTokens.colors.amber} name="lock" size={fiticianTokens.iconSize.md} />
+      <View style={styles.pdfContent}>
+        <Text style={styles.pdfTitle}>{title}</Text>
+        <Text style={styles.pdfSubtitle}>{detail}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function NutritionPlanPdf({
   api,
   connectivityStatus,
@@ -1264,9 +1364,16 @@ function NutritionPlanPdf({
   readonly pdfStore: ExpoNutritionPlanPdfStore;
   readonly planId: string;
 }) {
+  const { openPicker } = usePlanPicker();
+  const { refresh } = useMobileEntitlements();
   const [status, setStatus] = useState<PdfStatus>("checking");
   const [stored, setStored] = useState<StoredNutritionPlanPdf | null>(null);
   const [error, setError] = useState<unknown | null>(null);
+  const currentRequest = useRef<object | null>(null);
+  useLayoutEffect(() => {
+    currentRequest.current = {};
+    return () => { currentRequest.current = null; };
+  }, [planId, pdfStore]);
 
   useEffect(() => {
     let mounted = true;
@@ -1285,38 +1392,61 @@ function NutritionPlanPdf({
     };
   }, [pdfStore, planId]);
 
-  async function download() {
+  async function openOrDownload() {
+    const request = currentRequest.current;
+    if (request === null || connectivityStatus === "offline") return;
     setStatus("downloading");
     setError(null);
     try {
-      const result = await api.downloadPdf(planId);
-      setStored(await pdfStore.save(planId, result));
+      if (stored === null) {
+        const result = await api.downloadPdf(planId);
+        if (currentRequest.current !== request) return;
+        const file = await pdfStore.save(planId, result);
+        if (currentRequest.current !== request) return;
+        setStored(file);
+      } else {
+        const plan = await api.get(planId);
+        if (currentRequest.current !== request) return;
+        if (plan.id !== planId || plan.is_preview !== false) {
+          await loseAccess(request);
+          return;
+        }
+        await pdfStore.open(stored, () => currentRequest.current === request);
+      }
       setStatus("ready");
-    } catch (downloadError) {
-      setError(downloadError);
+    } catch (requestError) {
+      if (currentRequest.current !== request) return;
+      if (requestError instanceof ApiError && requestError.code === "ENTITLEMENT_REQUIRED") {
+        await loseAccess(request);
+        return;
+      }
+      if (requestError instanceof ApiError && [401, 403, 404].includes(requestError.status)) {
+        await pdfStore.remove(planId).catch(() => undefined);
+        setStored(null);
+      }
+      setError(requestError);
       setStatus("error");
     }
   }
 
-  async function open() {
-    if (stored === null) return;
-    setError(null);
-    try {
-      await Linking.openURL(stored.uri);
-    } catch (openError) {
-      setError(openError);
-      setStatus("error");
-    }
+  async function loseAccess(request: object) {
+    await pdfStore.remove(planId).catch(() => undefined);
+    if (currentRequest.current !== request) return;
+    setStored(null);
+    setStatus("idle");
+    refresh();
+    openPicker({ product: "nutrition", planId, reason: "pdf" });
   }
 
+  const disabled = status === "checking" || status === "downloading" || connectivityStatus === "offline";
   return (
     <View style={styles.pdfCta}>
       <Pressable
         accessibilityLabel="دانلود نسخه PDF برنامه غذایی"
         accessibilityRole="button"
-        accessibilityState={{ busy: status === "downloading", disabled: status === "checking" || status === "downloading" || (connectivityStatus === "offline" && stored === null) }}
-        disabled={status === "checking" || status === "downloading" || (connectivityStatus === "offline" && stored === null)}
-        onPress={() => void (stored === null ? download() : open())}
+        accessibilityState={{ busy: status === "downloading", disabled }}
+        disabled={disabled}
+        onPress={() => void openOrDownload()}
         style={({ pressed }) => [styles.pdfPressable, RTL_ROW, pressed && styles.pdfPressed]}
       >
         <View style={styles.pdfIcon}>
@@ -1324,18 +1454,18 @@ function NutritionPlanPdf({
         </View>
         <View style={styles.pdfContent}>
           <Text style={styles.pdfTitle}>دانلود نسخه PDF برنامه غذایی</Text>
-          <Text style={styles.pdfSubtitle}>دریافت فایل چاپی کامل با روزها، عکس غذاها و جدول ماکروها</Text>
+          <Text style={styles.pdfSubtitle}>{stored === null ? "دریافت فایل چاپی کامل با روزها، عکس غذاها و جدول ماکروها" : "برای باز کردن فایل ذخیره‌شده لمس کن"}</Text>
         </View>
       </Pressable>
       {status === "checking" ? <Skeleton height={4} /> : null}
-      {connectivityStatus === "offline" && stored === null ? (
+      {connectivityStatus === "offline" ? (
         <Text style={styles.pdfOffline}>برای دریافت PDF به اینترنت وصل شو.</Text>
       ) : null}
       {status === "error" ? (
         <Notice
           message={mobileRequestErrorMessage(
             error,
-            "دریافت یا باز کردن PDF انجام نشد؛ دوباره تلاش کن.",
+            "نتونستیم PDF رو بگیریم یا باز کنیم. دوباره امتحان کن.",
             { audience: "member", context: "nutrition" },
           )}
           variant="danger"
@@ -1428,7 +1558,7 @@ function PlanChoice({
     >
       <View style={[styles.planChoiceHeading, RTL_ROW]}>
         <Text style={[styles.planChoiceLabel, selected && styles.planChoiceLabelSelected]}>{label}</Text>
-        {selected ? <Text style={styles.planChoiceActive}>برنامه فعال شما</Text> : null}
+        {selected ? <Text style={styles.planChoiceActive}>برنامه فعلی‌ات</Text> : null}
       </View>
       <Text style={[styles.planChoiceSubtitle, selected && styles.planChoiceSubtitleSelected]}>
         {formatNutritionPlanMoney(plan.weekly_cost_irr)} در هفته
@@ -1500,33 +1630,37 @@ function NutritionPlanHistory({
 }
 
 function DaySelector({
-  days,
+  plan,
   onSelect,
   selectedDayIndex,
 }: {
-  readonly days: readonly WeeklyPlanDay[];
-  readonly onSelect: (index: number) => void;
+  readonly plan: WeeklyPlan;
+  readonly onSelect: (index: number, locked: boolean) => void;
   readonly selectedDayIndex: number;
 }) {
-  const orderedDays = [...days].sort((first, second) => first.day_index - second.day_index);
   return (
     <ScrollView
       horizontal
+      directionalLockEnabled
+      nestedScrollEnabled
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={[styles.daySelector, RTL_ROW]}
     >
-      {orderedDays.map((day) => (
+      {nutritionPlanDayTabs(plan).map(({ index, isLocked, date }) => (
         <Pressable
           accessibilityRole="tab"
-          accessibilityState={{ selected: day.day_index === selectedDayIndex }}
-          key={`${day.day_index}-${day.plan_date}`}
-          onPress={() => onSelect(day.day_index)}
-          style={[styles.dayTab, day.day_index === selectedDayIndex && styles.dayTabSelected]}
+          accessibilityHint={isLocked ? "برای باز کردن، اشتراک را فعال کن" : undefined}
+          accessibilityState={{ selected: index === selectedDayIndex }}
+          key={index}
+          onPress={() => onSelect(index, isLocked)}
+          style={[styles.dayTab, isLocked && styles.lockedDayTab, index === selectedDayIndex && styles.dayTabSelected]}
         >
-          <Text style={[styles.dayTabLabel, day.day_index === selectedDayIndex && styles.dayTabLabelSelected]}>
-            {FITICIAN_WEEKDAY_LABELS_FA[day.day_index] ?? `روز ${day.day_index + 1}`}
+          <Text style={[styles.dayTabLabel, index === selectedDayIndex && styles.dayTabLabelSelected]}>
+            {plan.is_preview ? `روز ${formatNutritionNumber(index + 1)}` : FITICIAN_WEEKDAY_LABELS_FA[index]}
           </Text>
-          <Text style={[styles.dayTabDate, day.day_index === selectedDayIndex && styles.dayTabDateSelected]}>{formatPlanDate(day.plan_date)}</Text>
+          {isLocked ? <AppIcon color={fiticianTokens.colors.amber} name="lock" size={16} /> : date && (
+            <Text style={[styles.dayTabDate, index === selectedDayIndex && styles.dayTabDateSelected]}>{formatPlanDate(date)}</Text>
+          )}
         </Pressable>
       ))}
     </ScrollView>
@@ -1543,7 +1677,7 @@ function GenerationNotice({ result }: { readonly result: WeeklyPlanGeneration })
 
 function planHeadingEyebrow(_plan: WeeklyPlan, historical: boolean): string {
   if (historical) return "نسخه قبلی";
-  return "برنامه هفتگی";
+  return "برنامه هفتگی اختصاصی";
 }
 
 function lifecycleLabel(status: string): string {
@@ -1580,9 +1714,9 @@ function comparisonExplanation(
     return "نسخه ایده‌آل بهبود معناداری در کیفیت یا پوشش مواد مغذی دارد؛ نسخه اقتصادی همچنان بر اساس بودجه شما محاسبه شده است.";
   }
   if (comparison.monthly_cost_gap_irr !== null && comparison.monthly_cost_gap_irr !== undefined) {
-    return "دو نسخه با همان داده‌های مرجع تأییدشده مقایسه شده‌اند؛ اختلاف هزینه و مقدارهای اصلی را پیش از فعال‌سازی ببین.";
+    return "دو نسخه با داده‌های مرجع تأییدشده مقایسه شدن. قبل از فعال‌کردن، هزینه و مقدارهای اصلی رو کنار هم ببین.";
   }
-  return "هر دو نسخه از داده‌های مرجع تأییدشده استفاده می‌کنند؛ یکی را به عنوان برنامه فعال انتخاب کن.";
+  return "هر دو نسخه از داده‌های مرجع تأییدشده استفاده می‌کنن. یکی رو برای برنامه فعلی‌ات انتخاب کن.";
 }
 
 function PlanWarnings({ codes }: { readonly codes: readonly string[] }) {
@@ -1691,6 +1825,13 @@ function useConnectivityStatus(): ConnectivityStatus {
 }
 
 const styles = StyleSheet.create({
+  lockedAction: {
+    alignItems: "center",
+    borderColor: fiticianTokens.colors.lineStrong,
+    gap: fiticianTokens.spacing[3],
+    padding: fiticianTokens.spacing[3],
+  },
+  lockedDayTab: { backgroundColor: fiticianTokens.colors.warningSurface },
   bodyText: {
     color: fiticianTokens.colors.muted,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
@@ -1778,7 +1919,8 @@ const styles = StyleSheet.create({
     borderRadius: fiticianTokens.radii.medium,
     borderWidth: 1,
     gap: fiticianTokens.spacing[1],
-    minWidth: 80,
+    minWidth: 68,
+    minHeight: 52,
     paddingHorizontal: fiticianTokens.spacing[3],
     paddingVertical: fiticianTokens.spacing[2],
   },

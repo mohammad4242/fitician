@@ -64,7 +64,7 @@ it("keeps end-of-cycle feedback discoverable and explains the lock before the cy
   expect(trigger).toHaveAttribute("aria-expanded", "true");
   expect(
     screen.getByText(
-      "پس از اتمام دوره ۴ هفته‌ای، این فرم برای هدفمندتر شدن برنامه بعدی فعال می‌شود. لطفاً فرم را کامل و با دقت پر کنید.",
+      "بعد از پایان دوره ۴ هفته‌ای، می‌تونی این فرم رو کامل کنی تا برنامه بعدی متناسب‌تر باشه.",
     ),
   ).toBeVisible();
 });

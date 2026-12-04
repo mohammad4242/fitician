@@ -7,6 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
+from app.entitlements.enums import AccessPackageCode, GrantSource
+from app.entitlements.service import grant_package
 from app.exercises.enums import MuscleGroup
 from app.profile.enums import FitnessGoal, Sex, TrainingLocation
 from app.profile.models import BodyMeasurement, UserProfile
@@ -34,6 +36,7 @@ def make_user(db: Session, email: str) -> User:
     user = User(email=email, password_hash="hash")
     db.add(user)
     db.flush()
+    grant_package(db, user.id, AccessPackageCode.TRAINING, source=GrantSource.MANUAL)
     return user
 
 

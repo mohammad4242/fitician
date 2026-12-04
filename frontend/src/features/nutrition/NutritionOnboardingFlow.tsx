@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { FITICIAN_WEEKDAY_LABELS_FA } from "@fitician/core";
 import { AppIcon, type IconName } from "../../shared/AppIcon";
+import { OnboardingBackAction } from "../publicOnboarding/OnboardingHeader";
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
 import * as profileApi from "../profile/api";
 import {
@@ -162,7 +163,7 @@ function constraintInput(target: NutritionCatalogueConstraint): NutritionCatalog
 
 const flowCopy = {
   fa: {
-    loading: "در حال آماده‌کردن مسیرت…", eyebrow: "مسیر تغذیه با مربی فیتیشن", progress: "پیشرفت تکمیل پروفایل",
+    loading: "داریم مسیرت رو آماده می‌کنیم...", eyebrow: "مسیر تغذیه با مربی فیتیشن", progress: "پیشرفت تکمیل پروفایل",
   },
   en: {
     loading: "Preparing your path…", eyebrow: "Nutrition with your Fitician coach", progress: "Profile setup progress",
@@ -496,11 +497,11 @@ export function NutritionOnboardingFlow({
     return (
       <section className="nutrition-step safety-result-card" aria-live="polite">
         <p className="eyebrow eyebrow--accent">{language === "en" ? "Safety assessment result" : "نتیجه ارزیابی ایمنی"}</p>
-        <h2 className="fitician-display">{language === "en" ? "Continue with a Fitician physician" : "ادامه مسیر با پزشک فیتیشن"}</h2>
+        <h2 className="fitician-display">{language === "en" ? "Continue with a Fitician physician" : "اینجا پزشک فیتیشن کمکت می‌کنه"}</h2>
         <p>{language === "en" ? "For your safety, this path needs review by a Fitician physician." : decision?.message}</p>
-        <p>{language === "en" ? "Allowed information is saved and no automatic plan will be created." : "اطلاعات مجاز ذخیره شد و هیچ برنامه خودکاری ساخته نمی‌شود."}</p>
+        <p>{language === "en" ? "Allowed information is saved and no automatic plan will be created." : "جواب‌هایی که می‌شد ذخیره کرد، ثبت شدن. برنامه به‌صورت خودکار ساخته نمی‌شه."}</p>
         {draftMode && <button className="primary-button" type="button" onClick={() => onDraftComplete?.({ safety: safetyInput() })}>{language === "en" ? "Continue to account setup" : "ادامه و ساخت حساب"}</button>}
-        <button className="secondary-button" type="button" onClick={() => setStep("safety")}>{language === "en" ? "Back and edit answers" : "بازگشت و اصلاح پاسخ‌ها"}</button>
+        <button className="secondary-button" type="button" onClick={() => setStep("safety")}>{language === "en" ? "Back and edit answers" : "ویرایش"}</button>
       </section>
     );
   }
@@ -508,10 +509,10 @@ export function NutritionOnboardingFlow({
     return (
       <section className="nutrition-step safety-result-card" aria-live="polite">
         <p className="eyebrow eyebrow--accent">{language === "en" ? "Nutrition profile" : "پروفایل تغذیه"}</p>
-        <h2 className="fitician-display">{language === "en" ? "Your nutrition profile is saved" : "پروفایل تغذیه‌ات ثبت شد"}</h2>
-        <p>{language === "en" ? "Your safety, budget, and preference information is saved." : "اطلاعات ایمنی، بودجه و ترجیحاتت ذخیره شد."}</p>
+        <h2 className="fitician-display">{language === "en" ? "Your nutrition profile is saved" : "همه‌چی ثبت شد."}</h2>
+        <p>{language === "en" ? "Your safety, budget, and preference information is saved." : "جواب‌های سلامتی، بودجه و سلیقه غذاییت رو ذخیره کردیم."}</p>
         {decision?.requires_physician_review && <p>{language === "en" ? "A Fitician physician will review your nutrition path." : decision.message}</p>}
-        <p>{language === "en" ? "No meal plan has been generated yet." : "هنوز هیچ برنامه غذایی تولید نشده است."}</p>
+        <p>{language === "en" ? "No meal plan has been generated yet." : "هنوز برنامه غذاییت رو نساختیم."}</p>
       </section>
     );
   }
@@ -567,7 +568,7 @@ export function NutritionOnboardingFlow({
     <section className="nutrition-step" dir={language === "fa" ? "rtl" : "ltr"}>
       {!guidedStep && <><p className="eyebrow eyebrow--accent">{copy.eyebrow}</p>
       <div className="nutrition-progress" aria-label={copy.progress}>
-        <span>{language === "en" ? `Step ${progressIndex} of ${flowOrder.length}` : `مرحله ${progressIndex} از ${flowOrder.length}`}</span>
+        <span>{language === "en" ? `Step ${progressIndex} of ${flowOrder.length}` : `مرحله ${progressIndex.toLocaleString("fa-IR")} از ${flowOrder.length.toLocaleString("fa-IR")}`}</span>
         <progress value={progressIndex} max={flowOrder.length} />
       </div>
       <h2 className="fitician-display">{stepTitle(step, language)}</h2>
@@ -663,7 +664,7 @@ export function NutritionOnboardingFlow({
             <span>{language === "en" ? "Safety policy" : "سیاست ایمنی"}: {decision?.policy_version}</span>
             <span>{language === "en" ? `Allergies: ${foods.allergies.map((item) => item.name_en).join(", ") || "None"}` : `حساسیت ثبت‌شده: ${foods.allergies.map((item) => item.name_fa).join("، ") || "ندارد"}`}</span>
           </div>
-          <Actions busy={busy} onBack={() => setStep("budget")} nextLabel={language === "en" ? "Save nutrition profile" : "ثبت پروفایل تغذیه"} />
+          <Actions busy={busy} onBack={() => setStep("budget")} nextLabel={language === "en" ? "Save nutrition profile" : "ثبت اطلاعات"} />
         </form>
       )}
       <AppErrorNotice
@@ -795,7 +796,7 @@ function WeightRateSettingBox(props: {
             <span className="nutrition-rate-mode-option__radio" aria-hidden="true" />
             <strong>{l("اعمال نرخ دلخواه من", "Custom override")}</strong>
           </div>
-          <p>{l("نرخ انتخابی تو مستقیماً اعمال می‌شود؛ حتی اگر بالاتر از نرخ پیشنهادی فیتیشن باشد.", "Your selected rate is applied directly, even if it is above Fitician's recommendation.")}</p>
+          <p>{l("همون مقداری رو که انتخاب کنی در نظر می‌گیریم، حتی اگه از پیشنهاد فیتیشن بیشتر باشه.", "Your selected rate is applied directly, even if it is above Fitician's recommendation.")}</p>
           <small className="nutrition-rate-mode-option__helper">{l("نرخ انتخابی مستقیماً اعمال می‌شود و ممکن است از نرخ پیشنهادی فیتیشن بیشتر باشد.", "The selected rate is applied directly and may exceed Fitician's recommendation.")}</small>
         </button>
       </div>
@@ -870,7 +871,7 @@ function WeightRateSettingBox(props: {
       )}
       {isHigh && mode === "safe" && (
         <small className="nutrition-rate-safe-notice">
-          {l("نرخ بالای ۱.۰ کیلوگرم در هفته پیشنهاد نمی‌شود.", "Rates above 1.0 kg/week are not recommended.")}
+          {l("بیشتر از ۱ کیلوگرم در هفته رو پیشنهاد نمی‌کنیم.", "Rates above 1.0 kg/week are not recommended.")}
         </small>
       )}
     </div>
@@ -915,7 +916,7 @@ function PostAccountNutritionDetails(props: {
   return (
     <section className="nutrition-step profile-details-page" dir={props.language === "fa" ? "rtl" : "ltr"}>
       <p className="eyebrow eyebrow--accent">{l("پروفایل", "Profile")}</p>
-      <h2 className="fitician-display">{l("اطلاعات تغذیه‌ای", "Nutrition information")}</h2>
+      <h2 className="fitician-display">{l("اطلاعات تغذیه", "Nutrition information")}</h2>
       <form className="profile-form nutrition-details-form" onSubmit={(event) => { event.preventDefault(); props.onSave(); }}>
         <fieldset className="profile-fieldset" disabled={props.busy}>
           <legend>
@@ -924,9 +925,9 @@ function PostAccountNutritionDetails(props: {
             </span>
             <span>{l("نیاز روزانه و وعده‌ها", "Daily needs and meals")}</span>
           </legend>
-          <SelectField icon="flame" label={l("میزان فعالیت روزانه", "Daily activity level")} value={props.dailyActivityLevel} onChange={(value) => props.onDailyActivityLevel(value as NutritionProfileInput["daily_activity_level"])} options={[["sedentary", l("کم‌تحرک", "Sedentary")], ["light", l("فعالیت سبک", "Light")], ["moderate", l("فعالیت متوسط", "Moderate")], ["very_active", l("بسیار فعال", "Very active")]]} />
+          <SelectField icon="flame" label={l("میزان فعالیت روزانه", "Daily activity level")} value={props.dailyActivityLevel} onChange={(value) => props.onDailyActivityLevel(value as NutritionProfileInput["daily_activity_level"])} options={[["sedentary", l("کم‌تحرک", "Sedentary")], ["light", l("فعالیت سبک", "Light")], ["moderate", l("فعالیت متوسط", "Moderate")], ["very_active", l("خیلی پرتحرک", "Very active")]]} />
           <LabeledInput icon="wallet" label={l("بودجه ماهانه غذا (تومان)", "Monthly food budget (Toman)")} inputMode="numeric" required value={props.budget} onChange={props.onBudget} />
-          <SelectField icon="target" label={l("نوع بودجه", "Budget style")} value={props.budgetStyle} onChange={(value) => props.onBudgetStyle(value as NutritionProfileInput["budget_style"])} options={[["strict", l("سخت‌گیرانه", "Strict")], ["flexible", l("انعطاف‌پذیر", "Flexible")]]} />
+          <SelectField icon="target" label={l("انعطاف بودجه", "Budget style")} value={props.budgetStyle} onChange={(value) => props.onBudgetStyle(value as NutritionProfileInput["budget_style"])} options={[["strict", l("سخت‌گیرانه", "Strict")], ["flexible", l("انعطاف‌پذیر", "Flexible")]]} />
           {isWeightChangeGoal && (
             <WeightRateSettingBox
               isLoss={isLoss}
@@ -945,14 +946,14 @@ function PostAccountNutritionDetails(props: {
           )}
           <SelectField icon="utensils" label={l("وعده اصلی در روز", "Main meals per day")} value={props.mealCount} onChange={props.onMealCount} options={[["2", l("۲ وعده", "2 meals")], ["3", l("۳ وعده", "3 meals")], ["4", l("۴ وعده یا بیشتر", "4 or more meals")]]} />
           <SelectField icon="nutrition" label={l("میان‌وعده در روز", "Snacks per day")} value={props.snackCount} onChange={props.onSnackCount} options={[["0", l("هیچ‌کدام", "None")], ["1", l("۱ میان‌وعده", "1 snack")], ["2", l("۲ میان‌وعده", "2 snacks")], ["3", l("۳ میان‌وعده یا بیشتر", "3 or more snacks")]]} />
-          <SelectField icon="catalogue" label={l("الگوی غذایی", "Dietary pattern")} value={props.foods.dietaryPattern} onChange={(value) => props.onFoods({ ...props.foods, dietaryPattern: value as FoodsState["dietaryPattern"] })} options={[["omnivore", l("همه‌چیزخوار", "Omnivore")], ["vegetarian", l("گیاه‌خوار (به‌زودی)", "Vegetarian (Coming soon)"), true], ["vegan", l("وگان (به‌زودی)", "Vegan (Coming soon)"), true]]} />
+          <SelectField icon="catalogue" label={l("نوع تغذیه", "Dietary pattern")} value={props.foods.dietaryPattern} onChange={(value) => props.onFoods({ ...props.foods, dietaryPattern: value as FoodsState["dietaryPattern"] })} options={[["omnivore", l("همه‌چیزخوار", "Omnivore")], ["vegetarian", l("گیاه‌خوار (به‌زودی)", "Vegetarian (Coming soon)"), true], ["vegan", l("وگان (به‌زودی)", "Vegan (Coming soon)"), true]]} />
         </fieldset>
         <fieldset className="profile-fieldset" disabled={props.busy}>
           <legend>
             <span className="profile-field__icon-badge" aria-hidden="true">
               <AppIcon name="heart" />
             </span>
-            <span>{l("ترجیحات غذایی", "Food preferences")}</span>
+            <span>{l("سلیقه غذایی", "Food preferences")}</span>
           </legend>
           <CatalogueTargetMultiSelect
             label={l("غذاهایی که دوست داری (اختیاری)", "Foods you like (optional)")}
@@ -977,14 +978,14 @@ function PostAccountNutritionDetails(props: {
             disabled={props.busy}
           />
           <CatalogueTargetMultiSelect
-            label={l("عدم‌تحمل‌های غذایی (اختیاری)", "Food intolerances (optional)")}
+            label={l("غذاهایی که بدنت باهاشون سازگار نیست (اختیاری)", "Food intolerances (optional)")}
             value={props.foods.intolerances}
             onChange={(intolerances) => props.onFoods({ ...props.foods, intolerances })}
             language={props.language}
             includeDetails
             disabled={props.busy}
           />
-          <TextArea icon="document" label={l("محدودیت مذهبی یا فرهنگی (اختیاری)", "Religious or cultural exclusions (optional)")} value={props.foods.cultural} onChange={(cultural) => props.onFoods({ ...props.foods, cultural })} />
+          <TextArea icon="document" label={l("محدودیت غذایی مذهبی یا فرهنگی (اختیاری)", "Religious or cultural exclusions (optional)")} value={props.foods.cultural} onChange={(cultural) => props.onFoods({ ...props.foods, cultural })} />
         </fieldset>
         <AppErrorNotice
           audience="member"
@@ -993,10 +994,10 @@ function PostAccountNutritionDetails(props: {
           locale={props.language}
           onRetry={props.onSave}
         />
-        {props.saved && <p className="profile-save-message profile-save-message--success" role="status">{l("اطلاعات تغذیه‌ای ذخیره شد.", "Nutrition information was saved.")}</p>}
+        {props.saved && <p className="profile-save-message profile-save-message--success" role="status">{l("همه‌چی ثبت شد.", "Nutrition information was saved.")}</p>}
         <div className="profile-actions profile-wizard__actions">
-          {props.onBack && <button className="secondary-button" type="button" disabled={props.busy} onClick={props.onBack}>{l("بازگشت", "Back")}</button>}
-          <button className="primary-button" type="submit" disabled={props.busy}>{props.busy ? l("در حال ذخیره…", "Saving…") : l("ذخیره اطلاعات", "Save information")}</button>
+          {props.onBack && <button className="secondary-button" type="button" disabled={props.busy} onClick={props.onBack}>{l("برگشت", "Back")}</button>}
+          <button className="primary-button" type="submit" disabled={props.busy}>{props.busy ? l("داریم جواب‌هات رو ذخیره می‌کنیم...", "Saving…") : l("ذخیره", "Save information")}</button>
         </div>
       </form>
     </section>
@@ -1005,9 +1006,9 @@ function PostAccountNutritionDetails(props: {
 
 function stepTitle(step: FlowStep, language: "fa" | "en") {
   const fa = {
-    loading: "", personal: "اول کمی با هم آشنا شویم", body: "هدفت را دقیق کنیم",
-    safety: "اول ایمنی، بعد برنامه", blocked: "", training: "حالا بخش تمرین را هماهنگ کنیم", pre_account: "چند سؤال کوتاه تغذیه",
-    budget: "بودجه و وعده‌ها", foods: "", review: "یک مرور کوتاه قبل از ثبت", complete: "",
+    loading: "", personal: "اطلاعات اولیه", body: "بیا هدفت رو دقیق‌تر مشخص کنیم",
+    safety: "اول ایمنی، بعد برنامه", blocked: "", training: "اطلاعات تمرینی", pre_account: "تغذیه",
+    budget: "بودجه و وعده‌ها", foods: "", review: "مرور اطلاعات", complete: "",
   };
   const en = {
     loading: "", personal: "Let’s get to know each other", body: "Let’s define your goal",
@@ -1019,12 +1020,12 @@ function stepTitle(step: FlowStep, language: "fa" | "en") {
 
 function stepIntro(step: FlowStep, language: "fa" | "en") {
   const fa = {
-    loading: "", personal: "سؤال‌ها کوتاه‌اند و قدم‌به‌قدم پیش می‌رویم.",
-    body: "این اطلاعات بین تمرین و تغذیه مشترک است و فقط یک‌بار ثبت می‌شود.",
-    safety: "این پاسخ‌ها برای تشخیص پزشکی نیست؛ فقط مسیر ایمن برنامه را مشخص می‌کند.",
-    blocked: "", training: "اطلاعات فعلی تمرینت را صفحه‌به‌صفحه نگه می‌داریم.", pre_account: "بعد از ساخت حساب، فقط جزئیات باقی‌ماندهٔ پروفایل را کامل می‌کنیم.",
-    budget: "بودجه شخصی خودت را فقط به تومان وارد کن.", foods: "",
-    review: "بعد از ثبت، هنوز هیچ برنامه غذایی تولید نمی‌شود.", complete: "",
+    loading: "", personal: "فقط چند تا سؤال کوتاه داریم تا برنامه‌ات دقیق‌تر بشه.",
+    body: "جواب‌هات برای تمرین و تغذیه مشترکن و فقط یک بار می‌پرسیمشون.",
+    safety: "از این جواب‌ها برای تشخیص پزشکی استفاده نمی‌کنیم. فقط کمک می‌کنن مسیر مناسب‌تری انتخاب کنیم.",
+    blocked: "", training: "جواب‌های تمرینت رو قدم‌به‌قدم ذخیره می‌کنیم.", pre_account: "بعد از ساخت حساب، فقط چند تا جزئیات دیگه مونده.",
+    budget: "بودجه غذای خودت رو به تومان بنویس.", foods: "",
+    review: "همه‌چی درسته؟ با ثبت جواب‌ها هنوز برنامه غذایی ساخته نمی‌شه.", complete: "",
   };
   const en = {
     loading: "", personal: "The questions are short; we’ll take them one step at a time.",
@@ -1066,31 +1067,22 @@ function NutritionQuestionFrame(props: {
   const stages = [l("ایمنی", "Safety"), l("سبک زندگی", "Routine"), l("غذاها", "Food")];
   return (
     <section className="guided-question nutrition-question" aria-labelledby="nutrition-question-title">
-      <div className="guided-question__nav">
-        <button
-          type="button"
-          className="guided-back-button"
-          onClick={props.onBack}
-          aria-label={l("بازگشت", "Back")}
-        >
-          <AppIcon name="arrow" />
-        </button>
-      </div>
+      <OnboardingBackAction label={l("برگشت", "Back")} onBack={props.onBack} />
       <ol className="guided-stage-track" aria-label={l("بخش‌های تغذیه", "Nutrition sections")}>
         {stages.map((stage, index) => (
           <li className={index < props.stage ? "is-complete" : index === props.stage ? "is-active" : ""} key={stage}>
-            <span aria-hidden="true">{index < props.stage ? "✓" : index + 1}</span>{stage}
+            <span aria-hidden="true">{index < props.stage ? "✓" : l((index + 1).toLocaleString("fa-IR"), String(index + 1))}</span>{stage}
           </li>
         ))}
       </ol>
       <div className="public-onboarding-progress" aria-label={l("پیشرفت سؤال‌های تغذیه", "Nutrition questions progress")}>
-        <span>{l(`سؤال ${props.current + 1} از ${props.total}`, `Question ${props.current + 1} of ${props.total}`)}</span>
+        <span>{l(`سؤال ${(props.current + 1).toLocaleString("fa-IR")} از ${props.total.toLocaleString("fa-IR")}`, `Question ${props.current + 1} of ${props.total}`)}</span>
         <progress value={props.current + 1} max={props.total} />
       </div>
       <h1 className="fitician-display" id="nutrition-question-title">{props.title}</h1>
       <form className="guided-question__form" onSubmit={(event) => { event.preventDefault(); props.onSubmit(); }}>
         <fieldset className="nutrition-question__control" disabled={props.busy}>{props.children}</fieldset>
-        {props.optional && <button className="text-button" type="submit">{l("رد کردن این سؤال", "Skip this question")}</button>}
+        {props.optional && <button className="text-button" type="submit">{l("فعلاً ردش کن", "Skip this question")}</button>}
         <Actions
           busy={props.busy}
           onBack={props.hideBottomBack ? undefined : props.onBack}
@@ -1115,18 +1107,18 @@ function SafetyForm(props: {
   const firstQuestion = props.startAfterMedical ? 1 : 0;
   const [question, setQuestion] = useState(firstQuestion);
   const titles = [
-    l("آیا شرایط پزشکی مشخصی داری؟", "Do you have any medical conditions?"),
-    l("کدام موارد ایمنی دربارهٔ تو صدق می‌کند؟", "Do any of these safety considerations apply?"),
-    l("در حال حاضر چه داروهایی مصرف می‌کنی؟", "Which medications do you currently take?"),
-    l("پزشک محدودیت غذایی خاصی برایت تعیین کرده؟", "Has a physician prescribed dietary restrictions?"),
-    l("شرایط دیگری هست که مربی باید بداند؟", "Is there anything else your coach should know?"),
+    l("بیماری یا مشکل پزشکی خاصی داری؟", "Do you have any medical conditions?"),
+    l("کدوم یکی از این موارد درباره تو صدق می‌کنه؟", "Do any of these safety considerations apply?"),
+    l("الان چه داروهایی مصرف می‌کنی؟", "Which medications do you currently take?"),
+    l("پزشکت گفته از غذای خاصی پرهیز کنی؟", "Has a physician prescribed dietary restrictions?"),
+    l("چیز دیگه‌ای هست که مربی باید بدونه؟", "Is there anything else your coach should know?"),
     l("حساسیت یا عدم‌تحمل غذایی داری؟", "Do you have food allergies or intolerances?"),
   ];
   const advance = () => question === titles.length - 1 ? props.onComplete() : setQuestion((current) => current + 1);
   const back = () => question === firstQuestion ? props.onBack() : setQuestion((current) => current - 1);
   return (
     <NutritionQuestionFrame busy={props.busy} current={question} total={titles.length} title={titles[question]} stage={0}
-      optional={question >= 2} nextLabel={question === titles.length - 1 ? l("ثبت ارزیابی ایمنی", "Save safety assessment") : undefined}
+      optional={question >= 2} nextLabel={question === titles.length - 1 ? l("ثبت اطلاعات", "Save safety assessment") : undefined}
       onBack={back} onSubmit={advance}>
         {question === 0 && <div className="profile-checkboxes nutrition-option-grid">
           {conditionOptions.map(([code, fa, en]) => (
@@ -1147,8 +1139,8 @@ function SafetyForm(props: {
             onChange={(event) => props.onFlags({ ...props.flags, [field]: event.target.checked })} />{l(fa, en)}</label>
         ))}</div>}
         {question === 2 && <TextArea label={l("داروهای فعلی (اختیاری، هر دارو یک خط)", "Current medications (optional, one per line)")} value={props.medications} onChange={props.onMedications} />}
-        {question === 3 && <TextArea label={l("محدودیت غذایی تجویزشده توسط پزشک (اختیاری)", "Physician-prescribed dietary restrictions (optional)")} value={props.physicianRestrictions} onChange={props.onPhysicianRestrictions} />}
-        {question === 4 && <TextArea label={l("شرایط مرتبط دیگر (اختیاری)", "Other relevant conditions (optional)")} value={props.otherCondition} onChange={props.onOtherCondition} />}
+        {question === 3 && <TextArea label={l("محدودیت غذایی‌ای که پزشکت گفته (اختیاری)", "Physician-prescribed dietary restrictions (optional)")} value={props.physicianRestrictions} onChange={props.onPhysicianRestrictions} />}
+        {question === 4 && <TextArea label={l("نکته دیگه‌ای درباره سلامتی‌ات (اختیاری)", "Other relevant conditions (optional)")} value={props.otherCondition} onChange={props.onOtherCondition} />}
         {question === 5 && <div className="nutrition-allergy-fields">
           <CatalogueTargetMultiSelect
             label={l("حساسیت‌های غذایی (اختیاری)", "Food allergies (optional)")}
@@ -1159,7 +1151,7 @@ function SafetyForm(props: {
             disabled={props.busy}
           />
           <CatalogueTargetMultiSelect
-            label={l("عدم‌تحمل‌های غذایی (اختیاری)", "Food intolerances (optional)")}
+            label={l("غذاهایی که بدنت باهاشون سازگار نیست (اختیاری)", "Food intolerances (optional)")}
             value={props.foods.intolerances}
             onChange={(intolerances) => props.onFoods({ ...props.foods, intolerances })}
             language={props.language}
@@ -1181,10 +1173,10 @@ function PreAccountNutritionQuestions(props: {
   const l = useLocalizer();
   const [question, setQuestion] = useState(0);
   const titles = [
-    l("آیا شرایط پزشکی مشخصی داری؟", "Do you have any medical conditions?"),
-    l("میزان فعالیت روزانه‌ات چقدر است؟", "How active are you on a typical day?"),
-    l("بودجه ماهانه غذای تو چقدر است؟", "What is your monthly food budget?"),
-    l("چه سبک غذایی را ترجیح می‌دهی؟", "Which food style do you prefer?"),
+    l("بیماری یا مشکل پزشکی خاصی داری؟", "Do you have any medical conditions?"),
+    l("روزت معمولاً چقدر پرتحرکه؟", "How active are you on a typical day?"),
+    l("ماهی چقدر برای غذا کنار می‌ذاری؟", "What is your monthly food budget?"),
+    l("معمولاً چه سبک غذایی‌ای داری؟", "Which food style do you prefer?"),
   ];
   const { selectAndAdvance, resetAdvancing } = useAutoAdvance();
   const onCompleteRef = useRef(props.onComplete);
@@ -1243,7 +1235,7 @@ function PreAccountNutritionQuestions(props: {
             ["sedentary", l("کم‌تحرک", "Mostly sedentary"), l("بیشتر روز نشسته، بدون تمرین خاص", "Mostly sitting, little to no exercise"), "clock"],
             ["light", l("کمی فعال", "Lightly active"), l("پیاده‌روی روزانه یا کارهای سبک", "Light walking or daily chores"), "scale"],
             ["moderate", l("فعالیت متوسط", "Moderately active"), l("ورزش منظم یا شغل با تحرک ۳ تا ۵ روز در هفته", "Moderate exercise or active job 3-5 days/week"), "flame"],
-            ["very_active", l("بسیار فعال", "Very active"), l("تمرین سنگین روزانه یا فعالیت بدنی شدید", "Intense daily training or heavy physical labor"), "zap"],
+            ["very_active", l("خیلی پرتحرک", "Very active"), l("تمرین سنگین روزانه یا فعالیت بدنی شدید", "Intense daily training or heavy physical labor"), "zap"],
           ] as const).map(([value, label, desc, icon]) => (
             <button
               key={value}
@@ -1348,23 +1340,23 @@ function BudgetForm(props: {
     id: "budget" | "budget_style" | "weight_rate" | "meals" | "snacks" | "start_day";
     title: string;
   }> = [
-    { id: "budget", title: l("بودجه ماهانه غذای تو چقدر است؟", "What is your monthly food budget?") },
-    { id: "budget_style", title: l("بودجه را چقدر سخت‌گیرانه رعایت کنیم؟", "How strictly should we follow your budget?") },
+    { id: "budget", title: l("ماهی چقدر برای غذا کنار می‌ذاری؟", "What is your monthly food budget?") },
+    { id: "budget_style", title: l("بودجه‌ات چقدر انعطاف داره؟", "How strictly should we follow your budget?") },
   ];
 
   if (isWeightChangeGoal) {
     questionsList.push({
       id: "weight_rate",
       title: isLoss
-        ? l("هفته‌ای چقدر می‌خواهی وزن کم کنی؟", "How much weight do you want to lose per week?")
-        : l("هفته‌ای چقدر می‌خواهی وزن اضافه کنی؟", "How much weight do you want to gain per week?"),
+        ? l("می‌خوای هفته‌ای چقدر وزن کم کنی؟", "How much weight do you want to lose per week?")
+        : l("می‌خوای هفته‌ای چقدر وزن اضافه کنی؟", "How much weight do you want to gain per week?"),
     });
   }
 
   questionsList.push(
-    { id: "meals", title: l("روزانه چند وعده اصلی می‌خوری؟", "How many main meals do you eat each day?") },
-    { id: "snacks", title: l("روزانه چند میان‌وعده می‌خواهی؟", "How many snacks would you like each day?") },
-    { id: "start_day", title: l("برنامه غذایی از چه روزی شروع شود؟", "Which day should your plan start?") },
+    { id: "meals", title: l("روزی چند وعده اصلی می‌خوری؟", "How many main meals do you eat each day?") },
+    { id: "snacks", title: l("روزی چند میان‌وعده می‌خوای؟", "How many snacks would you like each day?") },
+    { id: "start_day", title: l("دوست داری برنامه غذاییت از چه روزی شروع بشه؟", "Which day should your plan start?") },
   );
 
   const currentQ = questionsList[question];
@@ -1392,7 +1384,7 @@ function BudgetForm(props: {
       )}
       {currentQ.id === "budget_style" && (
         <SelectField
-          label={l("نوع بودجه", "Budget style")}
+          label={l("انعطاف بودجه", "Budget style")}
           value={props.budgetStyle}
           onChange={(value) => props.onBudgetStyle(value as "strict" | "flexible")}
           options={[
@@ -1572,8 +1564,8 @@ function Actions({
   if (!onBack && !showContinue) return null;
   return (
     <div className="profile-actions">
-      {onBack && <button className="secondary-button" type="button" disabled={busy} onClick={onBack}>{l("بازگشت", "Back")}</button>}
-      {showContinue && <button className="primary-button" type="submit" disabled={busy}>{busy ? l("در حال ذخیره…", "Saving…") : nextLabel}</button>}
+      {onBack && <button className="secondary-button" type="button" disabled={busy} onClick={onBack}>{l("برگشت", "Back")}</button>}
+      {showContinue && <button className="primary-button" type="submit" disabled={busy}>{busy ? l("داریم جواب‌هات رو ذخیره می‌کنیم...", "Saving…") : nextLabel}</button>}
     </div>
   );
 }

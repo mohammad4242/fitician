@@ -91,8 +91,8 @@ it("renders single-scan friendly state when only 1 scan is available", () => {
 
   render(<BodyAnalysisProgressStrip currentSessionId="s-1" initialItems={items} />);
 
-  expect(screen.getByRole("heading", { name: "Your first scan is logged" })).toBeInTheDocument();
-  expect(screen.getByText(/future scans/i)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Your first scan is saved" })).toBeInTheDocument();
+  expect(screen.getByText(/with more scans/i)).toBeInTheDocument();
 });
 
 it("renders timeline nodes and summary changes when multiple scans are available", () => {

@@ -20,8 +20,11 @@ from app.entitlements.generation_requests import (
     current_key_hash,
     generation_request,
     key_hash,
+    may_reuse_generation,
+    new_version_requested,
     require_compatible_outcome,
 )
+from app.entitlements.plan_preview import consume_plan_preview, require_preview_available
 from app.entitlements.reservations import reserve_quota
 from app.entitlements.service import consume_quota, require_entitlement, require_quota_available
 from app.notifications.content import build_notification_payload
@@ -30,6 +33,7 @@ from app.notifications.recipients import specialist_user_ids
 from app.nutrition.calendar import (
     archive_superseded_future_nutrition_successors,
     effective_nutrition_plan_for_date,
+    set_nutrition_plan_started,
 )
 from app.nutrition.candidate_selection import (
     CandidateEvaluation,
@@ -373,13 +377,17 @@ def _generate_weekly_plan(
     user_id: UUID,
     *,
     physician_review_allowed: bool = False,
+    preview: bool = False,
     now: datetime | None = None,
 ) -> WeeklyPlanGenerationResponse:
     bind_version(PLANNER_VERSION)
     reference = now or datetime.now(UTC)
     # Serialize reuse, persistence, and quota decisions for this member.
     _lock_user_for_plan_lifecycle(db, user_id)
-    require_entitlement(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE, now=reference)
+    if preview:
+        require_preview_available(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+    else:
+        require_entitlement(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE, now=reference)
     user = db.get(User, user_id)
     generation_admin_exempt = user is not None and user.is_admin
     source_fingerprint = generation_source_fingerprint(db, user_id)
@@ -690,7 +698,11 @@ def _generate_weekly_plan(
         ).encode()
     ).hexdigest()
     set_stage("reuse_evaluation")
-    previous = _reusable_nutrition_bundle(db, user_id, reuse_signature, reference)
+    previous = (
+        _reusable_nutrition_bundle(db, user_id, reuse_signature, reference)
+        if may_reuse_generation()
+        else None
+    )
     if previous is not None:
         require_compatible_outcome(previous.bundle_id)
         emit(
@@ -704,8 +716,10 @@ def _generate_weekly_plan(
         return previous
     require_compatible_outcome(None)
     set_stage("quota_availability")
-    require_quota_available(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE, now=reference)
+    if not preview:
+        require_quota_available(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE, now=reference)
     base_input_snapshot["reuse_signature"] = reuse_signature
+    base_input_snapshot["start_on_selection"] = preview or new_version_requested()
     base_planner_input = PlannerInput(
         daily_targets=targets,
         maintenance_calories=next(
@@ -912,6 +926,9 @@ def _generate_weekly_plan(
         or _planner_foods(db)[0] != foods
     ):
         raise HTTPException(409, detail={"code": "NUTRITION_GENERATION_INPUTS_CHANGED"})
+    if preview and GenerationOutcome.SUCCESS in (budget_result.outcome, ideal_result.outcome):
+        consume_plan_preview(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+        comparison_report = replace(comparison_report, show_ideal_plan=False)
     set_stage("plan_persistence")
     bundle = NutritionPlanBundle(
         # Transaction-start timestamps can tie across savepoints or predate a user lock.
@@ -987,7 +1004,9 @@ def _generate_weekly_plan(
 
     ideal_generation: NutritionPlanGeneration | None = None
     ideal_plan_model: NutritionWeeklyPlan | None = None
-    if ideal_result.outcome is GenerationOutcome.SUCCESS:
+    if ideal_result.outcome is GenerationOutcome.SUCCESS and (
+        not preview or budget_result.outcome is not GenerationOutcome.SUCCESS
+    ):
         ideal_input_snapshot = {
             **base_input_snapshot,
             "blueprint_signature": blueprint_sig,
@@ -1087,6 +1106,7 @@ def _generate_weekly_plan(
                 ),
                 physician_review_allowed=physician_review_allowed,
                 generation_admin_exempt=generation_admin_exempt,
+                preview=preview,
                 bundle_plans=tuple(
                     plan for plan in (budget_plan_model, ideal_plan_model) if plan is not None
                 ),
@@ -1095,16 +1115,17 @@ def _generate_weekly_plan(
     try:
         if budget_plan_model is not None or ideal_plan_model is not None:
             bundle.request_key_hash = current_key_hash()
-            # Both valid direct candidates can be selected immediately; review candidates cannot.
-            usable = not physician_review_allowed
-            set_stage("quota_consumption" if usable else "quota_reservation")
-            (consume_quota if usable else reserve_quota)(
-                db,
-                user_id,
-                EntitlementCode.NUTRITION_PLAN_GENERATE,
-                f"nutrition-plan-bundle:{bundle.id}",
-                now=now,
-            )
+            if not preview:
+                # Direct candidates are usable immediately. Review candidates reserve capacity.
+                usable = not physician_review_allowed
+                set_stage("quota_consumption" if usable else "quota_reservation")
+                (consume_quota if usable else reserve_quota)(
+                    db,
+                    user_id,
+                    EntitlementCode.NUTRITION_PLAN_GENERATE,
+                    f"nutrition-plan-bundle:{bundle.id}",
+                    now=now,
+                )
         set_stage("transaction_commit")
         db.commit()
     except (SQLAlchemyError, EntitlementQuotaExceededError, EntitlementRequiredError):
@@ -1698,6 +1719,7 @@ def _finalize_selected_plan(
     physician_review_allowed: bool,
     bundle_plans: tuple[NutritionWeeklyPlan, ...],
     generation_admin_exempt: bool = False,
+    preview: bool = False,
     now: datetime | None = None,
 ) -> None:
     """Make one bundle candidate the member's usable plan atomically."""
@@ -1780,6 +1802,12 @@ def _finalize_selected_plan(
     else:
         target_plan.lifecycle_status = NutritionPlanLifecycleStatus.READY_TO_START
         target_plan.review = None
+        if target_plan.input_snapshot.get("start_on_selection") is True:
+            local_today = _member_local_today(db, target_plan.user_id, now=reference)
+            set_nutrition_plan_started(target_plan, start_date=local_today, started_at=reference)
+            archive_superseded_future_nutrition_successors(
+                db, target_plan.user_id, local_date=local_today, keep_plan_id=target_plan.id
+            )
 
     for other_plan in bundle_plans:
         if other_plan.id != target_plan.id:
@@ -1787,23 +1815,28 @@ def _finalize_selected_plan(
             if other_plan.lifecycle_status is not NutritionPlanLifecycleStatus.ACTIVE:
                 other_plan.lifecycle_status = NutritionPlanLifecycleStatus.ARCHIVED
 
-    (reserve_quota if physician_review_allowed else consume_quota)(
-        db,
-        target_plan.user_id,
-        EntitlementCode.NUTRITION_PLAN_GENERATE,
-        f"nutrition-plan-bundle:{bundle.id}",
-        now=reference,
-    )
+    if not preview:
+        (reserve_quota if physician_review_allowed else consume_quota)(
+            db,
+            target_plan.user_id,
+            EntitlementCode.NUTRITION_PLAN_GENERATE,
+            f"nutrition-plan-bundle:{bundle.id}",
+            now=reference,
+        )
     bundle.selected_plan_id = target_plan.id
     bundle.selected_plan_role = target_role
     bundle.selected_at = reference
 
 
-def latest_plan_bundle(db: Session, user_id: UUID) -> WeeklyPlanGenerationResponse | None:
+def latest_plan_bundle(
+    db: Session, user_id: UUID, *, bundle_id: UUID | None = None
+) -> WeeklyPlanGenerationResponse | None:
     _ensure_nutrition_plan_read_allowed(db, user_id)
+    statement = select(NutritionPlanBundle).where(NutritionPlanBundle.user_id == user_id)
+    if bundle_id is not None:
+        statement = statement.where(NutritionPlanBundle.id == bundle_id)
     bundle = db.scalar(
-        select(NutritionPlanBundle)
-        .where(NutritionPlanBundle.user_id == user_id)
+        statement
         .order_by(NutritionPlanBundle.created_at.desc())
         .limit(1)
         .options(selectinload(NutritionPlanBundle.generations))
@@ -3122,8 +3155,10 @@ def generate_weekly_plan(
     user_id: UUID,
     *,
     physician_review_allowed: bool = False,
+    preview: bool = False,
     now: datetime | None = None,
     idempotency_key: str | None = None,
+    new_version: bool = False,
 ) -> WeeklyPlanGenerationResponse:
     """Rollback every incomplete generation, including failures during lifecycle finalization."""
     try:
@@ -3139,9 +3174,17 @@ def generate_weekly_plan(
             if request_hash
             else None
         )
-        with generation_request(request_hash, existing):
+        if preview and existing is not None:
+            response = latest_plan_bundle(db, user_id, bundle_id=existing)
+            if response is not None and response.plan is not None:
+                return response
+        with generation_request(request_hash, existing, new_version=new_version):
             return _generate_weekly_plan(
-                db, user_id, physician_review_allowed=physician_review_allowed, now=now
+                db,
+                user_id,
+                physician_review_allowed=physician_review_allowed,
+                now=now,
+                preview=preview,
             )
     except BaseException:
         db.rollback()

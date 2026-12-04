@@ -16,6 +16,7 @@ import * as api from "./api";
 import type {
   ProductMode,
   Profile,
+  ProfileCompletionState,
   ProfileInput,
   ProfilePatch,
   ProfileStatusResponse,
@@ -28,6 +29,7 @@ type ProfileContextValue = {
   status: ProfileStatus;
   profileError: unknown;
   productMode: ProductMode | null;
+  completionState?: ProfileCompletionState | null;
   retryProfile: () => void;
   createProfile: (input: ProfileInput) => Promise<Profile>;
   selectProductMode: (mode: ProductMode) => Promise<ProfileStatusResponse>;
@@ -42,6 +44,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [status, setStatus] = useState<ProfileStatus>("idle");
   const [productMode, setProductMode] = useState<ProductMode | null>(null);
+  const [completionState, setCompletionState] = useState<ProfileCompletionState | null>(null);
   const [profileError, setProfileError] = useState<unknown>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [timezoneSyncLifecycle, setTimezoneSyncLifecycle] = useState(0);
@@ -85,6 +88,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       sessionStorage.removeItem(HYDRATED_ACCOUNT_KEY);
       setProfile(null);
       setProductMode(null);
+      setCompletionState(null);
       setProfileError(null);
       setStatus("idle");
       return;
@@ -97,6 +101,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       .then(async (profileStatus) => {
         if (active && generation === requestGeneration.current) {
           setProductMode(profileStatus.product_mode);
+          setCompletionState(profileStatus.completion_state);
         }
         const readyStates = new Set([
           "training_ready",
@@ -128,6 +133,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       .catch((error: unknown) => {
         if (active && generation === requestGeneration.current) {
           setProfile(null);
+          setCompletionState(null);
           setProfileError(error);
           setStatus("error");
         }
@@ -144,6 +150,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       status,
       profileError,
       productMode,
+      completionState,
       retryProfile: () => {
         requestGeneration.current += 1;
         setRetryAttempt((attempt) => attempt + 1);
@@ -154,6 +161,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           const createdProfile = await api.createProfile(input);
           if (generation === requestGeneration.current) {
             setProfile(createdProfile);
+            setCompletionState(productMode === "training" ? "training_ready" : "nutrition_onboarding_incomplete");
             setStatus(productMode === "training" ? "ready" : "mode_selected");
             setTimezoneSyncLifecycle((lifecycle) => lifecycle + 1);
           }
@@ -161,6 +169,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         } catch (error) {
           if (generation === requestGeneration.current) {
             setProfile(null);
+            setCompletionState("product_mode_not_selected");
             setStatus("missing");
           }
           throw error;
@@ -169,6 +178,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       selectProductMode: async (mode) => {
         const selected = await api.selectProductMode(mode);
         setProductMode(selected.product_mode);
+        setCompletionState(selected.completion_state);
         setProfile(null);
         setStatus("mode_selected");
         return selected;
@@ -190,7 +200,7 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
         }
       },
     }),
-    [productMode, profile, profileError, status],
+    [completionState, productMode, profile, profileError, status],
   );
 
   return <ProfileContext.Provider value={value}>{children}</ProfileContext.Provider>;

@@ -1,9 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { AppIcon } from "../../shared/AppIcon";
-import { BrandLogo } from "../../shared/BrandLogo";
 import * as authApi from "../auth/api";
 import { authErrorMessage, type AuthErrorContext } from "../auth/authError";
 import { useAuth } from "../auth/AuthContext";
@@ -11,8 +10,16 @@ import { GoogleSignInButton } from "../auth/GoogleSignInButton";
 import { NutritionOnboardingFlow } from "../nutrition/NutritionOnboardingFlow";
 import { toProfileInput, validateStep, type ProfileValidationErrors } from "../profile/profileValidation";
 import type { ProfileFormValue, ProfileFormValues } from "../profile/types";
-import { clearOnboardingDraft, hydrateOnboardingDraft, loadOnboardingDraft, saveOnboardingDraft, type OnboardingDraft } from "./onboardingDraft";
+import {
+  clearOnboardingDraft,
+  hasOnboardingDraftAnswers,
+  hydrateOnboardingDraft,
+  loadOnboardingDraft,
+  saveOnboardingDraft,
+  type OnboardingDraft,
+} from "./onboardingDraft";
 import { GuidedSharedProfileQuestions } from "./GuidedSharedProfileQuestions";
+import { OnboardingHeader } from "./OnboardingHeader";
 import { GuidedTrainingQuestions } from "./GuidedTrainingQuestions";
 import { ModeSelection } from "./ModeSelection";
 import "./publicOnboarding.css";
@@ -34,41 +41,41 @@ type PhoneStep = "request" | "verify";
 
 const publicCopy = {
   fa: {
-    header: "اطلاعاتت تا زمان ساخت حساب فقط در همین تب نگه‌داری می‌شود.",
+    header: "تا حسابت رو بسازی، جواب‌هات فقط تو همین تب می‌مونن.",
     account: {
       eyebrow: "آخرین قدم",
-      title: "حالا حسابت را بساز",
-      intro: "پاسخ‌ها بعد از ورود امن به حساب فیتیشن منتقل می‌شوند.",
-      edit: "بازگشت و ویرایش پاسخ‌ها",
+      title: "حالا حسابت رو بساز",
+      intro: "وقتی وارد حسابت بشی، جواب‌هات تو فیتیشن ذخیره می‌شن.",
+      edit: "ویرایش",
       providers: "روش‌های ورود",
-      securityTitle: "مسیر امن انتقال اطلاعات",
-      securityBody: "پاسخ‌ها تا لحظه‌ی ساخت حساب در همین تب می‌مانند.",
+      securityTitle: "جواب‌هات کجا می‌مونن؟",
+      securityBody: "تا حسابت رو بسازی، جواب‌هات تو همین تب می‌مونن.",
       emailMethod: "ایمیل",
       soon: "به‌زودی",
       google: "Google",
       apple: "Apple",
-      phone: "شماره تلفن",
+      phone: "موبایل",
       phoneNumber: "شماره موبایل",
-      phoneSubtitle: "شماره موبایلت را وارد کن تا کد ورود برایت ارسال شود.",
-      phoneCodeSubtitle: "کد شش‌رقمی ارسال‌شده را وارد کن.",
+      phoneSubtitle: "شماره موبایلت رو بنویس تا کد ورود رو برات بفرستیم.",
+      phoneCodeSubtitle: "کد شش‌رقمی‌ای که برات فرستادیم رو بنویس.",
       otpCode: "کد ورود",
       divider: "یا با ایمیل ادامه بده",
       email: "ایمیل",
       password: "رمز عبور",
       confirmation: "تکرار رمز عبور",
-      registering: "در حال ثبت…",
-      register: "ساخت حساب و ذخیره پاسخ‌ها",
-      login: "ورود و ذخیره پاسخ‌ها",
+      registering: "داریم اطلاعاتت رو بررسی می‌کنیم...",
+      register: "حساب بساز و جواب‌ها رو ذخیره کن",
+      login: "وارد شو و جواب‌ها رو ذخیره کن",
       sendOtp: "ارسال کد ورود",
-      verifyOtp: "تأیید و ذخیره پاسخ‌ها",
-      phoneSubmitting: "در حال بررسی…",
+      verifyOtp: "تأیید کد و ذخیره جواب‌ها",
+      phoneSubmitting: "داریم اطلاعاتت رو بررسی می‌کنیم...",
       resend: "ارسال دوباره کد",
       resendCountdown: "ارسال دوباره تا",
       seconds: "ثانیه",
       changePhone: "تغییر شماره",
-      existing: "قبلاً حساب ساخته‌ام",
-      newAccount: "حساب جدید می‌سازم",
-      mismatch: "تکرار رمز عبور با رمز عبور یکسان نیست.",
+      existing: "از قبل حساب دارم",
+      newAccount: "حساب جدید بسازم",
+      mismatch: "رمز و تکرارش یکی نیستن.",
     },
   },
   en: {
@@ -115,11 +122,18 @@ export function PublicOnboardingPage() {
   const { i18n, t } = useTranslation();
   const language: Language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const text = publicCopy[language];
-  const [draft, setDraft] = useState<OnboardingDraft | null>(() => loadOnboardingDraft());
+  const [draft, setDraft] = useState<OnboardingDraft | null>(() => {
+    const loaded = loadOnboardingDraft();
+    if (loaded !== null && !hasOnboardingDraftAnswers(loaded)) {
+      clearOnboardingDraft();
+      return null;
+    }
+    return loaded;
+  });
 
   function updateDraft(next: OnboardingDraft | null) {
     setDraft(next);
-    if (next === null) clearOnboardingDraft();
+    if (next === null || !hasOnboardingDraftAnswers(next)) clearOnboardingDraft();
     else saveOnboardingDraft(next);
   }
 
@@ -127,33 +141,29 @@ export function PublicOnboardingPage() {
 
   return (
     <main className="public-onboarding" dir={language === "fa" ? "rtl" : "ltr"}>
-      <header className="public-onboarding__header">
-        <Link className="fitician-brand-link public-onboarding__brand" to="/" aria-label={t("common.brand")}>
-          <BrandLogo testId="onboarding-brand-logo" />
-        </Link>
-        <span>{text.header}</span>
-      </header>
-      <div className="public-onboarding__stage">
-        {draft === null && <ModeSelection language={language} onChoose={(mode) => updateDraft({ mode })} />}
-        {draft?.mode === "training" && (
-          <TrainingDraftFlow
-            onExit={() => updateDraft(null)}
-            onComplete={(training) => updateDraft({ ...draft, training, readyForAuth: true })}
-          />
-        )}
-        {(draft?.mode === "nutrition" || draft?.mode === "both") && (
-          <NutritionOnboardingFlow
-            productMode={draft.mode}
-            draftMode
-            initialDraft={draft}
-            onDraftChange={(changes) => updateDraft({ ...draft, ...changes })}
-            onExit={() => updateDraft(null)}
-            onDraftComplete={(changes) => updateDraft({ ...draft, ...changes, readyForAuth: true })}
-            onCreateTrainingProfile={async () => { throw new Error("Draft mode does not persist profiles"); }}
-            onComplete={() => undefined}
-          />
-        )}
-      </div>
+      <OnboardingHeader brandLabel={t("common.brand")} brandTestId="onboarding-brand-logo" note={text.header}>
+        <div className="public-onboarding__stage">
+          {draft === null && <ModeSelection language={language} onChoose={(mode) => updateDraft({ mode })} />}
+          {draft?.mode === "training" && (
+            <TrainingDraftFlow
+              onExit={() => updateDraft(null)}
+              onComplete={(training) => updateDraft({ ...draft, training, readyForAuth: true })}
+            />
+          )}
+          {(draft?.mode === "nutrition" || draft?.mode === "both") && (
+            <NutritionOnboardingFlow
+              productMode={draft.mode}
+              draftMode
+              initialDraft={draft}
+              onDraftChange={(changes) => updateDraft({ ...draft, ...changes })}
+              onExit={() => updateDraft(null)}
+              onDraftComplete={(changes) => updateDraft({ ...draft, ...changes, readyForAuth: true })}
+              onCreateTrainingProfile={async () => { throw new Error("Draft mode does not persist profiles"); }}
+              onComplete={() => undefined}
+            />
+          )}
+        </div>
+      </OnboardingHeader>
     </main>
   );
 }
@@ -301,6 +311,7 @@ function FinalAccountStep({ draft, language, onEdit }: { draft: OnboardingDraft;
 
   return (
     <main className="public-onboarding public-account-step" dir={language === "fa" ? "rtl" : "ltr"}>
+      <OnboardingHeader brandLabel={t("common.brand")} brandTestId="onboarding-brand-logo" linkHome={false} />
       <section className="public-account-step__card">
         <div className="public-account-step__header">
           <div>

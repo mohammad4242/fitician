@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.entitlements.plan_preview import NUTRITION, has_full_plan_access
 from app.nutrition.adherence_policy import CALORIE_ALIGNMENT_LOWER, CALORIE_ALIGNMENT_UPPER
 from app.nutrition.adherence_service import AdherenceError
 from app.nutrition.calendar import effective_nutrition_plan_for_date, nutrition_pattern_day_index
@@ -208,7 +209,10 @@ def review_progress(
     }
     result.reliable_logged_days = len(reliable)
     near_plan = 0
+    has_full_access = has_full_plan_access(db, user_id, NUTRITION)
     for day, actual in reliable.items():
+        if not has_full_access and day != plan.start_date:
+            continue
         planned_day = next(
             (
                 row

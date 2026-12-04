@@ -28,7 +28,7 @@ export function BodyAnalysisEmptyState({
         </View>
       </View>
       <View style={styles.content}>
-        <Text accessibilityRole="header" style={styles.title}>هیچ عکسی ثبت نشده است</Text>
+        <Text accessibilityRole="header" style={styles.title}>هنوز عکسی ثبت نکردی</Text>
         <Text style={styles.body}>برای شروع تحلیل، از بدن خود در حالت ایستاده عکس‌های استاندارد بگیر.</Text>
         <View style={styles.steps}>
           <EmptyStep number="۱" title="عکاسی ۳ زاویه" subtitle="روبه‌رو، نیمرخ، پشت" />

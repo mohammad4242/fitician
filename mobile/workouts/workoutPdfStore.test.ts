@@ -123,3 +123,12 @@ it("rejects empty or non-PDF responses and clears persistent plan files", async 
   await store.clear();
   expect(fileSystem.directories.at(-1)?.delete).toHaveBeenCalledOnce();
 });
+
+
+it("scopes stored PDFs to the signed-in member", async () => {
+  const first = new ExpoWorkoutPlanPdfStore("member-1");
+  const second = new ExpoWorkoutPlanPdfStore("member-2");
+  await first.save("plan-1", pdf);
+  await expect(second.get("plan-1")).resolves.toBeNull();
+  await expect(first.get("plan-1")).resolves.toMatchObject({ planId: "plan-1" });
+});

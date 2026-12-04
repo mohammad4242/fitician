@@ -12,7 +12,7 @@ function loadConfig(platform, variant, googleIosClientId = "", overrides = {}) {
       version: config.version,
       package: config.android.package,
       plugins: config.plugins.map((plugin) =>
-        Array.isArray(plugin) ? plugin[0] : typeof plugin === "string" ? plugin : "custom",
+        Array.isArray(plugin) ? plugin[0] : typeof plugin === "string" ? plugin : plugin.name,
       ),
       environment: config.extra.environment,
       icon: config.icon,
@@ -22,6 +22,9 @@ function loadConfig(platform, variant, googleIosClientId = "", overrides = {}) {
       appLinkHost: config.extra.appLinkHost,
       googleAndroidClientId: config.extra.googleAndroidClientId,
       googleWebClientId: config.extra.googleWebClientId,
+      ...(process.env.FITICIAN_TEST_EXPORT_SPLASH_OPTIONS === "1" ? {
+        splash: config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === "expo-splash-screen")?.[1],
+      } : {}),
       ...(process.env.FITICIAN_TEST_EXPORT_SENTRY_OPTIONS === "1" ? {
         sentry: config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === "@sentry/react-native/expo")?.[1],
       } : {}),
@@ -88,6 +91,19 @@ function loadNativeConfig(variant) {
 test("Android preview config accepts its own Google client ID", () => {
   const result = loadConfig("android", "preview");
   assert.equal(result.status, 0, result.stderr);
+});
+
+test("Android splash uses the full official artwork without changing iOS or the launcher", () => {
+  const result = loadConfig("android", "preview", "", { FITICIAN_TEST_EXPORT_SPLASH_OPTIONS: "1" });
+  assert.equal(result.status, 0, result.stderr);
+  const { splash, icon } = JSON.parse(result.stdout);
+  assert.deepEqual(splash.android, {
+    backgroundColor: "#000000",
+    image: "../logo.jpg",
+    imageWidth: 132,
+  });
+  assert.equal(splash.image, "./assets/branding/fitician-splash.png");
+  assert.equal(icon, "./assets/branding/fitician-icon.png");
 });
 
 test("Android release config fails clearly when its Google client ID is missing", () => {
@@ -210,10 +226,11 @@ test("Android production resolves only the approved public runtime", () => {
       "expo-updates",
       "expo-video",
       "expo-build-properties",
-      "custom",
-      "custom",
-      "custom",
-      "custom",
+      "withAndroidHardening",
+      "withAndroidRtl",
+      "withAndroidAnimatedGif",
+      "withAndroidReleaseSymbols",
+      "withIosHardening",
     ],
     environment: "production",
     icon: "./assets/branding/fitician-icon.png",

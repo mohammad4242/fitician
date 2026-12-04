@@ -86,13 +86,13 @@ test("shows nutrition-only progress, true gaps and body selector", async () => {
   await screen.findByText("کالری و پایبندی");
   fireEvent.press(screen.getByRole("button", { name: /کالری و پایبندی/ }));
   expect(
-    await screen.findByText("برای این روز مصرفی ثبت نشده است."),
+    await screen.findByText("برای این روز هنوز غذایی ثبت نکردی."),
   ).toBeTruthy();
   expect(screen.queryByText("پایبندی به جلسه‌های موعدرسیده")).toBeNull();
   fireEvent.press(screen.getByRole("tab", { name: "بدن" }));
   fireEvent.press(await screen.findByRole("button", { name: "پهنای سرشانه" }));
   expect(
-    screen.getByText("با ثبت اندازه، روند تغییراتت اینجا نمایش داده می‌شود."),
+    screen.getByText("اندازه‌هات رو ثبت کن تا روند تغییراتت رو اینجا ببینی."),
   ).toBeTruthy();
 });
 test("shows a recoverable error", async () => {
@@ -105,7 +105,7 @@ test("shows a recoverable error", async () => {
   render(<ProgressScreen />);
   await waitFor(() =>
     expect(
-      screen.getByText("دریافت پیشرفت ناموفق بود. دوباره تلاش کن."),
+      screen.getByText("نتونستیم روند پیشرفتت رو بگیریم. دوباره امتحان کن."),
     ).toBeTruthy(),
   );
 });
@@ -138,7 +138,7 @@ test("opens Overview and drills into Calories without refetching", async () => {
     screen.getByRole("tab", { name: "کالری" }).props.accessibilityState,
   ).toMatchObject({ selected: true });
   expect(
-    await screen.findByText("برای این روز مصرفی ثبت نشده است."),
+    await screen.findByText("برای این روز هنوز غذایی ثبت نکردی."),
   ).toBeTruthy();
   expect(request).toHaveBeenCalledTimes(1);
 });
@@ -224,7 +224,7 @@ test.each([0, 1, 2])(
     expect(screen.queryByText(/→/)).toBeNull();
     if (count === 1)
       expect(
-        screen.getByText("برای نمایش روند، حداقل یک ثبت دیگر لازم است."),
+        screen.getByText("با ثبت دست‌کم یه اندازه دیگه می‌تونی روندت رو ببینی."),
       ).toBeTruthy();
     if (count > 1) expect(screen.getByText(/−۱ kg/)).toBeTruthy();
   },
@@ -286,7 +286,7 @@ test("selects calorie dates by tap and preserves missing intake", async () => {
     "accessibilityAction",
     { nativeEvent: { actionName: "activate" } },
   );
-  expect(screen.getByText("برای این روز مصرفی ثبت نشده است.")).toBeTruthy();
+  expect(screen.getByText("برای این روز هنوز غذایی ثبت نکردی.")).toBeTruthy();
   expect(screen.queryByText(/−۶۰ kcal/)).toBeNull();
 });
 

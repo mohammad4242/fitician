@@ -1,11 +1,14 @@
+import { usePlanPickerScroll } from "../billing/PlanPicker";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { resolvedIanaTimeZone } from "@fitician/core";
+import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core";
+import { memberNutritionPlan } from "@fitician/core/nutrition";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { nutritionKeys, programTimelineKeys } from "../data/queryKeys";
+import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { connectivityMonitor, type ConnectivityStatus } from "../platform/connectivity";
 import {
   emptySafetyFormValues,
@@ -82,6 +85,7 @@ const exerciseSourceLabels: Readonly<Record<string, string>> = {
 };
 
 export function NutritionFoundationScreen() {
+  const pickerScroll = usePlanPickerScroll();
   const auth = useMobileAuth();
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -128,18 +132,29 @@ export function NutritionFoundationScreen() {
   const latestBundleState = getMobileViewState(latestBundleQuery, { context: "nutrition", connectivityStatus });
   const safety = viewData(safetyState);
   const estimate = viewData(estimateState);
-  const latestPlan = viewData(latestPlanState) ?? null;
-  const activePlan = viewData(activePlanState) ?? null;
-  const latestBundle = viewData(latestBundleState) ?? null;
+  const { hasEntitlement } = useMobileEntitlements();
+  const hasFullAccess = auth.user?.is_admin === true || hasEntitlement("nutrition.plan.generate");
+  const latest = viewData(latestPlanState);
+  const active = viewData(activePlanState);
+  const latestPlan = latest ? memberNutritionPlan(latest, hasFullAccess) : null;
+  const activePlan = active ? memberNutritionPlan(active, hasFullAccess) : null;
+  const latestBundle = hasFullAccess ? viewData(latestBundleState) ?? null : null;
   const timeline = timelineQuery.data ?? null;
   const planDataReady = !latestPlanQuery.isPending
     && !activePlanQuery.isPending
     && !latestBundleQuery.isPending;
   const plan = planDataReady ? resolveNutritionMainPlan(latestPlan, latestBundle) : null;
+  const effectiveToday = timeline?.nutrition.effective_today;
+  const todayPlan = effectiveToday?.plan_id === plan?.id ? plan : activePlan ?? plan;
+  const today = timeline?.local_date ?? localIsoDate();
+  const todayDay = todayPlan?.days.find((day) => effectiveToday?.pattern_day_index == null
+    ? day.plan_date === today
+    : day.day_index === effectiveToday.pattern_day_index);
+  const plannedTotals = (hasFullAccess ? effectiveToday?.nutrient_totals : undefined) ?? todayDay?.nutrient_totals;
   const estimateAvailable = estimate !== undefined && estimate !== null;
 
   return (
-    <Screen contentWidth="reading" contentContainerStyle={styles.screen}>
+    <Screen contentWidth="reading" onScroll={pickerScroll.onScroll} scrollRef={pickerScroll.scrollRef} contentContainerStyle={styles.screen}>
       <PageHeading
         compact
         eyebrow="امروز"
@@ -165,12 +180,11 @@ export function NutritionFoundationScreen() {
         connectivityStatus={connectivityStatus}
         estimate={estimate}
         onRefresh={() => void estimateQuery.refetch()}
+        plannedTotals={plannedTotals}
         timeline={timeline?.nutrition}
       />
 
-      {estimateAvailable ? (
-        <NutritionWeightRateCard estimate={estimate} onRefresh={() => void estimateQuery.refetch()} />
-      ) : null}
+      {estimateAvailable ? <NutritionPlanSection scroll={pickerScroll} safety={safety ?? null} /> : null}
        {estimateAvailable && planDataReady ? (
          <NutritionTodayMeals
            absoluteDayNumber={timeline?.nutrition.effective_today?.absolute_day_number ?? timeline?.nutrition.absolute_day_number}
@@ -180,10 +194,11 @@ export function NutritionFoundationScreen() {
            plan={plan}
          />
        ) : null}
-      {estimateAvailable ? <NutritionScienceDetails estimate={estimate} /> : null}
       {estimateAvailable && planDataReady ? <NutritionDoctorSupervision plan={plan} /> : null}
-
-      {estimateAvailable ? <NutritionPlanSection safety={safety ?? null} /> : null}
+      {estimateAvailable ? (
+        <NutritionWeightRateCard estimate={estimate} onRefresh={() => void estimateQuery.refetch()} />
+      ) : null}
+      {estimateAvailable ? <NutritionScienceDetails estimate={estimate} /> : null}
     </Screen>
   );
 }
@@ -234,15 +249,15 @@ function NutritionDailyTools({
         <AppIcon color={fiticianTokens.colors.aqua} name="arrowLeft" size={fiticianTokens.iconSize.md} />
       </Card>
       <Card
-        accessibilityLabel="کاتالوگ"
+        accessibilityLabel="کاتالوگ غذا"
         onPress={onOpenCatalogue}
         style={styles.dailyToolCard}
         variant="interactive"
       >
         <View style={styles.dailyToolCopy}>
           <AppIcon color={fiticianTokens.colors.amber} name="foodLog" size={fiticianTokens.iconSize.lg} style={styles.dailyToolIcon} />
-          <Text style={styles.dailyToolTitle}>کاتالوگ</Text>
-          <Text style={styles.dailyToolSubtitle}>مرجع مواد غذایی</Text>
+          <Text style={styles.dailyToolTitle}>کاتالوگ غذا</Text>
+          <Text style={styles.dailyToolSubtitle}>جست‌وجوی مواد غذایی</Text>
         </View>
         <AppIcon color={fiticianTokens.colors.amber} name="arrowLeft" size={fiticianTokens.iconSize.md} />
       </Card>
@@ -278,7 +293,7 @@ function NutritionEstimateState({
 
   return (
     <Card style={styles.estimateStateCard}>
-      <Text style={styles.sectionTitle}>هنوز برآوردی ثبت نشده</Text>
+      <Text style={styles.sectionTitle}>هنوز برآوردی برای تغذیه‌ات نداریم</Text>
       <Text style={styles.bodyText}>اطلاعات پروفایل فعلی را به یک برآورد شفاف تبدیل کن.</Text>
       <Button
         disabled={!canCalculate}

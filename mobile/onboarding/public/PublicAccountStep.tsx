@@ -23,38 +23,38 @@ type AccountMode = "register" | "login";
 type PhoneStep = "request" | "verify";
 
 const copy = {
-  accountModeLogin: "قبلاً حساب ساخته‌ام",
-  accountModeRegister: "حساب جدید می‌سازم",
+  accountModeLogin: "از قبل حساب دارم",
+  accountModeRegister: "حساب جدید بسازم",
   apple: "Apple",
   changePhone: "تغییر شماره",
   confirmation: "تکرار رمز عبور",
   divider: "یا با ایمیل ادامه بده",
-  edit: "بازگشت و ویرایش پاسخ‌ها",
+  edit: "ویرایش",
   email: "ایمیل",
   emailMethod: "ایمیل",
-  existingLogin: "ورود و ذخیره پاسخ‌ها",
+  existingLogin: "وارد شو و جواب‌ها رو ذخیره کن",
   google: "Google",
-  intro: "پاسخ‌ها بعد از ورود امن به حساب فیتیشن منتقل می‌شوند.",
+  intro: "وقتی وارد حسابت بشی، جواب‌هات تو فیتیشن ذخیره می‌شن.",
   lastStep: "آخرین قدم",
-  login: "ورود و ذخیره پاسخ‌ها",
-  newAccount: "ساخت حساب و ذخیره پاسخ‌ها",
+  login: "وارد شو و جواب‌ها رو ذخیره کن",
+  newAccount: "حساب بساز و جواب‌ها رو ذخیره کن",
   otpCode: "کد ورود",
   password: "رمز عبور",
-  phone: "شماره تلفن",
-  phoneCodeSubtitle: "کد شش‌رقمی ارسال‌شده را وارد کن.",
+  phone: "موبایل",
+  phoneCodeSubtitle: "کد شش‌رقمی‌ای که برات فرستادیم رو بنویس.",
   phoneNumber: "شماره موبایل",
-  phoneSubtitle: "شماره موبایلت را وارد کن تا کد ورود برایت ارسال شود.",
-  phoneSubmitting: "در حال بررسی…",
-  register: "ساخت حساب و ذخیره پاسخ‌ها",
+  phoneSubtitle: "شماره موبایلت رو بنویس تا کد ورود رو برات بفرستیم.",
+  phoneSubmitting: "داریم اطلاعاتت رو بررسی می‌کنیم...",
+  register: "حساب بساز و جواب‌ها رو ذخیره کن",
   resend: "ارسال دوباره کد",
   resendCountdown: "ارسال دوباره تا",
   seconds: "ثانیه",
-  securityBody: "پاسخ‌ها تا لحظه‌ی ساخت حساب در همین تب می‌مانند.",
-  securityTitle: "مسیر امن انتقال اطلاعات",
+  securityBody: "تا حسابت رو بسازی، جواب‌هات روی همین دستگاه می‌مونن.",
+  securityTitle: "جواب‌هات کجا می‌مونن؟",
   sendOtp: "ارسال کد ورود",
   soon: "به‌زودی",
-  title: "حالا حسابت را بساز",
-  verifyOtp: "تأیید و ذخیره پاسخ‌ها",
+  title: "حالا حسابت رو بساز",
+  verifyOtp: "تأیید کد و ذخیره جواب‌ها",
 } as const;
 
 function faNumber(value: number): string {
@@ -109,7 +109,7 @@ export function PublicAccountStep({ onAuthenticated, onEdit }: PublicAccountStep
       return;
     }
     if (accountMode === "register" && password !== confirmation) {
-      setError("تکرار رمز عبور با رمز عبور یکسان نیست.");
+      setError("رمز و تکرارش یکی نیستن.");
       return;
     }
     void finish(auth.user === null

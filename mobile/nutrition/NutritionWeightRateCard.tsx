@@ -2,7 +2,7 @@ import { useState, useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
-import { AppIcon, Card, Notice } from "../ui/components";
+import { AppIcon, Card, DisclosureCard, Notice } from "../ui/components";
 import { mobileRequestErrorMessage } from "../ui/requestState";
 import { fiticianTokens } from "../ui/tokens";
 import type { NutritionEstimate } from "./nutritionApi";
@@ -50,7 +50,7 @@ export function NutritionWeightRateCard({
       </View>
 
       <View style={styles.rateGrid}>
-        <RateValue label="درخواست شما" value={requested} />
+        <RateValue label="نرخ درخواستی‌ات" value={requested} />
         <RateValue label="مقدار پیشنهادی" value={recommended} />
         <RateValue
           label={isOverride ? "مقدار اعمال‌شده (نرخ مستقیم)" : isClamped ? "مقدار اعمال‌شده (تنظیم ایمنی)" : "مقدار اعمال‌شده"}
@@ -58,6 +58,9 @@ export function NutritionWeightRateCard({
           variant={isOverride ? "override" : isClamped ? "clamped" : "default"}
         />
       </View>
+      <DisclosureCard title="جزئیات تنظیم نرخ وزن">
+        <Text style={styles.rateLabel}>نرخ درخواستی از پروفایل می‌آید. مقدار اعمال‌شده همان نرخی است که در محاسبه هدف کالری استفاده شده و ممکن است براساس حدود ایمنی تعدیل شود.</Text>
+      </DisclosureCard>
     </Card>
   );
 }
@@ -88,7 +91,7 @@ function RateModeControls({
     } catch (requestError) {
       setError(mobileRequestErrorMessage(
         requestError,
-        "تغییر حالت نرخ وزن انجام نشد؛ دوباره تلاش کن.",
+        "تنظیم نرخ وزنت ذخیره نشد. دوباره امتحان کن.",
         { audience: "member", context: "nutrition" },
       ));
     } finally {
@@ -234,7 +237,8 @@ const styles = StyleSheet.create({
     color: fiticianTokens.colors.amber,
   },
   rateGrid: {
-    flexDirection: "column",
+    flexDirection: "row",
+    flexWrap: "wrap",
     gap: fiticianTokens.spacing[2],
   },
   rateItem: {
@@ -243,7 +247,9 @@ const styles = StyleSheet.create({
     borderColor: fiticianTokens.colors.line,
     borderRadius: fiticianTokens.radii.medium,
     borderWidth: 1,
-    flexDirection: "row",
+    flexBasis: 82,
+    flexGrow: 1,
+    flexDirection: "column",
     gap: fiticianTokens.spacing[1],
     justifyContent: "space-between",
     minHeight: 44,

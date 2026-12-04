@@ -1,11 +1,12 @@
 import * as Sentry from "@sentry/react-native";
 import Constants from "expo-constants";
 import { diagnosticsRelease } from "../config/diagnosticsRelease";
+import { isAndroidDevApp } from "../config/nativeRuntimeConfig";
 import { configureMobileTelemetry } from "./logging";
 import { createSentryCompatibleAdapter } from "./sentryAdapter";
 import { sanitizeSentryEvent } from "./sentryPrivacy";
 
-const dsn = process.env.EXPO_PUBLIC_SENTRY_DSN;
+const dsn = isAndroidDevApp ? undefined : process.env.EXPO_PUBLIC_SENTRY_DSN;
 const release = diagnosticsRelease(
   Constants.expoConfig?.extra?.diagnosticBuildCommit,
   Constants.nativeBuildVersion,

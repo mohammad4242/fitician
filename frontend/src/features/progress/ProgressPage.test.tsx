@@ -71,7 +71,7 @@ it("renders nutrition-only mode with missing intake and metric selector", async 
   expect(await screen.findByText("کالری و پایبندی")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /کالری و پایبندی/ }));
   expect(
-    await screen.findByText("برای این روز مصرفی ثبت نشده است."),
+    await screen.findByText("برای این روز هنوز غذایی ثبت نکردی."),
   ).toBeInTheDocument();
   expect(
     screen.queryByText("پایبندی به جلسه‌های موعدرسیده"),
@@ -92,7 +92,7 @@ it("renders a retryable error without invented metrics", async () => {
     </MemoryRouter>,
   );
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "دریافت پیشرفت ناموفق بود",
+    "نتونستیم روند پیشرفتت رو بگیریم",
   );
   expect(screen.queryByText("۷۵٪")).not.toBeInTheDocument();
 });
@@ -121,7 +121,7 @@ it("keeps one real measurement as a single point without a delta", async () => {
     await screen.findByRole("button", { name: /وزن و اندازه‌های بدن.*۸۰ kg/ }),
   ).toBeInTheDocument();
   expect(
-    screen.getAllByText("برای نمایش روند، حداقل یک ثبت دیگر لازم است.").length,
+    screen.getAllByText("با ثبت دست‌کم یه اندازه دیگه می‌تونی روندت رو ببینی.").length,
   ).toBeGreaterThan(0);
 });
 
@@ -146,7 +146,7 @@ it("opens Overview and drills into Calories without refetching", async () => {
     "true",
   );
   expect(
-    await screen.findByText("برای این روز مصرفی ثبت نشده است."),
+    await screen.findByText("برای این روز هنوز غذایی ثبت نکردی."),
   ).toBeInTheDocument();
   expect(mocks.overview).toHaveBeenCalledTimes(1);
 });
@@ -247,7 +247,7 @@ it.each([0, 1, 2])(
     if (!count)
       expect(
         screen.getByText(
-          "بعد از اولین چک‌این، ریکاوری اینجا نمایش داده می‌شود.",
+          "اولین گزارش هفتگی‌ات رو ثبت کن تا روند ریکاوری رو اینجا ببینی.",
         ),
       ).toBeInTheDocument();
   },
@@ -287,7 +287,7 @@ it.each([0, 1, 2])(
     expect(screen.queryByText(/→/)).not.toBeInTheDocument();
     if (count === 1)
       expect(
-        screen.getByText("برای نمایش روند، حداقل یک ثبت دیگر لازم است."),
+        screen.getByText("با ثبت دست‌کم یه اندازه دیگه می‌تونی روندت رو ببینی."),
       ).toBeInTheDocument();
     if (count > 1) expect(screen.getByText(/−۱ kg/)).toBeInTheDocument();
   },
@@ -323,7 +323,7 @@ it("selects historical calories and missing intake by chart date", async () => {
   expect(screen.getByText(/−۶۰ kcal/)).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /کالری هدف ۲٬۰۰۰.*—/ }));
   expect(
-    screen.getByText("برای این روز مصرفی ثبت نشده است."),
+    screen.getByText("برای این روز هنوز غذایی ثبت نکردی."),
   ).toBeInTheDocument();
   expect(screen.queryByText(/−۶۰ kcal/)).not.toBeInTheDocument();
 });

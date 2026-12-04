@@ -5,6 +5,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from "@tanstack/react-query";
+import { memberNutritionPlan } from "@fitician/core/nutrition";
 
 import type { OpenedUserEncryptedDatabase } from "./encryptedUserDatabase";
 
@@ -50,6 +51,21 @@ export function getPersistedCachePolicy(
   policies: readonly PersistedCachePolicy[] = allPersistedCachePolicies,
 ): PersistedCachePolicy | null {
   return policies.find((policy) => queryKeyMatchesPrefix(queryKey, policy.queryKeyPrefix)) ?? null;
+}
+
+function cachedNutritionPreview(data: unknown) {
+  if (typeof data !== "object" || data === null) return null;
+  const plan = data as Partial<Parameters<typeof memberNutritionPlan>[0]>;
+  if (!Array.isArray(plan.days) || !plan.days.some((day) => day?.day_index === 0 && !day.is_locked)) return null;
+  return memberNutritionPlan({ ...plan, days: plan.days }, false);
+}
+
+function isOfflinePreview(queryKey: QueryKey, data: unknown): boolean {
+  if (typeof data !== "object" || data === null) return false;
+  const plan = data as { is_preview?: unknown; days?: unknown };
+  if (plan.is_preview !== true) return false;
+  if (queryKey[0] !== "nutrition") return true;
+  return Array.isArray(plan.days) && plan.days.length === 1 && plan.days[0]?.day_index === 0;
 }
 
 function isDehydratedQuery(value: unknown): value is DehydratedQuery {
@@ -98,7 +114,10 @@ export class EncryptedQueryCache {
     const dehydrated = dehydrate(queryClient, {
       shouldDehydrateQuery: (query) =>
         query.state.status === "success" &&
-        getPersistedCachePolicy(query.queryKey, this.policies) !== null,
+        getPersistedCachePolicy(query.queryKey, this.policies) !== null &&
+        (query.queryKey[0] === "nutrition"
+          ? cachedNutritionPreview(query.state.data) !== null
+          : isOfflinePreview(query.queryKey, query.state.data)),
     });
 
     await this.database.withTransactionAsync(async () => {
@@ -108,12 +127,15 @@ export class EncryptedQueryCache {
         if (policy === null) {
           continue;
         }
+        const storedQuery = query.queryKey[0] === "nutrition"
+          ? { ...query, state: { ...query.state, data: cachedNutritionPreview(query.state.data) } }
+          : query;
         await this.database.runAsync(
           `INSERT OR REPLACE INTO ${QUERY_CACHE_TABLE}
             (query_hash, payload, saved_at, expires_at)
            VALUES (?, ?, ?, ?)`,
           query.queryHash,
-          JSON.stringify(query),
+          JSON.stringify(storedQuery),
           savedAt,
           savedAt + policy.maxAgeMilliseconds,
         );
@@ -133,15 +155,19 @@ export class EncryptedQueryCache {
        WHERE expires_at > ?`,
       now,
     );
-    const queries = rows.flatMap((row) => {
+    const queries: DehydratedQuery[] = [];
+    for (const row of rows) {
       if (row.expires_at <= now) {
-        return [];
+        continue;
       }
       const query = parseRow(row);
-      return query !== null && getPersistedCachePolicy(query.queryKey, this.policies) !== null
-        ? [query]
-        : [];
-    });
+      if (query !== null && isOfflinePreview(query.queryKey, query.state.data)
+        && getPersistedCachePolicy(query.queryKey, this.policies) !== null) {
+        queries.push(query);
+      } else {
+        await this.database.runAsync(`DELETE FROM ${QUERY_CACHE_TABLE} WHERE query_hash = ?`, row.query_hash);
+      }
+    }
     hydrate(queryClient, { queries });
   }
 

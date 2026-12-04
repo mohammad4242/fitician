@@ -84,7 +84,7 @@ export function BodyAnalysisHistoryScreen({ tabRoot = false, embedded = false }:
     } catch (error) {
       setDeleteError(mobileRequestErrorMessage(
         error,
-        "جلسه حذف نشد. دوباره تلاش کن.",
+        "جلسه تحلیل حذف نشد. دوباره امتحان کن.",
         { audience: "member", context: "body_analysis" },
       ));
     } finally {
@@ -117,7 +117,7 @@ export function BodyAnalysisHistoryScreen({ tabRoot = false, embedded = false }:
           <Notice
             message={mobileRequestErrorMessage(
               loadError,
-              "دریافت نشست‌های تحلیل انجام نشد.",
+              "نتونستیم تحلیل‌های قبلی‌ات رو بگیریم. دوباره امتحان کن.",
               { audience: "member", context: "body_analysis" },
             )}
             variant="danger"

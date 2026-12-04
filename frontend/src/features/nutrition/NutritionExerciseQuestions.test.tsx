@@ -75,7 +75,7 @@ it("requires goal reselection when a non-training member selected muscle gain", 
 
   await user.click(screen.getByRole("button", { name: "تمرین نمی‌کنم" }));
 
-  expect(screen.getByRole("alert")).toHaveTextContent("هدفت را تغییر بده");
+  expect(screen.getByRole("alert")).toHaveTextContent("برای ادامه، یه هدف دیگه یا مسیر تمرین رو انتخاب کن.");
   expect(screen.queryByRole("button", { name: "ادامه" })).not.toBeInTheDocument();
   expect(onComplete).not.toHaveBeenCalled();
 });

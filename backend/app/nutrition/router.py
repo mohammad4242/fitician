@@ -35,7 +35,8 @@ from app.config import Settings, get_settings
 from app.database.session import get_db, isolated_session
 from app.entitlements.enums import EntitlementCode
 from app.entitlements.generation_requests import GenerationRequestKey
-from app.entitlements.service import require_entitlement
+from app.entitlements.plan_preview import has_full_plan_access, require_full_plan_access
+from app.entitlements.service import require_entitlement, resolve_access_snapshot
 from app.infrastructure.rate_limiter import RedisRateLimitUnavailable
 from app.media.uploads import SingleFileUpload, bounded_upload_form, multipart_openapi
 from app.nutrition.adherence_service import (
@@ -169,6 +170,7 @@ from app.nutrition.plan_editing import (
     shopping_list,
 )
 from app.nutrition.plan_lifecycle_service import start_nutrition_plan
+from app.nutrition.plan_preview import preview_bundle, preview_weekly_plan
 from app.nutrition.plan_service import (
     ActiveWeeklyPlanNotFoundError,
     WeeklyPlanNotFoundError,
@@ -1754,6 +1756,12 @@ def read_review_requirement(
         ) from None
 
 
+def _member_weekly_plan(db: Session, user_id: UUID, plan: WeeklyPlanResponse) -> WeeklyPlanResponse:
+    if has_full_plan_access(db, user_id, EntitlementCode.NUTRITION_PLAN_GENERATE):
+        return plan
+    return preview_weekly_plan(plan)
+
+
 @router.post(
     "/plans",
     response_model=WeeklyPlanGenerationResponse,
@@ -1764,15 +1772,27 @@ def generate_plan(
     db: DatabaseSession,
     user: CurrentUser,
     idempotency_key: GenerationRequestKey = None,
+    new_version: bool = False,
 ) -> WeeklyPlanGenerationResponse:
     set_stage("entitlement_check", component="nutrition_engine")
-    access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+    access = resolve_access_snapshot(db, user.id)
+    preview = not has_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+    if new_version:
+        require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+        require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
-        return generate_weekly_plan(
+        result = generate_weekly_plan(
             db,
             user.id,
             physician_review_allowed=access.has(EntitlementCode.NUTRITION_PHYSICIAN_REVIEW),
+            preview=preview,
             idempotency_key=idempotency_key,
+            new_version=new_version,
+        )
+        return (
+            result
+            if has_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
+            else preview_bundle(result)
         )
     except SafetyDecisionNotFoundError:
         raise _domain_error(
@@ -1792,6 +1812,7 @@ def select_plan_in_bundle(
     db: DatabaseSession,
     user: CurrentUser,
 ) -> PlanBundleSelectResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         bundle_uuid = UUID(bundle_id)
@@ -1830,7 +1851,12 @@ def read_latest_plan_bundle(
     db: DatabaseSession, user: CurrentUser
 ) -> WeeklyPlanGenerationResponse | None:
     try:
-        return latest_plan_bundle(db, user.id)
+        bundle = latest_plan_bundle(db, user.id)
+        if bundle is not None and not has_full_plan_access(
+            db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE
+        ):
+            return preview_bundle(bundle)
+        return bundle
     except NutritionPlanStartConflictError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1841,7 +1867,7 @@ def read_latest_plan_bundle(
 @router.get("/plans/latest", response_model=WeeklyPlanResponse)
 def read_latest_plan(db: DatabaseSession, user: CurrentUser) -> WeeklyPlanResponse:
     try:
-        return latest_weekly_plan(db, user.id)
+        return _member_weekly_plan(db, user.id, latest_weekly_plan(db, user.id))
     except NutritionPlanStartConflictError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1860,7 +1886,7 @@ def read_latest_plan(db: DatabaseSession, user: CurrentUser) -> WeeklyPlanRespon
 @router.get("/plans/active", response_model=WeeklyPlanResponse)
 def read_active_plan(db: DatabaseSession, user: CurrentUser) -> WeeklyPlanResponse:
     try:
-        return active_weekly_plan(db, user.id)
+        return _member_weekly_plan(db, user.id, active_weekly_plan(db, user.id))
     except NutritionPlanStartConflictError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1888,13 +1914,14 @@ def start_plan(
     user: CurrentUser,
 ) -> WeeklyPlanResponse:
     try:
-        return start_nutrition_plan(
+        plan = start_nutrition_plan(
             db,
             user_id=user.id,
             plan_id=plan_id,
             start_date=payload.start_date,
             timezone_name=payload.timezone,
         )
+        return _member_weekly_plan(db, user.id, plan)
     except NutritionPlanStartNotFoundError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -1914,7 +1941,13 @@ def start_plan(
 def read_plan_history(
     db: DatabaseSession, user: CurrentUser
 ) -> list[WeeklyPlanHistoryItemResponse]:
-    return weekly_plan_history(db, user.id)
+    history = weekly_plan_history(db, user.id)
+    if has_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE):
+        return history
+    return [
+        item.model_copy(update={"weekly_cost_irr": 0, "budget_status": "unavailable"})
+        for item in history
+    ]
 
 
 @router.get("/plans/{plan_id}", response_model=WeeklyPlanResponse)
@@ -1924,7 +1957,7 @@ def read_plan_revision(
     user: CurrentUser,
 ) -> WeeklyPlanResponse:
     try:
-        return weekly_plan_by_id(db, user.id, UUID(plan_id))
+        return _member_weekly_plan(db, user.id, weekly_plan_by_id(db, user.id, UUID(plan_id)))
     except NutritionPlanStartConflictError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1965,6 +1998,7 @@ def download_nutrition_plan_pdf(
             },
         ) from None
 
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     content = render_nutrition_plan_pdf(plan)
     return StreamingResponse(
         io.BytesIO(content),
@@ -2018,6 +2052,7 @@ def _plan_edit_error(error: PlanEditError) -> HTTPException:
 
 @router.get("/plans/{plan_id}/feedback", response_model=WeeklyPlanFeedbackResponse)
 def read_meal_feedback(plan_id: UUID, db: DatabaseSession, user: CurrentUser) -> dict[str, object]:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     try:
         return meal_feedback(db, user.id, plan_id)
     except PlanEditError as error:
@@ -2031,6 +2066,7 @@ def read_meal_feedback(plan_id: UUID, db: DatabaseSession, user: CurrentUser) ->
 def read_meal_replacement_options(
     plan_id: UUID, meal_id: UUID, db: DatabaseSession, user: CurrentUser
 ) -> dict[str, object]:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     try:
         return meal_replacement_options(db, user.id, plan_id, meal_id)
     except PlanEditError as error:
@@ -2044,6 +2080,7 @@ def read_meal_replacement_options(
 def read_food_replacement_options(
     plan_id: UUID, meal_id: UUID, food_id: UUID, db: DatabaseSession, user: CurrentUser
 ) -> dict[str, object]:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     try:
         return food_replacement_options(db, user.id, plan_id, meal_id, food_id)
     except PlanEditError as error:
@@ -2054,6 +2091,7 @@ def read_food_replacement_options(
 def read_shopping_list(
     plan_id: UUID, db: DatabaseSession, user: CurrentUser
 ) -> ShoppingListResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     try:
         return shopping_list(db, user.id, plan_id)
     except PlanEditError as error:
@@ -2068,6 +2106,7 @@ def read_shopping_list(
 def update_meal_lock(
     plan_id: UUID, meal_id: UUID, payload: MealLockInput, db: DatabaseSession, user: CurrentUser
 ) -> MealLockResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return set_meal_lock(db, user.id, plan_id, meal_id, payload.is_locked)
@@ -2083,6 +2122,7 @@ def update_meal_lock(
 def update_meal_feedback(
     plan_id: UUID, meal_id: UUID, payload: MealFeedbackInput, db: DatabaseSession, user: CurrentUser
 ) -> MealFeedbackUpdateResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return save_feedback(db, user.id, plan_id, meal_id, payload.feedback_type, payload.notes)
@@ -2097,6 +2137,7 @@ def update_meal_feedback(
 def preview_meal_removal(
     plan_id: UUID, meal_id: UUID, db: DatabaseSession, user: CurrentUser
 ) -> MealRemovalPreviewResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return preview_remove_meal(
@@ -2118,6 +2159,7 @@ def preview_meal_removal(
 def confirm_meal_removal(
     plan_id: UUID, payload: RemoveMealConfirmationInput, db: DatabaseSession, user: CurrentUser
 ) -> WeeklyPlanResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return confirm_remove_meal(
@@ -2139,6 +2181,7 @@ def confirm_meal_removal(
 def preview_meal_replacement(
     plan_id: UUID, payload: ReplaceMealInput, db: DatabaseSession, user: CurrentUser
 ) -> MealReplacementPreviewResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return preview_replace_meal(
@@ -2161,6 +2204,7 @@ def preview_meal_replacement(
 def confirm_meal_replacement(
     plan_id: UUID, payload: ReplaceMealInput, db: DatabaseSession, user: CurrentUser
 ) -> WeeklyPlanResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return confirm_replace_meal(
@@ -2183,6 +2227,7 @@ def confirm_meal_replacement(
 def preview_food_replacement(
     plan_id: UUID, payload: ReplaceFoodInput, db: DatabaseSession, user: CurrentUser
 ) -> FoodReplacementPreviewResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return preview_replace_food(
@@ -2206,6 +2251,7 @@ def preview_food_replacement(
 def confirm_food_replacement(
     plan_id: UUID, payload: ReplaceFoodInput, db: DatabaseSession, user: CurrentUser
 ) -> WeeklyPlanResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return confirm_replace_food(
@@ -2230,6 +2276,7 @@ def confirm_food_replacement(
 def regenerate_plan_partially(
     plan_id: UUID, payload: PartialRegenerationInput, db: DatabaseSession, user: CurrentUser
 ) -> WeeklyPlanResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     access = require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return partial_regenerate(
@@ -3204,6 +3251,7 @@ def read_progress_review(db: DatabaseSession, user: CurrentUser) -> NutritionPro
 def confirm_progress_review(
     payload: NutritionProgressConfirmationInput, db: DatabaseSession, user: CurrentUser
 ) -> NutritionProgressConfirmationResponse:
+    require_full_plan_access(db, user.id, EntitlementCode.NUTRITION_PLAN_GENERATE)
     require_entitlement(db, user.id, EntitlementCode.NUTRITION_PLAN_MANAGE)
     try:
         return confirm_progress(

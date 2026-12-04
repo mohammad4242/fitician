@@ -9,7 +9,7 @@ export type { MobileRuntimeEnvironment } from "./productionApiConfig";
 
 export interface MobileRuntimeConfig {
   readonly externalBillingEnabled?: boolean;
-  readonly billingDistribution?: string;
+  readonly billingDistribution?: "direct" | "store";
   readonly appLinkHost: string;
   readonly apiBaseUrl: string;
   readonly environment: MobileRuntimeEnvironment;
@@ -69,7 +69,7 @@ export function mobileRuntimeConfigFromExtra(
   const googleIosClientId = trimmedString(extra?.googleIosClientId);
   const googleWebClientId = trimmedString(extra?.googleWebClientId);
   return {
-    externalBillingEnabled: extra?.externalBillingEnabled === true,
+    externalBillingEnabled: extra?.externalBillingEnabled === true && extra.billingDistribution === "direct",
     billingDistribution: extra?.billingDistribution === "direct" ? "direct" : "store",
     appLinkHost: appLinkHost ?? DEFAULT_APP_LINK_HOST,
     apiBaseUrl: resolveApiBaseUrl(apiBaseUrl ?? undefined, environment),

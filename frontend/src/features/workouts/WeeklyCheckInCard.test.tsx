@@ -159,7 +159,7 @@ it("submits the current form and shows the completed state", async () => {
     pain_follow_up: null,
     note_optional: null,
   }));
-  expect(await screen.findByText("چک‌این این هفته ثبت شد")).toBeInTheDocument();
+  expect(await screen.findByText("گزارش این هفته‌ات ثبت شد")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "ویرایش چک‌این" })).toBeInTheDocument();
 });
 
@@ -168,7 +168,7 @@ it("loads an existing check-in as completed and allows editing it", async () => 
   const user = userEvent.setup();
   render(<WeeklyCheckInCard plan={plan} />);
 
-  expect(await screen.findByText("چک‌این این هفته ثبت شد")).toBeInTheDocument();
+  expect(await screen.findByText("گزارش این هفته‌ات ثبت شد")).toBeInTheDocument();
   await user.click(screen.getByRole("button", { name: "ویرایش چک‌این" }));
   expect(screen.getByRole("radio", { name: "سنگین" })).toBeChecked();
   expect(screen.getByRole("combobox", { name: "حرکت آسیب‌دیده" })).toHaveValue("wpe-1");
@@ -194,5 +194,5 @@ it("shows loading and API error states cleanly", async () => {
   ));
   const user = userEvent.setup();
   await user.click(screen.getByRole("button", { name: "ثبت چک‌این" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("اطلاعات چک‌این معتبر نیست");
+  expect(await screen.findByRole("alert")).toHaveTextContent("یه مورد توی گزارش هفتگی درست نیست");
 });

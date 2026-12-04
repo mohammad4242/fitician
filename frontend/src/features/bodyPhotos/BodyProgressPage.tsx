@@ -117,7 +117,7 @@ export function BodyProgressPage({ embedded = false }: { embedded?: boolean } = 
         <h1 dir="ltr">Body Analysis</h1>
         <p className="body-analysis-home__subtitle">
           {isFa
-            ? "پایش دقیق روند تغییرات فیزیکی، دورسنجی‌ها و ثبت بصری پیشرفت بدن"
+            ? "عکس‌ها و اندازه‌های بدنت رو کنار هم ببین و روند تغییراتت رو دنبال کن."
             : "Track visual progress, body circumferences, and physical transformation over time"}
         </p>
         <p className="body-analysis-home__intro">{t("bodyPhotos.optionalIntro")}</p>
@@ -126,7 +126,7 @@ export function BodyProgressPage({ embedded = false }: { embedded?: boolean } = 
           <div className="body-analysis-feature-chip">
             <span className="body-analysis-feature-chip__icon" aria-hidden="true">🔒</span>
             <div className="body-analysis-feature-chip__text">
-              <strong>{isFa ? "حفظ ۱۰۰٪ حریم خصوصی" : "Privacy First"}</strong>
+              <strong>{isFa ? "حریم خصوصی عکس‌ها" : "Photo privacy"}</strong>
               <small>{isFa ? "برش خودکار چهره روی گوشی پیش از بارگذاری" : "On-device automatic face crop"}</small>
             </div>
           </div>

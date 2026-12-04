@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   MemoryRouter,
@@ -23,6 +23,12 @@ import type { Profile } from "./types";
 const profileContext = vi.hoisted(() => ({
   status: "mode_selected" as "missing" | "mode_selected",
   productMode: "training" as "training" | "nutrition" | "both" | null,
+  completionState: undefined as
+    | undefined
+    | "product_mode_not_selected"
+    | "shared_profile_incomplete"
+    | "training_onboarding_incomplete"
+    | "nutrition_onboarding_incomplete",
   createProfile: vi.fn(),
   selectProductMode: vi.fn(),
   retryProfile: vi.fn(),
@@ -105,9 +111,9 @@ function renderOnboarding() {
 
 async function choosePersianBirthDate(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: "تاریخ تولد" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - روز" }), "25");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - ماه" }), "2");
-  await user.selectOptions(screen.getByRole("combobox", { name: "تاریخ تولد - سال" }), "1379");
+  await user.click(screen.getByRole("option", { name: "۲۵" }));
+  await user.click(screen.getByRole("option", { name: "اردیبهشت" }));
+  await user.click(screen.getByRole("option", { name: "۱۳۷۹" }));
   await user.click(screen.getByRole("button", { name: "انتخاب" }));
 }
 
@@ -115,17 +121,17 @@ async function completeSharedQuestions(
   user: ReturnType<typeof userEvent.setup>,
   displayName = "  Mohammad  ",
 ) {
-  await user.type(screen.getByLabelText("نام نمایشی"), displayName);
+  await user.type(screen.getByRole("textbox", { name: "چی صدات کنم؟" }), displayName);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await choosePersianBirthDate(user);
   await user.click(screen.getByRole("button", { name: "ادامه" }));
   await user.click(screen.getByRole("button", { name: "مرد" }));
-  await user.type(await screen.findByLabelText("قد (سانتی‌متر)"), "178");
-  await user.type(screen.getByLabelText("وزن فعلی (کیلوگرم)"), "76.5");
+  await user.type(await screen.findByLabelText("قد"), "178");
+  await user.type(screen.getByLabelText("وزن"), "76.5");
   await user.click(screen.getByRole("button", { name: "ادامه" }));
-  await user.click(await screen.findByRole("button", { name: "عضله‌سازی 💪" }));
+  await user.click(await screen.findByRole("button", { name: "عضله‌سازی" }));
   expect(
-    await screen.findByRole("heading", { name: "چقدر سابقه تمرین مداوم داری؟" }),
+    await screen.findByRole("heading", { name: "چقدر تجربه تمرین داری؟" }),
   ).toBeInTheDocument();
 }
 
@@ -139,17 +145,17 @@ async function completeTrainingQuestions(
   await user.click(await screen.findByRole("button", { name: location }));
   if (location === "خانه") {
     expect(
-      await screen.findByRole("heading", { name: "در خانه چه امکاناتی داری؟" }),
+      await screen.findByRole("heading", { name: "چه وسایلی برای تمرین در اختیار داری؟" }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "دمبل + کش" }));
   }
   await user.click(await screen.findByRole("button", { name: "۶۰ دقیقه" }));
   await user.click(await screen.findByRole("button", { name: "متوسط" }));
   await user.click(
-    await screen.findByRole("button", { name: "تمرکز ویژه‌ای ندارم" }),
+    await screen.findByRole("button", { name: "عضله خاصی مدنظرم نیست" }),
   );
   await user.click(
-    await screen.findByRole("button", { name: "رد کردن این سؤال" }),
+    await screen.findByRole("button", { name: "فعلاً ردش کن" }),
   );
   await user.click(await screen.findByRole("button", { name: "۴ هفته" }));
 }
@@ -162,6 +168,7 @@ beforeEach(async () => {
   authContext.logout.mockResolvedValue(undefined);
   profileContext.status = "mode_selected";
   profileContext.productMode = "training";
+  profileContext.completionState = undefined;
   await i18n.changeLanguage("fa");
 });
 
@@ -178,7 +185,7 @@ it("renders authenticated onboarding in the public presentation shell", () => {
   );
 });
 
-it("uses the public mode cards and keeps product selection behavior", async () => {
+it("submits the selected hero option through the existing profile action", async () => {
   profileContext.status = "missing";
   profileContext.productMode = null;
   profileContext.selectProductMode.mockResolvedValue({
@@ -194,21 +201,14 @@ it("uses the public mode cards and keeps product selection behavior", async () =
     ["برنامه تغذیه", "nutrition"],
     ["تمرین و تغذیه", "both"],
   ] as const;
-  for (const [label, mode] of expectedModes) {
-    const card = screen.getByRole("button", { name: label });
-    expect(card).toHaveClass("product-mode-card", "mode-" + mode);
-    expect(card.querySelector(".product-mode-card__icon")).toBeInTheDocument();
-    expect(card.querySelector(".product-mode-card__content")).toBeInTheDocument();
-  }
-  const bothCard = screen.getByRole("button", { name: "تمرین و تغذیه" });
-  expect(bothCard).toHaveClass("is-recommended");
-  expect(bothCard.querySelector(".product-mode-card__badge")).toHaveTextContent(
-    "پیشنهاد فیتیشن",
-  );
+  const hero = within(screen.getByTestId("onboarding-mode-hero"));
+  const next = screen.getByRole("button", { name: "ادامه" });
+  expect(hero.getByText("پیشنهاد فیتیشن برای تو")).toBeInTheDocument();
   expect(container.querySelector(".auth-shell")).not.toBeInTheDocument();
 
   for (const [label, mode] of expectedModes) {
-    await user.click(screen.getByRole("button", { name: label }));
+    await user.click(hero.getByRole("button", { name: label }));
+    await user.click(next);
     await waitFor(() =>
       expect(profileContext.selectProductMode).toHaveBeenLastCalledWith(mode),
     );
@@ -227,6 +227,7 @@ it("preserves safe error presentation when selecting a product mode fails", asyn
   renderOnboarding();
 
   await user.click(screen.getByRole("button", { name: "تمرین و تغذیه" }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
 
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("سرویس موقتاً در دسترس نیست");
@@ -234,17 +235,39 @@ it("preserves safe error presentation when selecting a product mode fails", asyn
   expect(alert).not.toHaveTextContent("onboarding-mode-request-1");
 });
 
-it("starts authenticated training with the guided shared-profile question", () => {
+it("starts authenticated training with the guided shared-profile question and allows going back to mode selection", async () => {
+  const user = userEvent.setup();
   renderOnboarding();
 
   expect(
-    screen.getByRole("heading", { name: "دوست داری چه صدایت کنیم؟" }),
+    screen.getByRole("heading", { name: "چی صدات کنم؟" }),
   ).toBeInTheDocument();
   expect(
     screen.queryByRole("heading", { name: "پروفایل ورزشی‌ات را بساز" }),
   ).not.toBeInTheDocument();
-  expect(screen.getByLabelText("نام نمایشی")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "بازگشت" })).not.toBeInTheDocument();
+  expect(screen.getByRole("textbox", { name: "چی صدات کنم؟" })).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "برگشت" }));
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+});
+
+it("starts at mode selection on authenticated re-entry when shared profile has no answers yet", async () => {
+  profileContext.status = "mode_selected";
+  profileContext.productMode = "training";
+  profileContext.completionState = "shared_profile_incomplete";
+  profileContext.selectProductMode.mockResolvedValue({
+    user_id: createdProfile.user_id,
+    product_mode: "training",
+    completion_state: "shared_profile_incomplete",
+  });
+  const user = userEvent.setup();
+  renderOnboarding();
+
+  expect(screen.getByRole("heading", { name: "سلام، خوش اومدی!" })).toBeInTheDocument();
+  expect(screen.queryByRole("heading", { name: "چی صدات کنم؟" })).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "برنامه تمرینی" }));
+  await user.click(screen.getByRole("button", { name: "ادامه" }));
+  expect(await screen.findByRole("heading", { name: "چی صدات کنم؟" })).toBeInTheDocument();
 });
 
 it("moves from shared questions into the public guided training sequence", async () => {
@@ -254,7 +277,7 @@ it("moves from shared questions into the public guided training sequence", async
   await completeSharedQuestions(user);
 
   expect(
-    screen.getByRole("heading", { name: "چقدر سابقه تمرین مداوم داری؟" }),
+    screen.getByRole("heading", { name: "چقدر تجربه تمرین داری؟" }),
   ).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "مبتدی (زیر ۶ ماه)" })).toBeInTheDocument();
 });
@@ -326,7 +349,7 @@ it("keeps the guided training question visible and shows the existing error afte
     "اتصال اینترنت در دسترس نیست",
   );
   expect(
-    screen.getByRole("heading", { name: "این برنامه چند هفته باشد؟" }),
+    screen.getByRole("heading", { name: "دوست داری برنامه چند هفته باشه؟" }),
   ).toBeInTheDocument();
   expect(profileContext.createProfile).toHaveBeenCalledOnce();
 });

@@ -37,7 +37,7 @@ test("renders member ticket list empty state", async () => {
     .mockReturnValue({ user: { id: "member" }, request } as never);
   render(<SupportScreen mode="tickets" />);
   await waitFor(() =>
-    expect(screen.getByText("هنوز درخواستی ثبت نکرده‌ای")).toBeTruthy(),
+    expect(screen.getByText("هنوز درخواست پشتیبانی ندادی")).toBeTruthy(),
   );
 });
 test("retries a failed request with the same id", async () => {

@@ -40,7 +40,7 @@ database used by the test suite.
 
 | Task | Command |
 |---|---|
-| Dev server | `uvicorn app.main:app --reload` |
+| Dev server | `uv run uvicorn app.main:app --reload --port 8001` |
 | Lint | `ruff check` |
 | Format | `ruff format` |
 | Typecheck | `mypy` |
@@ -70,10 +70,22 @@ database used by the test suite.
   execution, continue through every required step without waiting for intermediate approval.
 - Progress updates must describe completed work or current verification; they must not end the
   turn while safe, in-scope implementation work remains.
-- For autonomous execution, finish implementation, verification, focused commits, and pushing
-  the current branch when a remote is configured before returning the final report.
 - Stop early only for a genuine blocker that requires user authority, a material product choice,
   or an unavailable external dependency.
+
+## Persistent Development Branch & Local-First Policy
+
+- Use `dev/fitician-workbench` for all frontend and backend development. Stay on this branch
+  between tasks. Create or switch branches only with the user's explicit permission. Do not
+  develop directly on `main`.
+- Implement and verify changes locally first. Local commits are allowed. For hot reload, run
+  `npm run dev --workspace frontend` from the repository root and open the URL printed by Vite.
+  Use the local Compose backend or run `uv run uvicorn app.main:app --reload --port 8001` from
+  `backend/` with local dependencies running. Both options serve Vite's default API proxy.
+- Push, create a pull request, merge, or deploy only with the user's explicit permission.
+  This also applies to autonomous tasks. When the user says «Push کن و PR بساز», push the
+  ready changes together from `dev/fitician-workbench` and open one pull request against
+  `main`. Merge and deployment require separate authorization.
 
 ## Key Architecture Notes
 
@@ -111,7 +123,7 @@ database used by the test suite.
 ### Frontend
 
 - **Vite proxy** (`vite.config.ts`): `/api` and `/media` are proxied to
-  `http://localhost:8000` during dev. No proxy needed in production (served by
+  `http://localhost:8001` during dev. No proxy needed in production (served by
   the same backend).
 - **Tests** (`vitest.config` in `vite.config.ts`): jsdom environment, globals
   enabled, setup file at `src/test/setup.ts`.

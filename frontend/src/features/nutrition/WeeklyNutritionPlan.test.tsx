@@ -1,10 +1,11 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { ApiError } from "../../shared/apiClient";
 import * as nutritionApi from "./api";
+import { PlanPickerProvider } from "../billing/PlanPicker";
 import { WeeklyNutritionPlan } from "./WeeklyNutritionPlan";
 import type { WeeklyPlan } from "./types";
 import type { TimelineNutrition } from "@fitician/core/program-timeline";
@@ -374,4 +375,31 @@ it("shows the free meal allowance without pre-filling actual intake", async () =
 it("labels a dry portion on the displayed plan", async () => {
   render(<MemoryRouter><WeeklyNutritionPlan language="en" plan={plan()} /></MemoryRouter>);
   expect(await screen.findAllByText(/Dry weight/)).not.toHaveLength(0);
+});
+
+it("opens the nutrition picker for locked days and PDF without leaving the plan", async () => {
+  function Location() {
+    const location = useLocation();
+    return <output>{location.pathname}{location.search}</output>;
+  }
+
+  render(
+    <MemoryRouter>
+      <PlanPickerProvider><WeeklyNutritionPlan language="fa" plan={{ ...plan(), is_preview: true, locked_day_indexes: [1, 2, 3, 4, 5, 6], days: plan().days.slice(0, 1) }} /></PlanPickerProvider>
+      <Location />
+    </MemoryRouter>,
+  );
+
+  expect(screen.getAllByRole("tab")).toHaveLength(7);
+  expect(screen.getAllByRole("tab")[0]).toHaveAttribute("aria-selected", "true");
+  await userEvent.setup().click(screen.getAllByRole("tab")[1]);
+  const picker = await screen.findByRole("dialog");
+  expect(within(picker).getByRole("tab", { selected: true })).toHaveTextContent("تغذیه");
+  await userEvent.setup().keyboard("{Escape}");
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  expect(screen.getByText("/", { selector: "output" })).toBeInTheDocument();
+  expect(nutritionApi.getShoppingList).not.toHaveBeenCalled();
+  await userEvent.setup().click(screen.getByRole("button", { name: "دانلود PDF برنامه غذایی" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(nutritionApi.downloadNutritionPlanPdf).not.toHaveBeenCalled();
 });

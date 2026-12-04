@@ -6,6 +6,7 @@ import {
   type NutritionProgressTone,
 } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
+import { dailyNutritionGoals, recordedNutritionCalories } from "@fitician/core/nutrition";
 import type { ProgramTimelineToday, TimelineWorkoutSession, WorkoutTimelineState } from "@fitician/core/program-timeline";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -27,7 +28,7 @@ import { ProgressRing } from "../shared/ProgressRing";
 import "./dashboard.css";
 
 type PlanState = "loading" | "empty" | "ready" | "error";
-type NutritionState = "loading" | "pending" | "ready" | "empty";
+type NutritionState = "loading" | "pending" | "empty";
 
 const nutritionRingColors: Record<NutritionProgressTone, string> = {
   blue: "var(--fitician-blue)",
@@ -41,7 +42,8 @@ export function DashboardPage() {
   const { user } = useAuth();
   const { profile, productMode } = useProfile();
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
-  const canGenerateWorkout = hasEntitlement("training.plan.generate");
+  const fullNutritionAccess = user?.is_admin === true || hasEntitlement("nutrition.plan.generate");
+
   const hasTraining = productMode === undefined || productMode === "training" || productMode === "both";
   const hasNutrition = productMode === "nutrition" || productMode === "both";
   const [planState, setPlanState] = useState<PlanState>("loading");
@@ -59,6 +61,7 @@ export function DashboardPage() {
   const [timelineError, setTimelineError] = useState<unknown | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [deviceTimezone] = useState(() => resolvedIanaTimeZone());
+  const currentDate = timeline?.local_date ?? localIsoDate();
 
   useEffect(() => {
     if (!hasTraining) {
@@ -96,7 +99,7 @@ export function DashboardPage() {
         if (active) setTimelineError(cause);
       });
     return () => { active = false; };
-  }, [deviceTimezone, retryAttempt]);
+  }, [deviceTimezone, fullNutritionAccess, retryAttempt]);
 
   useEffect(() => {
     if (!hasNutrition) {
@@ -105,28 +108,23 @@ export function DashboardPage() {
       return;
     }
     let active = true;
-    void Promise.all([
+    void Promise.allSettled([
       getLatestWeeklyNutritionPlan(),
       getCurrentNutritionEstimate(),
     ])
-      .then(([latestPlan, estimate]) => {
-        if (active) {
-          setNutritionPlan(latestPlan);
-          setNutritionEstimate(estimate);
-          setNutritionError(null);
-          setNutritionState(latestPlan !== null
-            ? latestPlan.physician_review_required === true && !latestPlan.physician_approved ? "pending" : "ready"
-            : estimate !== null ? "ready" : "empty");
-        }
-    })
-      .catch((cause: unknown) => {
-        if (active) {
-          setNutritionError(cause);
-          setNutritionState("empty");
-        }
+      .then(([planResult, estimateResult]) => {
+        if (!active) return;
+        const latestPlan = planResult.status === "fulfilled" ? planResult.value : null;
+        const estimate = estimateResult.status === "fulfilled" ? estimateResult.value : null;
+        setNutritionPlan(latestPlan);
+        setNutritionEstimate(estimate);
+        setNutritionError(planResult.status === "rejected" ? planResult.reason
+          : estimateResult.status === "rejected" ? estimateResult.reason : null);
+        setNutritionState(latestPlan?.physician_review_required === true && !latestPlan.physician_approved
+          ? "pending" : "empty");
       });
     return () => { active = false; };
-  }, [hasNutrition, retryAttempt]);
+  }, [fullNutritionAccess, hasNutrition, retryAttempt]);
 
   useEffect(() => {
     if (!hasNutrition) {
@@ -134,8 +132,7 @@ export function DashboardPage() {
       return;
     }
     let active = true;
-    const date = timeline?.local_date ?? localIsoDate();
-    void getDailyTracking(date)
+    void getDailyTracking(currentDate)
       .then((tracking) => {
         if (active) {
           setDailyTracking(tracking);
@@ -149,12 +146,12 @@ export function DashboardPage() {
         }
       });
     return () => { active = false; };
-  }, [hasNutrition, retryAttempt, timeline?.local_date]);
+  }, [currentDate, hasNutrition, retryAttempt]);
 
   if (user === null) return null;
 
   function startWorkout() {
-    if (!canGenerateWorkout || entitlementsLoading) return;
+    if (entitlementsLoading) return;
     setGenerating(true);
     setGenerationError(null);
     void generateWorkoutPlan()
@@ -166,7 +163,6 @@ export function DashboardPage() {
   const english = i18n.resolvedLanguage === "en";
   const planDuration = profile?.plan_duration_weeks;
   const locale = english ? "en-US" : "fa-IR";
-  const currentDate = timeline?.local_date ?? localIsoDate();
   const timelineWorkout = timeline !== null
     && plan !== null
     && timeline.workout.workout_plan_id === plan.id
@@ -183,27 +179,19 @@ export function DashboardPage() {
   const workoutDay = workoutSession === undefined || workoutSession === null
     ? undefined
     : plan?.days.find((day) => day.id === workoutSession.workout_day_id);
-  const planned = timeline?.nutrition.effective_today?.nutrient_totals
-    ?? (timeline === null
-      ? nutritionPlan?.days?.find((day) => day.plan_date === currentDate)?.nutrient_totals
-      : undefined);
-  const estimated = nutritionEstimate?.targets;
-  const tdeeTarget = estimated?.tdee?.preferred ?? estimated?.tdee?.minimum ?? null;
-  const nutritionTarget = {
-    energy_kcal: planned?.energy_kcal ?? estimated?.goal_calories?.preferred ?? null,
-    protein_g: planned?.protein_g ?? estimated?.protein?.preferred ?? null,
-    carbohydrate_g: planned?.carbohydrate_g ?? estimated?.carbohydrate?.preferred ?? null,
-    total_fat_g: planned?.total_fat_g ?? estimated?.total_fat?.preferred ?? null,
-  };
-  const trackedTotals = dailyTracking?.actual_totals;
-  const hasActual = trackedTotals !== undefined && (
-    dailyTracking?.data_status === "sufficient"
-    || (dailyTracking?.entries?.length ?? 0) > 0
-    || Object.values(trackedTotals).some((value) => value > 0)
-  );
-  const actual = hasActual ? trackedTotals : null;
-  const hasNutritionTarget = nutritionTarget.energy_kcal !== null;
-  const nutritionProgress = nutritionIntakeToTargetRatio(actual?.energy_kcal, nutritionTarget.energy_kcal);
+  const nutritionTarget = dailyNutritionGoals({
+    date: currentDate,
+    estimate: nutritionEstimate,
+    latestPlan: nutritionPlan,
+    timeline: timeline?.nutrition,
+    hasFullAccess: fullNutritionAccess,
+  });
+  const targetCalories = nutritionTarget.energy_kcal;
+  const tdeeTarget = nutritionTarget.estimatedDailyExpenditureCalories;
+  const consumedCalories = dailyTracking?.entry_date !== undefined && dailyTracking.entry_date !== currentDate
+    ? null : recordedNutritionCalories(dailyTracking?.actual_totals);
+  const hasMacroTargets = nutritionTarget.protein_g !== null || nutritionTarget.carbohydrate_g !== null || nutritionTarget.total_fat_g !== null;
+  const nutritionProgress = nutritionIntakeToTargetRatio(consumedCalories, targetCalories);
   const nutritionTone = nutritionProgressTone(nutritionProgress);
 
   const format = (value: number) => Math.round(value).toLocaleString(locale);
@@ -220,7 +208,7 @@ export function DashboardPage() {
           </Link>
           <div>
             <h1 className="fitician-display">{t("dashboard.greeting", { name: displayName })}</h1>
-            <p>{english ? "Ready for today?" : "برای امروز آماده‌ای؟"}</p>
+            <p>{english ? "Ready for today?" : "آماده‌ای شروع کنیم؟"}</p>
           </div>
           <span className="command-center__live" aria-hidden="true" />
         </header>
@@ -333,7 +321,6 @@ export function DashboardPage() {
               ) : planDuration !== undefined ? <p className="command-card__context">{t("dashboard.planDuration", { count: planDuration.toLocaleString(locale) })}</p> : null}
               <PrimaryAction
                 accessLoading={entitlementsLoading}
-                canGenerate={canGenerateWorkout}
                 state={planState}
                 hasPlan={plan !== null}
                 timelineState={workoutState}
@@ -350,27 +337,37 @@ export function DashboardPage() {
               aria-label={t("dashboard.nutritionAria")}
             >
               <div className="command-card__head"><div><p>{t("dashboard.nutritionEyebrow")}</p><h2>{t("dashboard.nutritionTitle")}</h2></div><span className="command-card__arrow" aria-hidden="true">←</span></div>
-              {hasNutritionTarget ? <>
+              {targetCalories !== null && <>
                 <div className="command-card__calories">
                   <div className="command-card__calorie-values">
-                    <div><strong>{format(nutritionTarget.energy_kcal ?? 0)}</strong><span>{english ? "daily target" : "هدف روزانه"}</span></div>
-                    {tdeeTarget !== null && <div><strong>{format(tdeeTarget)}</strong><span>{english ? "Estimated daily expenditure" : "مصرف تقریبی روزانه"}</span></div>}
+                    <div className="command-card__calorie-target">
+                      <strong>{format(targetCalories)}</strong>
+                      <span>{english ? "Calorie target" : "کالری هدف"}</span>
+                    </div>
+                    {tdeeTarget !== null && (
+                      <div className="command-card__calorie-requirement">
+                        <strong>{format(tdeeTarget)}</strong>
+                        <span>{english ? "Current calorie needs" : "کالری مورد نیاز فعلی"}</span>
+                      </div>
+                    )}
                   </div>
                   <ProgressRing
                     animateOnMount
                     color={nutritionRingColors[nutritionTone]}
-                    value={actual?.energy_kcal ?? 0}
-                    max={nutritionTarget.energy_kcal ?? 0}
+                    value={consumedCalories ?? 0}
+                    max={targetCalories}
                     label={english ? "Today's calorie progress" : "پیشرفت کالری امروز"}
                   />
                 </div>
-                <p>{actual === null ? (english ? "Intake not recorded" : "مصرف امروز ثبت نشده") : `${english ? "Logged" : "ثبت‌شده"}: ${format(actual.energy_kcal ?? 0)} kcal · ${english ? "Remaining" : "باقی‌مانده"}: ${format(Math.max(0, (nutritionTarget.energy_kcal ?? 0) - (actual.energy_kcal ?? 0)))} kcal · ${english ? "Above target" : "بالاتر از هدف"}: ${format(Math.max(0, (actual.energy_kcal ?? 0) - (nutritionTarget.energy_kcal ?? 0)))} kcal`}</p>
-                <div className="fitician-metric-strip">
-                  <span><strong>{formatMetric(actual?.protein_g, format)}</strong><small>{english ? "Protein" : "پروتئین"}</small></span>
-                  <span><strong>{formatMetric(actual?.carbohydrate_g, format)}</strong><small>{english ? "Carbs" : "کربوهیدرات"}</small></span>
-                  <span><strong>{formatMetric(actual?.total_fat_g, format)}</strong><small>{english ? "Fat" : "چربی"}</small></span>
-                </div>
-              </> : <span className="command-card__empty">{t(`dashboard.nutritionState.${nutritionState}`)}</span>}
+                <p>{consumedCalories === null ? (english ? "You haven’t logged any food today." : "هنوز غذایی برای امروز ثبت نکردی.") : `${english ? "Logged" : "ثبت‌شده"}: ${format(consumedCalories)} kcal · ${english ? "Remaining" : "باقی‌مانده"}: ${format(Math.max(0, targetCalories - consumedCalories))} kcal · ${english ? "Above target" : "بالاتر از هدف"}: ${format(Math.max(0, consumedCalories - targetCalories))} kcal`}</p>
+              </>}
+              {targetCalories !== null || hasMacroTargets ? (
+                <dl className="command-card__macros">
+                  <NutritionMacro label={english ? "Protein" : "پروتئین"} value={nutritionTarget.protein_g} format={format} />
+                  <NutritionMacro label={english ? "Carbs" : "کربوهیدرات"} value={nutritionTarget.carbohydrate_g} format={format} />
+                  <NutritionMacro label={english ? "Fat" : "چربی"} value={nutritionTarget.total_fat_g} format={format} />
+                </dl>
+              ) : <span className="command-card__empty">{t(`dashboard.nutritionState.${nutritionState}`)}</span>}
             </Link>
           )}
 
@@ -416,13 +413,19 @@ function nextSessionCopy(session: TimelineWorkoutSession, english: boolean): str
     : "جلسه بعد: " + date + " · جلسه " + session.session_number;
 }
 
-function formatMetric(value: number | null | undefined, format: (value: number) => string) {
-  return value === null || value === undefined ? "—" : `${format(value)}g`;
+function NutritionMacro({ label, value, format }: { label: string; value: number | null; format: (value: number) => string }) {
+  return (
+    <div>
+      <dt>{label}</dt>
+      <dd dir="ltr">
+        {value === null ? "—" : <><strong>{format(value)}</strong>{" "}<small>g</small></>}
+      </dd>
+    </div>
+  );
 }
 
 function PrimaryAction({
   accessLoading,
-  canGenerate,
   state,
   hasPlan,
   timelineState,
@@ -430,7 +433,6 @@ function PrimaryAction({
   onStart,
 }: {
   accessLoading: boolean;
-  canGenerate: boolean;
   state: PlanState;
   hasPlan: boolean;
   timelineState: WorkoutTimelineState;
@@ -448,16 +450,8 @@ function PrimaryAction({
   if (state === "ready") {
     return <Link className="fitician-button command-card__action" to="/workout-plan">{t("dashboard.start")}</Link>;
   }
-  if (!accessLoading && !canGenerate) {
-    return (
-      <div className="command-card__locked" role="status">
-        <strong>{t("entitlements.lockedAction")}</strong>
-        <small>{t("entitlements.upgradeHint")}</small>
-      </div>
-    );
-  }
   return (
-    <button className="fitician-button command-card__action" type="button" onClick={onStart} disabled={state === "loading" || generating}>
+    <button className="fitician-button command-card__action" type="button" onClick={onStart} disabled={accessLoading || state === "loading" || generating}>
       {generating ? t("dashboard.generating") : t("dashboard.start")}
     </button>
   );

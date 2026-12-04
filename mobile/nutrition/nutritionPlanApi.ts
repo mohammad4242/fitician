@@ -27,7 +27,7 @@ export type AuthenticatedNutritionDownload = (
 
 export interface NutritionPlanApi {
   downloadPdf(planId: string): Promise<BinaryDownload>;
-  generate(): Promise<WeeklyPlanGeneration>;
+  generate(newVersion?: boolean, operationId?: string): Promise<WeeklyPlanGeneration>;
   get(planId: string): Promise<WeeklyPlan>;
   getActive(): Promise<WeeklyPlan | null>;
   getHistory(): Promise<WeeklyPlanHistoryItem[]>;
@@ -71,8 +71,13 @@ export function createNutritionPlanApi(
       });
     },
 
-    generate() {
-      return request<WeeklyPlanGeneration>({ method: "POST", path: nutritionPlansPath });
+    generate(newVersion = false, operationId) {
+      return request<WeeklyPlanGeneration>({
+        method: "POST",
+        path: nutritionPlansPath,
+        query: newVersion ? { new_version: true } : undefined,
+        headers: operationId ? { "Idempotency-Key": operationId } : undefined,
+      });
     },
 
     get(planId) {

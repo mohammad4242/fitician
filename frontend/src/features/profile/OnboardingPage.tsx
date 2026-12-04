@@ -1,9 +1,8 @@
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
-import { BrandLogo } from "../../shared/BrandLogo";
 import { useAuth } from "../auth/AuthContext";
 import { NutritionOnboardingFlow } from "../nutrition/NutritionOnboardingFlow";
 import {
@@ -13,6 +12,7 @@ import {
 import { GuidedSharedProfileQuestions } from "../publicOnboarding/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "../publicOnboarding/GuidedTrainingQuestions";
 import { ModeSelection, type OnboardingLanguage } from "../publicOnboarding/ModeSelection";
+import { OnboardingHeader } from "../publicOnboarding/OnboardingHeader";
 import { useProfile } from "./ProfileContext";
 import {
   toProfileInput,
@@ -51,6 +51,7 @@ export function OnboardingPage() {
   const { i18n } = useTranslation();
   const navigate = useNavigate();
   const {
+    completionState,
     createProfile,
     profile,
     productMode,
@@ -63,15 +64,35 @@ export function OnboardingPage() {
   const [submitError, setSubmitError] = useState<unknown | null>(null);
   const [busy, setBusy] = useState(false);
   const [trainingStep, setTrainingStep] = useState(false);
+  const [modeConfirmed, setModeConfirmed] = useState(false);
+  const [returningToMode, setReturningToMode] = useState(false);
   const language: OnboardingLanguage = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const pendingNutritionSetup = loadPendingNutritionSetup();
+  const showModeSelection =
+    status === "missing"
+    || returningToMode
+    || (completionState === "shared_profile_incomplete" && !modeConfirmed && pendingNutritionSetup === null);
 
   function chooseMode(mode: ProductMode) {
     if (busy) return;
     setBusy(true);
+    setSubmitError(null);
     void selectProductMode(mode)
+      .then(() => {
+        setModeConfirmed(true);
+        setReturningToMode(false);
+      })
       .catch((cause: unknown) => setSubmitError(cause))
       .finally(() => setBusy(false));
+  }
+
+  function returnToModeSelection() {
+    if (busy) return;
+    setErrors({});
+    setSubmitError(null);
+    setTrainingStep(false);
+    setModeConfirmed(false);
+    setReturningToMode(true);
   }
 
   useEffect(() => {
@@ -146,7 +167,7 @@ export function OnboardingPage() {
     setTrainingStep(false);
   }
 
-  if (status === "missing") {
+  if (showModeSelection) {
     return (
       <OnboardingShell language={language}>
         <ModeSelection
@@ -180,6 +201,7 @@ export function OnboardingPage() {
           initialNutritionBasics={pendingNutritionSetup?.nutritionBasics}
           onCreateTrainingProfile={createProfile}
           onComplete={retryProfile}
+          onExit={returnToModeSelection}
           onNutritionComplete={clearPendingNutritionBasics}
           editExisting
         />
@@ -201,6 +223,7 @@ export function OnboardingPage() {
           <GuidedSharedProfileQuestions
             values={values}
             onChange={updateValue}
+            onBack={returnToModeSelection}
             onComplete={completeSharedQuestions}
           />
         )}
@@ -247,37 +270,35 @@ function OnboardingShell({
       className="public-onboarding authenticated-onboarding"
       dir={language === "fa" ? "rtl" : "ltr"}
     >
-      <header className="public-onboarding__header">
-        <Link
-          className="fitician-brand-link public-onboarding__brand"
-          to="/"
-          aria-label={t("common.brand")}
-        >
-          <BrandLogo testId="authenticated-onboarding-brand-logo" />
-        </Link>
-        <div className="authenticated-onboarding__header-actions">
-          <button
-            className="logout-button"
-            type="button"
-            disabled={busy}
-            onClick={handleLogout}
-          >
-            {busy ? t("header.loggingOut") : t("header.logout")}
-          </button>
-        </div>
-      </header>
-      {error !== null && (
-        <div className="authenticated-onboarding__session-error">
-          <AppErrorNotice
-            audience="member"
-            context="auth"
-            error={error}
-            locale={language}
-            onRetry={handleLogout}
-          />
-        </div>
-      )}
-      <div className="public-onboarding__stage">{children}</div>
+      <OnboardingHeader
+        brandLabel={t("common.brand")}
+        brandTestId="authenticated-onboarding-brand-logo"
+        actions={(
+          <div className="authenticated-onboarding__header-actions">
+            <button
+              className="logout-button"
+              type="button"
+              disabled={busy}
+              onClick={handleLogout}
+            >
+              {busy ? t("header.loggingOut") : t("header.logout")}
+            </button>
+          </div>
+        )}
+      >
+        {error !== null && (
+          <div className="authenticated-onboarding__session-error">
+            <AppErrorNotice
+              audience="member"
+              context="auth"
+              error={error}
+              locale={language}
+              onRetry={handleLogout}
+            />
+          </div>
+        )}
+        <div className="public-onboarding__stage">{children}</div>
+      </OnboardingHeader>
     </main>
   );
 }

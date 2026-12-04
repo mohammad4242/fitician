@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.ai.schemas import ProviderErrorCode
+from app.billing.enums import BillingOfferCode
 from app.entitlements.enums import AccessPackageCode, GrantSource
 from app.entitlements.models import UserAccessGrant
 from app.entitlements.service import grant_package
@@ -42,6 +43,7 @@ from app.workouts.service import (
     WorkoutGenerationFailedError,
     WorkoutPlanGenerationResult,
 )
+from tests.billing.preview_purchase import purchase_preview_offer
 from tests.workouts.program_engine.golden_fixtures import full_catalog
 
 ORIGIN = {"Origin": "http://localhost:5173"}
@@ -249,27 +251,50 @@ def test_workout_plan_routes_require_authentication(client: TestClient) -> None:
     assert client.post("/api/v1/workout-plans/generate", headers=ORIGIN).status_code == 401
 
 
-def test_free_user_cannot_generate_a_workout_plan(client: TestClient, db: Session) -> None:
+def test_free_workout_preview_is_saved_and_unlocked_by_access(
+    client: TestClient, db: Session
+) -> None:
     user_id = _register_and_complete_profile(client, "free-generate@example.com")
     _revoke_launch_trial(db, user_id)
+    _store_program_engine_catalog(db)
 
-    response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
+    headers = {**ORIGIN, "Idempotency-Key": "workout-first-preview-001"}
+    generated = client.post("/api/v1/workout-plans/generate", headers=headers)
+    assert generated.status_code == 200, generated.json()
+    plan = generated.json()["plan"]
+    path = f"/api/v1/workout-plans/{plan['id']}"
+    assert plan["is_preview"]
+    assert plan["days"][0]["exercises"]
+    assert len(plan["days"]) == 7
+    assert all(day["is_locked"] and not day["exercises"] for day in plan["days"][1:])
+    assert client.get(path).json()["days"] == plan["days"]
+    assert client.get(f"{path}/pdf").status_code == 403
+    assert client.post("/api/v1/workout-plans/generate", headers=ORIGIN).status_code == 403
 
-    assert response.status_code == 403
-    detail = response.json()["detail"]
-    assert detail["code"] == "ENTITLEMENT_REQUIRED"
-    assert detail["meta"] == {
-        "entitlement": "training.plan.generate",
-        "eligible_packages": [
-            "training",
-            "training_coach",
-            "complete",
-            "complete_care",
-        ],
-    }
-    assert detail["message"]
-    assert detail["retryable"] is False
-    assert detail["request_id"] == response.headers["X-Correlation-ID"]
+    stored = db.get(WorkoutPlan, UUID(plan["id"]))
+    assert stored is not None and stored.days[1].exercises
+    assert len(stored.profile_snapshot["weekly_schedule"]) == 7
+    replay = client.post("/api/v1/workout-plans/generate", headers=headers)
+    assert replay.status_code == 200 and replay.json()["plan"]["id"] == plan["id"]
+    purchase_preview_offer(client, db, BillingOfferCode.TRAINING_4W, path)
+    available = client.get(path).json()
+    assert available["id"] == plan["id"]
+    assert not available["is_preview"]
+    assert available["days"][1]["exercises"]
+    assert client.get(f"{path}/pdf").content.startswith(b"%PDF")
+    assert db.query(WorkoutPlan).filter_by(user_id=user_id).count() == 1
+
+    update_headers = {**ORIGIN, "Idempotency-Key": "workout-paid-replacement-001"}
+    update_path = "/api/v1/workout-plans/generate?new_version=true"
+    updated = client.post(update_path, headers=update_headers)
+    assert updated.status_code == 200, updated.json()
+    new_id = updated.json()["plan"]["id"]
+    assert new_id != plan["id"] and not updated.json()["reused"]
+    retry = client.post(update_path, headers=update_headers)
+    assert retry.status_code == 200 and retry.json()["plan"]["id"] == new_id
+    assert client.get("/api/v1/workout-plans/active").json()["id"] == new_id
+    assert client.get(path).json()["status"] == "superseded"
+    assert db.query(WorkoutPlan).filter_by(user_id=user_id).count() == 2
 
 
 def test_training_generation_route_uses_direct_lifecycle(
@@ -416,7 +441,9 @@ def test_launch_trial_limits_new_generation_to_four_weeks(
         assert detail["retryable"] is False
 
 
-def test_expired_training_grant_cannot_generate_new_plan(client: TestClient, db: Session) -> None:
+def test_expired_training_grant_cannot_generate_beyond_saved_plan(
+    client: TestClient, db: Session
+) -> None:
     user_id = _register_and_complete_profile(
         client,
         f"expired-term-api-{uuid4()}@example.com",
@@ -433,14 +460,8 @@ def test_expired_training_grant_cannot_generate_new_plan(client: TestClient, db:
         ends_at=now - timedelta(seconds=1),
         term_weeks=4,
     )
-    _override_fake_generation_service(client, db, user_id)
-
-    from app.workouts.dependencies import get_workout_generation_service
-
-    try:
-        response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
-    finally:
-        cast(FastAPI, client.app).dependency_overrides.pop(get_workout_generation_service)
+    _plan(db, user_id)
+    response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
 
     assert response.status_code == 403
     assert response.json()["detail"]["code"] == "ENTITLEMENT_REQUIRED"
@@ -618,6 +639,7 @@ def test_workout_plan_pdf_requires_authentication(client: TestClient) -> None:
 
 def test_workout_plan_pdf_is_scoped_to_its_owner(client: TestClient, db: Session) -> None:
     owner_id = _register_and_complete_profile(client, "pdf-owner@example.com")
+    _grant_training_access(db, owner_id)
     plan = _plan(db, owner_id)
     exercise = _exercise("pdf-bench-press")
     day = WorkoutDay(

@@ -20,7 +20,7 @@ it("retries a failed message with the same request identity", async () => {
   await waitFor(() => expect(screen.getByLabelText("متن پیام")).not.toBeDisabled());
   fireEvent.change(screen.getByLabelText("متن پیام"), { target: { value: "Question" } });
   fireEvent.click(screen.getByRole("button", { name: "ارسال" }));
-  await screen.findByText(/ارسال ناموفق/);
+  await screen.findByText(/پیام فرستاده نشد/);
   fireEvent.click(screen.getByRole("button", { name: "ارسال" }));
   await waitFor(() => expect(bodies).toHaveLength(2));
   expect(JSON.parse(bodies[0]!).request_id).toBe(JSON.parse(bodies[1]!).request_id);

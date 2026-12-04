@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
 
-it("matches the web nutrition hierarchy and removes dashboard-only sections", async () => {
+it("keeps the nutrition plan near the summary and omits dashboard-only sections", async () => {
   const source = await readFile(new URL("./NutritionFoundationScreen.tsx", import.meta.url), "utf8");
   expect(source).toContain("<PageHeading");
   expect(source).toContain("<NutritionDailyTools");
@@ -14,11 +14,11 @@ it("matches the web nutrition hierarchy and removes dashboard-only sections", as
   expect(source).not.toContain("<ScreenHeader");
   expect(source.indexOf("<PageHeading")).toBeLessThan(source.indexOf("<NutritionDailyTools"));
   expect(source.indexOf("<NutritionDailyTools")).toBeLessThan(source.indexOf("<NutritionSummaryCard"));
-  expect(source.indexOf("<NutritionSummaryCard")).toBeLessThan(source.indexOf("<NutritionWeightRateCard"));
-  expect(source.indexOf("<NutritionWeightRateCard")).toBeLessThan(source.indexOf("<NutritionTodayMeals"));
-  expect(source.indexOf("<NutritionTodayMeals")).toBeLessThan(source.indexOf("<NutritionScienceDetails"));
-  expect(source.indexOf("<NutritionScienceDetails")).toBeLessThan(source.indexOf("<NutritionDoctorSupervision"));
-  expect(source.indexOf("<NutritionDoctorSupervision")).toBeLessThan(source.indexOf("<NutritionPlanSection"));
+  expect(source.indexOf("<NutritionSummaryCard")).toBeLessThan(source.indexOf("<NutritionPlanSection"));
+  expect(source.indexOf("<NutritionPlanSection")).toBeLessThan(source.indexOf("<NutritionTodayMeals"));
+  expect(source.indexOf("<NutritionTodayMeals")).toBeLessThan(source.indexOf("<NutritionDoctorSupervision"));
+  expect(source.indexOf("<NutritionDoctorSupervision")).toBeLessThan(source.indexOf("<NutritionWeightRateCard"));
+  expect(source.indexOf("<NutritionWeightRateCard")).toBeLessThan(source.indexOf("<NutritionScienceDetails"));
   for (const section of [
     "NutritionProfileSection",
     "SafetySection",

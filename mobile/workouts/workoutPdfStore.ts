@@ -14,12 +14,20 @@ export type StoredWorkoutPlanPdf = {
   readonly uri: string;
 };
 
-function planDirectory(): Directory {
-  return new Directory(Paths.document, WORKOUT_PLAN_PDF_DIRECTORY);
+function planDirectory(userId: string): Directory {
+  return new Directory(Paths.document, WORKOUT_PLAN_PDF_DIRECTORY, encodeURIComponent(userId));
 }
 
-function planFile(planId: string): { directory: Directory; file: File; fileName: string } {
-  const directory = planDirectory();
+export function clearLegacyWorkoutPlanPdfs(): void {
+  const directory = new Directory(Paths.document, WORKOUT_PLAN_PDF_DIRECTORY);
+  if (!directory.exists) return;
+  for (const entry of directory.list()) {
+    if (entry instanceof File) entry.delete();
+  }
+}
+
+function planFile(userId: string, planId: string): { directory: Directory; file: File; fileName: string } {
+  const directory = planDirectory(userId);
   const fileName = workoutPlanPdfFilename(planId);
   return { directory, file: new File(directory, fileName), fileName };
 }
@@ -46,8 +54,10 @@ function validatePdf(planId: string, download: BinaryDownload): void {
 }
 
 export class ExpoWorkoutPlanPdfStore {
+  constructor(private readonly userId = "anonymous") {}
+
   async get(planId: string): Promise<StoredWorkoutPlanPdf | null> {
-    const { file, fileName } = planFile(planId);
+    const { file, fileName } = planFile(this.userId, planId);
     if (!file.exists) return null;
     const info = file.info();
     if (!info.exists || info.size === undefined || info.size <= 0) return null;
@@ -56,7 +66,7 @@ export class ExpoWorkoutPlanPdfStore {
 
   async save(planId: string, download: BinaryDownload): Promise<StoredWorkoutPlanPdf> {
     validatePdf(planId, download);
-    const { directory, file, fileName } = planFile(planId);
+    const { directory, file, fileName } = planFile(this.userId, planId);
     directory.create({ idempotent: true, intermediates: true });
     const temporary = new File(directory, `.${fileName}.${randomUUID()}.partial`);
     try {
@@ -75,12 +85,12 @@ export class ExpoWorkoutPlanPdfStore {
   }
 
   async remove(planId: string): Promise<void> {
-    const { file } = planFile(planId);
+    const { file } = planFile(this.userId, planId);
     if (file.exists) file.delete();
   }
 
   async clear(): Promise<void> {
-    const directory = planDirectory();
+    const directory = planDirectory(this.userId);
     if (directory.exists) directory.delete();
   }
 }
