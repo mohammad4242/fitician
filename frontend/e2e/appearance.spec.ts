@@ -91,7 +91,7 @@ for (const theme of ["dark", "light"] as const) {
       const errors: string[] = []; page.on("pageerror", error => errors.push(error.message));
       for (const route of ["dashboard", "workout-plan", "nutrition-estimate", "progress", "more", "profile", "exercises", "exercises/dumbbell-bench-press", "body-progress", "body-progress/new", "plans", "support", "support/new", "notifications", "conversation/workout/review"]) {
         await page.goto(`/${route}`, { waitUntil: "networkidle" });
-        await expect(route === "body-progress/new" ? page.getByRole("region", { name: "اندازه‌های فعلی‌ات را تأیید کن" }) : page.locator("main").first()).toBeVisible();
+        await expect(route === "body-progress/new" ? page.getByRole("region", { name: "اندازه‌های امروزت رو تأیید کن" }) : page.locator("main").first()).toBeVisible();
         await expect(page.locator("html")).toHaveAttribute("data-fitician-theme", theme);
         expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(theme);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

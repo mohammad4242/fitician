@@ -36,6 +36,20 @@ beforeEach(() => {
   entitlementState.refresh.mockClear();
 });
 
+it("ignores callback status and verifies the token on the server", async () => {
+  billingApi.verifyTetraPayReturn.mockResolvedValue({
+    verified: false, transaction_status: "pending", order_status: "pending",
+  });
+  render(
+    <MemoryRouter initialEntries={["/billing/checkout-result?token=provider-token&status=paid"]}>
+      <CheckoutResultPage />
+    </MemoryRouter>,
+  );
+  expect(await screen.findByRole("heading", { name: "پرداخت در انتظار تأیید" })).toBeInTheDocument();
+  expect(billingApi.verifyTetraPayReturn).toHaveBeenCalledWith("provider-token");
+  expect(entitlementState.refresh).not.toHaveBeenCalled();
+});
+
 it("refreshes entitlements only after verified payment", async () => {
   billingApi.verifyPayment.mockResolvedValue({
     order_id: "order-1",

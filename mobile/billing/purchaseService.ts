@@ -1,3 +1,4 @@
+import { isTetraPayCheckoutUrl } from "@fitician/core/billing";
 import type {
   BillingCheckout,
   BillingPaymentResult,
@@ -12,18 +13,6 @@ export interface PurchaseService {
   completeCheckout(checkout: BillingCheckout): Promise<BillingPaymentResult | null>;
 }
 
-function isTetraPayCheckoutUrl(url: string): boolean {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" && !parsed.username && !parsed.password
-      && (!parsed.port || parsed.port === "443")
-      && ["tetra98.com", "tetrapay.online"].some((domain) =>
-        parsed.hostname === domain || parsed.hostname.endsWith(`.${domain}`));
-  } catch {
-    return false;
-  }
-}
-
 export function createPurchaseService(
   api: PurchaseBillingApi,
   openExternal?: ExternalCheckoutOpener,
@@ -34,7 +23,7 @@ export function createPurchaseService(
       if (checkout.provider === "tetrapay" && (!checkout.checkout_url || !isTetraPayCheckoutUrl(checkout.checkout_url))) {
         throw new Error("Invalid TetraPay checkout destination");
       }
-      if (checkout.checkout_url?.match(/^https?:\/\//i)) {
+      if (checkout.checkout_url?.match(/^https:\/\//i)) {
         if (openExternal === undefined) throw new Error("An external checkout opener is required");
         await openExternal(checkout.checkout_url);
         return null;

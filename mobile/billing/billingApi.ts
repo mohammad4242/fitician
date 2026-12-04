@@ -1,6 +1,7 @@
 import type { TransportRequest } from "@fitician/core";
 import type {
   BillingCheckout,
+  CheckoutMethods,
   BillingOffer,
   BillingOrder,
   BillingPaymentResult,
@@ -24,10 +25,7 @@ export type VerifyBillingPaymentInput = {
   readonly provider_reference?: string | null;
 };
 
-export type CheckoutMethods = {
-  readonly providers: readonly PaymentProviderCode[];
-  readonly default_provider: PaymentProviderCode | null;
-};
+export type { CheckoutMethods } from "@fitician/core/billing";
 
 export interface BillingApi {
   getCheckoutMethods(): Promise<CheckoutMethods>;

@@ -11,6 +11,8 @@ jest.mock("expo-video", () => ({ VideoView: () => null, useVideoPlayer: () => ({
 jest.mock("@expo/vector-icons", () => ({ MaterialCommunityIcons: () => null }));
 jest.mock("../auth/MobileAuthProvider", () => ({ useMobileAuth: jest.fn() }));
 jest.mock("../entitlements/EntitlementProvider", () => ({ useMobileEntitlements: jest.fn() }));
+jest.mock("expo-secure-store", () => ({ getItemAsync: jest.fn(() => Promise.resolve(null)), setItemAsync: jest.fn(() => Promise.resolve()) }));
+jest.mock("../config/nativeRuntimeConfig", () => ({ getMobileRuntimeConfig: () => ({environment: "development"}) }));
 jest.mock("./billingApi", () => ({ createBillingApi: jest.fn() }));
 jest.mock("./purchaseService", () => ({ createPurchaseService: jest.fn() }));
 jest.mock("../config/nativeRuntimeConfig", () => ({ getMobileRuntimeConfig: jest.fn() }));
@@ -47,7 +49,9 @@ const mockGetPendingCheckouts = jest.fn();
 const mockVerifyPayment = jest.fn();
 
 function configureRuntime(environment: string, externalBillingEnabled: boolean) {
-  jest.mocked(getMobileRuntimeConfig).mockReturnValue({ environment, externalBillingEnabled } as never);
+  jest.mocked(getMobileRuntimeConfig).mockReturnValue({
+    environment, externalBillingEnabled, billingDistribution: externalBillingEnabled ? "direct" : "store",
+  } as never);
 }
 
 const offer = (overrides: Record<string, unknown> = {}) => ({

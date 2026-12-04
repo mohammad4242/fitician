@@ -34,7 +34,7 @@ import { RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import { fiticianTokens } from "../ui/tokens";
 import type { NativePickerIntent, PickerOrigin } from "./PlanPicker";
 import { createBillingApi } from "./billingApi";
-import { createPaymentRecovery } from "./paymentRecovery";
+import { createPaymentRecovery, externalBillingAllowed } from "./paymentRecovery";
 import { createPurchaseService } from "./purchaseService";
 
 const billing = fa.translation.billing;
@@ -102,7 +102,7 @@ export async function recoverPickerIntent(userId: string, origin: PickerOrigin) 
 
 export function PlansScreen({ embedded }: { embedded?: EmbeddedPicker } = {}) {
   const auth = useMobileAuth();
-  const { snapshot, refresh, refreshAndWait = refresh } = useMobileEntitlements();
+  const { snapshot, paymentStatus, refresh, refreshAndWait = refresh } = useMobileEntitlements();
   const router = useRouter();
   const queryClient = useQueryClient();
   const params = useLocalSearchParams<{ required?: string; planId?: string; reason?: string }>();
@@ -120,7 +120,9 @@ export function PlansScreen({ embedded }: { embedded?: EmbeddedPicker } = {}) {
   const onReturn = embedded?.onReturn;
   const recovery = useMemo(() => userId ? createPaymentRecovery(api, purchaseKeyStore, userId) : null, [api, userId]);
   const runtime = getMobileRuntimeConfig();
-  const externalAllowed = Platform.OS === "android" && runtime.externalBillingEnabled === true;
+  const externalAllowed = externalBillingAllowed(
+    Platform.OS, runtime.externalBillingEnabled === true, runtime.billingDistribution ?? "store",
+  );
   const canUseFake = runtime.environment === "development";
   const [discoveredProvider, setDiscoveredProvider] = useState<CheckoutAvailability>("loading");
   const [checkoutError, setCheckoutError] = useState<unknown>(null);
@@ -132,7 +134,8 @@ export function PlansScreen({ embedded }: { embedded?: EmbeddedPicker } = {}) {
   const openedOrder = useRef<{ userId: string; orderId: string } | null>(null);
   const [verifiedOrder, setVerifiedOrder] = useState<string | null>(null);
 
-  const [message, setMessage] = useState<PaymentMessage | null>(null);
+  const [purchaseMessage, setMessage] = useState<PaymentMessage | null>(null);
+  const message = purchaseMessage ?? (embedded ? null : paymentStatus === "verified" ? "success" : paymentStatus);
   const initialCategory = product ?? defaultBillingCategory(snapshot?.primary_package);
   const [category, setCategory] = useState<BillingCategory>(initialCategory);
   const [selectedDurations, setSelectedDurations] = useState<Partial<Record<BillingPackageCode, BillingOffer["duration_weeks"]>>>({});
