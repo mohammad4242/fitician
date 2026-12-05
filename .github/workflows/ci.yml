@@ -64,7 +64,7 @@ jobs:
       - name: Test deterministic classifier
         run: python3 -m unittest ops/tests/test_ci_classifier.py ops/tests/test_backend_quality.py ops/tests/test_ci_release_gate.py ops/tests/test_component_workflows.py -q
       - name: Discover complete ancestor validation
-        if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.mode != 'full')
+        if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || inputs.mode == 'selective')
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ops/ci-baseline.py --output .ci-evidence/baseline.json
@@ -77,7 +77,7 @@ jobs:
           DISPATCH_MODE: ${{ inputs.mode }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = schedule ] || { [ "$EVENT_NAME" = workflow_dispatch ] && [ "$DISPATCH_MODE" = full ]; }; then
+          if [ "$EVENT_NAME" = schedule ] || { [ "$EVENT_NAME" = workflow_dispatch ] && [[ "$DISPATCH_MODE" == full || "$DISPATCH_MODE" == release ]]; }; then
             python3 ops/ci-classify.py --full --output .ci-evidence/release-plan.json
           elif [ "$EVENT_NAME" = pull_request ]; then
             base=$(git merge-base "$BASE_SHA" HEAD)
@@ -991,7 +991,11 @@ jobs:
     env:
       CI_JOB_RESULTS: >-
         {"changes":"${{ needs.changes.result }}","backend":"${{ needs.backend.result }}","frontend":"${{ needs.frontend.result }}","backend-component":"${{ needs.backend-component.result }}","frontend-browser":"${{ needs.frontend-browser.result }}","shared":"${{ needs.shared.result }}","mobile":"${{ needs.mobile.result }}","android":"${{ needs.android.result }}","dependencies":"${{ needs.dependencies.result }}","secrets":"${{ needs.secrets.result }}","production-contract":"${{ needs.production-contract.result }}","scalability-contract":"${{ needs.scalability-contract.result }}","multi-replica-smoke":"${{ needs.multi-replica-smoke.result }}","split-region-smoke":"${{ needs.split-region-smoke.result }}","agent":"${{ needs.agent.result }}","debug-validation":"${{ needs.debug-validation.result }}","container-images":"${{ needs.container-images.result }}"}
-      IMAGE_REQUIRED: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && (needs.changes.outputs.full_ci_required == 'true' || (needs.changes.outputs.selective_ci_required == 'true' && needs.changes.outputs.deployable == 'true')) }}
+      IMAGE_REQUIRED: >-
+        ${{ github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) &&
+        (needs.changes.outputs.full_ci_required == 'true' ||
+        (needs.changes.outputs.selective_ci_required == 'true' && needs.changes.outputs.deployable == 'true')) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -1001,12 +1005,11 @@ jobs:
           path: .ci-evidence
       - name: Evaluate selected validation jobs
         run: |
-          plan='{}'
+          arguments=(--plan '{}')
           if [ -f .ci-evidence/release-plan.json ]; then
-            plan=$(cat .ci-evidence/release-plan.json)
+            arguments=(--plan-file .ci-evidence/release-plan.json)
           fi
           if [ "$IMAGE_REQUIRED" = true ]; then
-            python3 ops/ci-required.py --plan "$plan" --image-required
-          else
-            python3 ops/ci-required.py --plan "$plan"
+            arguments+=(--image-required)
           fi
+          python3 ops/ci-required.py "${arguments[@]}"

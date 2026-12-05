@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+from pathlib import Path
 
 PLAN_JOBS = {
     "run_frontend": "frontend",
@@ -81,15 +82,18 @@ def failures(plan: dict, results: dict, *, image_required: bool) -> list[str]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plan", required=True)
+    source = parser.add_mutually_exclusive_group(required=True)
+    source.add_argument("--plan")
+    source.add_argument("--plan-file", type=Path)
     parser.add_argument("--image-required", action="store_true")
     args = parser.parse_args()
     try:
-        plan = json.loads(args.plan)
+        plan_json = args.plan_file.read_text(encoding="utf-8") if args.plan_file else args.plan
+        plan = json.loads(plan_json)
         results = json.loads(os.environ["CI_JOB_RESULTS"])
         if not isinstance(plan, dict) or not isinstance(results, dict):
             raise TypeError
-    except (KeyError, json.JSONDecodeError, TypeError, ValueError) as error:
+    except (KeyError, OSError, TypeError, ValueError) as error:
         print("Required CI inputs are malformed", file=sys.stderr)
         raise SystemExit(1) from error
     failed = failures(plan, results, image_required=args.image_required)
