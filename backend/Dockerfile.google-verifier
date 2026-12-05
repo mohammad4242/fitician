@@ -13,6 +13,7 @@ WORKDIR /app
 COPY --from=dependencies /opt/verifier /opt/verifier
 COPY app/__init__.py ./app/__init__.py
 COPY app/google_verifier ./app/google_verifier
+COPY app/observability/__init__.py app/observability/logging.py ./app/observability/
 USER 10001:10001
 EXPOSE 8080
 ARG APP_BUILD_SHA=

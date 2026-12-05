@@ -8,6 +8,7 @@ import time
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -20,12 +21,12 @@ from cryptography.hazmat.primitives.hashes import SHA256
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from google.auth import crypt, jwt
-from pydantic import ValidationError
+from pydantic import SecretStr, ValidationError
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth.models import User
-from app.auth.providers import RemoteGoogleIdentityProvider
+from app.auth.providers import RemoteGoogleIdentityProvider, build_google_identity_provider
 from app.config import Settings
 from app.google_verifier.contract import VERIFY_PATH, GoogleVerifierUnavailable, sign_request
 from app.google_verifier.service import VerifierSettings, create_app
@@ -94,6 +95,7 @@ class Issuer:
         assert request.method == "GET"
         assert str(request.url) == KEY_URL
         assert "authorization" not in request.headers
+        assert "x-correlation-id" not in request.headers
         self.calls += 1
         if self.malformed:
             return httpx.Response(200, json={"keys": [{"kid": "broken"}]})
@@ -243,6 +245,39 @@ def test_requires_signed_body_and_rejects_request_replay(
     assert KEY.decode() not in caplog.text
 
 
+def test_correlation_header_is_authenticated(
+    issuer: Issuer,
+    verifier: TestClient,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    body = json.dumps({"credential": issuer.token()}).encode()
+    headers = sign_request(KEY, body)
+    forged = "a" * 32
+    response = verifier.post(
+        VERIFY_PATH,
+        content=body,
+        headers={**headers, "X-Correlation-ID": forged},
+    )
+    assert response.status_code == 401
+    assert forged not in caplog.text
+    assert issuer.calls == 0
+
+
+def test_stale_signature_with_unused_request_id_is_rejected(
+    issuer: Issuer,
+    verifier: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    body = json.dumps({"credential": issuer.token()}).encode()
+    with monkeypatch.context() as signing_time:
+        signing_time.setattr(
+            "app.google_verifier.contract.time", SimpleNamespace(time=lambda: time.time() - 120)
+        )
+        headers = sign_request(KEY, body)
+    assert verifier.post(VERIFY_PATH, content=body, headers=headers).status_code == 401
+    assert issuer.calls == 0
+
+
 def test_rejects_oversized_and_arbitrary_requests(issuer: Issuer, verifier: TestClient) -> None:
     oversized = b"x" * 8193
     assert (
@@ -298,7 +333,11 @@ PRIVATE_ORIGIN = "https://verifier.example.ts.net:9445"
 
 
 @pytest.fixture
-def relay(client: TestClient, verifier: TestClient) -> Iterator[list[httpx.Request]]:
+def relay(
+    client: TestClient,
+    verifier: TestClient,
+    test_settings: Settings,
+) -> Iterator[list[httpx.Request]]:
     seen: list[httpx.Request] = []
 
     def forward(request: httpx.Request) -> httpx.Response:
@@ -307,9 +346,14 @@ def relay(client: TestClient, verifier: TestClient) -> Iterator[list[httpx.Reque
         return verifier.post(VERIFY_PATH, content=request.content, headers=request.headers)
 
     with httpx.Client(transport=httpx.MockTransport(forward)) as upstream:
-        client.app.state.google_identity_provider = RemoteGoogleIdentityProvider(
-            PRIVATE_ORIGIN,
-            KEY,
+        client.app.state.google_identity_provider = build_google_identity_provider(
+            test_settings.model_copy(
+                update={
+                    "google_verifier_mode": "remote",
+                    "google_verifier_base_url": PRIVATE_ORIGIN,
+                    "google_verifier_signing_key": SecretStr(KEY.decode()),
+                }
+            ),
             upstream,
         )
         yield seen
@@ -350,6 +394,48 @@ def test_web_and_mobile_use_private_verifier_and_share_existing_account(
 
 
 @pytest.mark.parametrize("path,metadata", [("/google", {}), ("/mobile/google", MOBILE)])
+def test_server_correlation_links_verification_logs_without_credentials(
+    client: TestClient,
+    issuer: Issuer,
+    relay: list[httpx.Request],
+    path: str,
+    metadata: dict[str, str],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level("INFO")
+    token = issuer.token(nonce="sdk-nonce")
+    untrusted_id = "private-value-put-in-client-correlation"
+    response = client.post(
+        f"/api/v1/auth{path}",
+        headers={**ORIGIN, "X-Correlation-ID": untrusted_id},
+        json={"credential": token, **metadata},
+    )
+    assert response.status_code == 200
+    [request] = relay
+    correlation_id = response.headers["X-Correlation-ID"]
+    assert correlation_id != untrusted_id
+    assert request.headers["X-Correlation-ID"] == correlation_id
+    events = {
+        record.getMessage()
+        for record in caplog.records
+        if getattr(record, "request_id", None) == correlation_id
+    }
+    assert {
+        "Google verification completed",
+        "Google verifier completed",
+        "Google JWKS fetch",
+    } <= events
+    assert untrusted_id not in caplog.text
+    assert token not in caplog.text
+    assert KEY.decode() not in caplog.text
+    assert request.headers["X-Verify-Signature"] not in caplog.text
+    assert "member@gmail.com" not in caplog.text
+    for field in ("access_token", "refresh_token"):
+        if field in response.json():
+            assert response.json()[field] not in caplog.text
+
+
+@pytest.mark.parametrize("path,metadata", [("/google", {}), ("/mobile/google", MOBILE)])
 def test_remote_failure_is_retryable_and_never_uses_direct_google(
     client: TestClient,
     issuer: Issuer,
@@ -386,6 +472,11 @@ def test_remote_failure_is_retryable_and_never_uses_direct_google(
     assert not response.cookies
     assert db.scalar(select(func.count()).select_from(User)) == 0
     assert token not in response.text and token not in caplog.text
+    assert any(
+        getattr(record, "request_id", None) == response.headers["X-Correlation-ID"]
+        and getattr(record, "status", None) == 503
+        for record in caplog.records
+    )
 
 
 def test_invalid_token_and_google_outage_are_distinct(
@@ -405,9 +496,11 @@ def test_invalid_token_and_google_outage_are_distinct(
     assert second.status_code == 503
 
 
-def test_remote_provider_uses_verified_tls_and_authentic_verifier(
+def test_web_and_mobile_sign_in_end_to_end_over_verified_local_tls(
     issuer: Issuer,
     tmp_path: Path,
+    client: TestClient,
+    db: Session,
 ) -> None:
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
@@ -463,11 +556,22 @@ def test_remote_provider_uses_verified_tls_and_authentic_verifier(
             while not server.started and worker.is_alive() and time.monotonic() < deadline:
                 time.sleep(0.01)
             assert server.started
-            token = issuer.token()
+            token = issuer.token(nonce="opaque-sdk-nonce")
             ctx = ssl.create_default_context(cafile=str(cert_path))
             with httpx.Client(verify=ctx, trust_env=False, timeout=1) as upstream:
                 provider = RemoteGoogleIdentityProvider(local_origin, KEY, upstream)
-                assert provider.verify(token).sub == "google-user"
+                client.app.state.google_identity_provider = provider
+                web = client.post("/api/v1/auth/google", headers=ORIGIN, json={"credential": token})
+                assert web.status_code == 200
+                # The installed client contract can resubmit an unexpired ID token.
+                android = client.post(
+                    "/api/v1/auth/mobile/google",
+                    json={"credential": token, **MOBILE},
+                )
+                assert android.status_code == 200
+                assert android.json()["user"]["id"] == web.json()["id"]
+                assert db.scalar(select(func.count()).select_from(User)) == 1
+                assert issuer.calls == 1
                 wrong_key = RemoteGoogleIdentityProvider(local_origin, KEY + b"bad", upstream)
                 with pytest.raises(GoogleVerifierUnavailable, match="verifier_request_rejected"):
                     wrong_key.verify(token)
@@ -479,3 +583,13 @@ def test_remote_provider_uses_verified_tls_and_authentic_verifier(
             server.should_exit = True
             worker.join(timeout=5)
         assert not worker.is_alive()
+    with httpx.Client(verify=ctx, trust_env=False, timeout=1) as upstream:
+        client.app.state.google_identity_provider = RemoteGoogleIdentityProvider(
+            local_origin,
+            KEY,
+            upstream,
+        )
+        failure = client.post("/api/v1/auth/google", headers=ORIGIN, json={"credential": token})
+        assert failure.status_code == 503
+        assert "set-cookie" not in failure.headers
+        assert db.scalar(select(func.count()).select_from(User)) == 1

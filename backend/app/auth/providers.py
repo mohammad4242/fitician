@@ -29,6 +29,7 @@ from app.google_verifier.contract import (
     VerifiedIdentity,
     sign_request,
 )
+from app.observability.logging import request_log_id
 
 
 class EmailProvider(Protocol):
@@ -281,7 +282,10 @@ class RemoteGoogleIdentityProvider:
             raise ValueError("Google ID token too large")
         try:
             with self._client.stream(
-                "POST", self._url, content=body, headers=sign_request(self._signing_key, body)
+                "POST",
+                self._url,
+                content=body,
+                headers=sign_request(self._signing_key, body, correlation_id=request_log_id.get()),
             ) as response:
                 status_code = response.status_code
                 if status_code not in {200, 401}:

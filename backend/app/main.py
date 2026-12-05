@@ -79,7 +79,7 @@ from app.observability.diagnostics_runtime import (
 from app.observability.diagnostics_runtime import (
     diagnostics_middleware as run_diagnostics_middleware,
 )
-from app.observability.logging import configure_structured_logging, log_event
+from app.observability.logging import configure_structured_logging, log_event, request_log_id
 from app.observability.metrics import MetricsRegistry, route_label_from_scope
 from app.profile.router import router as profile_router
 from app.program_conversations.router import router as program_conversations_router
@@ -388,13 +388,20 @@ def create_app(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = create_request_id(request.headers.get(CORRELATION_ID_HEADER))
+        supplied_id = request.headers.get(CORRELATION_ID_HEADER)
+        if request.url.path in {"/api/v1/auth/google", "/api/v1/auth/mobile/google"}:
+            # Use server-generated log identifiers on the credential endpoints.
+            supplied_id = None
+        request_id = create_request_id(supplied_id)
         request.state.request_id = request_id
+        context_token = request_log_id.set(request_id)
         try:
             response = await call_next(request)
         except Exception:
             logger.exception("Unhandled request exception", extra={"request_id": request_id})
             raise
+        finally:
+            request_log_id.reset(context_token)
         response.headers[CORRELATION_ID_HEADER] = request_id
         if request.url.path.startswith(
             (

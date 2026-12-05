@@ -1,6 +1,7 @@
 import base64
 import binascii
 import json
+import logging
 import re
 import threading
 import time
@@ -15,6 +16,9 @@ from google.auth import jwt
 from google.auth.exceptions import GoogleAuthError
 
 from app.google_verifier.contract import GoogleVerifierUnavailable, VerifiedIdentity
+from app.observability.logging import log_event, request_log_id
+
+logger = logging.getLogger(__name__)
 
 GOOGLE_JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
 GOOGLE_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
@@ -103,8 +107,11 @@ class GoogleKeyCache:
 
     def _fetch(self) -> KeySet:
         start = self._clock()
+        status_code = None
+        error_code = None
         try:
             with self._client.stream("GET", GOOGLE_JWKS_URL) as response:
+                status_code = response.status_code
                 response.raise_for_status()
                 body = bytearray()
                 for chunk in response.iter_bytes(chunk_size=4096):
@@ -117,7 +124,18 @@ class GoogleKeyCache:
                 refresh_at = expires_at - min(60, fresh_for * 0.1)
                 return KeySet(_parse_keys(bytes(body)), expires_at, refresh_at)
         except (httpx.HTTPError, ValueError, OverflowError, RecursionError):
+            error_code = "key_fetch_failed"
             raise GoogleVerifierUnavailable("key_fetch_failed") from None
+        finally:
+            log_event(
+                logger,
+                "Google JWKS fetch",
+                request_id=request_log_id.get(),
+                service="google-verifier",
+                status=status_code,
+                error_code=error_code,
+                duration_ms=round((self._clock() - start) * 1000),
+            )
 
     def get(self, kid: str) -> bytes | None:
         snapshot = self._snapshot

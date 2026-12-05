@@ -29,11 +29,12 @@ docker build -f backend/Dockerfile.google-verifier \
 
 Use the existing Germany tailnet hostname and its existing mapping in both Iran API containers.
 The verifier should run with one worker per listener because its rate limiter and replay window
-are in memory. Requests are HMAC-SHA256 signed over the fixed method, path, timestamp, random
-request ID and hash of the body. An accepted request ID cannot be replayed in the signature
+are in memory. Requests are HMAC-SHA256 signed over the fixed method, path, timestamp, correlation
+ID, random request ID and hash of the body. An accepted request ID cannot be replayed in the signature
 window. The service caps bodies at 8 KiB and defaults to 1200 authenticated requests per minute.
 Retain TLS certificate and hostname verification. Use protected environment files or secret
 management and keep the secret out of the shared Iran app env file, images and logs.
+Use paired Iran and Germany images from the same reviewed revision for the signed protocol.
 
 ## Rollout
 
@@ -79,6 +80,39 @@ attempt requires coordinated client and API changes, including a new build for t
 with Expo Updates disabled. The verifier rollout itself needs neither a database migration nor
 an APK or OAuth registration change. Confirm the production origins, Android package, signer,
 server client ID and authorized presenter IDs against Google Cloud before the real sign-in gate.
+
+## End-to-end acceptance
+
+The direct APK currently uses `https://fitician.fit`. An isolated staging domain cannot
+exercise that APK without an approved routing setup preserving its API hostname and valid TLS.
+Use the approved canary serving the existing hostname for the unchanged APK.
+
+| Client and network | Sign-in checklist | Session check |
+|---|---|---|
+| Android in Iran | Install or use the unchanged published APK. On an Iran network, open the account selector, choose the test Google account and reach the Fitician home screen. | Restart the app, verify the same account, then sign out and in again. |
+| Web in Iran | Open the target with a registered Google origin on an Iran network. In a clean browser profile, use the GIS button and confirm the Fitician Google API returns 200. | Reload and confirm the session cookie keeps the account signed in. |
+| Android in Germany | Repeat with the same APK on a Germany network, including account selection. | Restart the app and confirm the same account. |
+| Web in Germany | Repeat in a clean browser profile on a Germany network. Check that the selected origin passes the Origin check and the browser receives HTTP 200. | Reload and confirm the same account. |
+
+Use an existing, linked test account and a new test account across the matrix. Confirm repeat
+sign-in returns the same Fitician user and creates only one account. Record only UTC time,
+client version, region, HTTP result and server response `X-Correlation-ID`. In a browser read
+the header in the Network panel. For the unchanged Android APK, obtain it from the
+`/api/v1/auth/mobile/google` entry in Admin Diagnostics, using the test window and app version.
+
+The Iran API generates a fresh correlation ID for either Google login endpoint and includes it
+in the signed verifier request. Search the structured `request_id` field in Iran and Germany for
+that value. A completed request should link the Iran verification log and the Germany verifier
+outcome. On a cold or rotating cache, Germany also emits the Google JWKS fetch event with the
+same ID. A warm cache normally has no JWKS fetch event. In an isolated test, block direct Google
+key access from the API and verify that both endpoints still work through Germany. Disable the
+test verifier and check that the API reports a retryable 503 with no session.
+
+The service-to-service replay check rejects a repeated signed request or a stale timestamp.
+The current client contract allows a still-valid Google ID token to be submitted again in a
+fresh request and reuses the linked user. Preventing that credential replay requires a
+server-issued, short-lived, single-use challenge supported by both clients. Never capture
+payloads, cookies, signing headers or token values as acceptance evidence.
 
 ## Rollback
 

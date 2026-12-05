@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from app.google_verifier.contract import (
+    CORRELATION_HEADER,
     MAX_BODY_BYTES,
     SIGNATURE_WINDOW_SECONDS,
     VERIFY_PATH,
@@ -21,6 +22,7 @@ from app.google_verifier.contract import (
     signature_matches,
 )
 from app.google_verifier.tokens import GoogleKeyCache, GoogleTokenVerifier
+from app.observability.logging import configure_structured_logging, log_event, request_log_id
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +97,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        configure_structured_logging()
+        logging.getLogger("app.google_verifier").setLevel(logging.INFO)
         with httpx.Client(
             transport=transport,
             trust_env=False,
@@ -112,18 +116,40 @@ def create_app(
         body = await _read_body(request)
         if not signature_matches(signing_key, request.headers, body, now=time.time()):
             raise HTTPException(401, "unauthenticated_request")
-        request_window.consume(request.headers["x-verify-request-id"])
+        correlation_id = request.headers[CORRELATION_HEADER]
+        context_token = request_log_id.set(correlation_id)
+        started = time.monotonic()
+        status_code = 500
+        error_code = None
         try:
-            payload = VerificationRequest.model_validate_json(body)
-        except ValidationError:
-            raise HTTPException(400, "invalid_request") from None
-        verifier: GoogleTokenVerifier = request.app.state.verifier
-        try:
-            return await run_in_threadpool(verifier.verify, payload.credential)
-        except GoogleVerifierUnavailable as error:
-            logger.warning("Google signing keys unavailable (%s)", error)
-            raise HTTPException(503, "keys_unavailable") from None
-        except ValueError:
-            raise HTTPException(401, "invalid_credential") from None
+            request_window.consume(request.headers["x-verify-request-id"])
+            try:
+                payload = VerificationRequest.model_validate_json(body)
+            except ValidationError:
+                raise HTTPException(400, "invalid_request") from None
+            verifier: GoogleTokenVerifier = request.app.state.verifier
+            try:
+                identity = await run_in_threadpool(verifier.verify, payload.credential)
+            except GoogleVerifierUnavailable:
+                raise HTTPException(503, "keys_unavailable") from None
+            except ValueError:
+                raise HTTPException(401, "invalid_credential") from None
+            status_code = 200
+            return identity
+        except HTTPException as error:
+            status_code = error.status_code
+            error_code = error.detail
+            raise
+        finally:
+            log_event(
+                logger,
+                "Google verifier completed",
+                request_id=correlation_id,
+                service="google-verifier",
+                status=status_code,
+                error_code=error_code,
+                duration_ms=round((time.monotonic() - started) * 1000),
+            )
+            request_log_id.reset(context_token)
 
     return app
