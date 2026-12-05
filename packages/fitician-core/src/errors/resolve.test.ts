@@ -8,6 +8,18 @@ import {
 import { resolveAppError } from "./resolve";
 
 describe("resolveAppError", () => {
+  it("explains a temporary Google sign-in outage without showing provider details", () => {
+    const result = resolveAppError(
+      new ApiError(503, "internal verifier timeout", null, "AUTH_GOOGLE_UNAVAILABLE", {
+        retryable: true,
+      }),
+      { audience: "member", context: "auth", locale: "fa" },
+    );
+
+    expect(result.message).toBe("ورود با گوگل موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید.");
+    expect(result.retryable).toBe(true);
+  });
+
   it("resolves Agent network failures with shared localized copy", () => {
     const persian = resolveAppError(
       new ApiError(503, "private Agent detail", null, "agent_network_unavailable", {

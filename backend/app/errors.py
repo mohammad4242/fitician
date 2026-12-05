@@ -47,6 +47,7 @@ _MESSAGES = {
     "AUTH_RATE_LIMITED": "درخواست‌های ورود زیاد است. کمی بعد دوباره تلاش کنید.",
     "RATE_LIMIT_UNAVAILABLE": "کنترل درخواست موقتاً در دسترس نیست. دوباره تلاش کنید.",
     "AUTH_GOOGLE_FAILED": "ورود با گوگل انجام نشد. دوباره تلاش کنید.",
+    "AUTH_GOOGLE_UNAVAILABLE": "ورود با گوگل موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
     "AUTH_APPLE_FAILED": "ورود با اپل انجام نشد. دوباره تلاش کنید.",
     "AUTH_APPLE_ACCOUNT_CONFLICT": "این حساب اپل به حساب دیگری متصل است.",
     "AUTH_APPLE_PLATFORM_UNSUPPORTED": "ورود با اپل فقط در iOS در دسترس است.",

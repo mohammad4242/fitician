@@ -3,8 +3,11 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Mapping
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any
+
+request_log_id: ContextVar[str | None] = ContextVar("request_log_id", default=None)
 
 _REDACTED = "[REDACTED]"
 _SECRET_KEY_PARTS = frozenset(

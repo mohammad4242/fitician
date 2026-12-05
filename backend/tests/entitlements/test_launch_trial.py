@@ -138,7 +138,7 @@ def test_google_new_user_gets_one_signup_bonus_and_existing_login_keeps_one(
     assert grant_count(db, user.id) == 1
 
 
-def test_google_link_to_existing_email_account_does_not_create_a_second_signup_bonus(
+def test_previously_linked_google_account_does_not_create_a_second_signup_bonus(
     client: TestClient,
     db: Session,
     signup_bonus: AccessCampaign,
@@ -150,6 +150,10 @@ def test_google_link_to_existing_email_account_does_not_create_a_second_signup_b
     )
     assert registered.status_code == 201
     _verify_registration_email(client)
+    user = db.get(User, registered.json()["id"])
+    assert user is not None
+    user.google_sub = "linked-google"
+    db.commit()
     client.post("/api/v1/auth/logout", headers=ORIGIN)
     client.app.state.google_identity_provider = GoogleProvider(
         sub="linked-google",
@@ -163,8 +167,7 @@ def test_google_link_to_existing_email_account_does_not_create_a_second_signup_b
     )
 
     assert linked.status_code == 200
-    user = db.get(User, registered.json()["id"])
-    assert user is not None
+    assert linked.json()["id"] == str(user.id)
     assert grant_count(db, user.id) == 1
     assert db.scalar(select(func.count()).select_from(User)) == 2
 

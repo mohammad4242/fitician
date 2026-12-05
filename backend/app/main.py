@@ -3,7 +3,7 @@ import mimetypes
 import socket
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 
 import httpx
@@ -79,7 +79,7 @@ from app.observability.diagnostics_runtime import (
 from app.observability.diagnostics_runtime import (
     diagnostics_middleware as run_diagnostics_middleware,
 )
-from app.observability.logging import configure_structured_logging, log_event
+from app.observability.logging import configure_structured_logging, log_event, request_log_id
 from app.observability.metrics import MetricsRegistry, route_label_from_scope
 from app.profile.router import router as profile_router
 from app.program_conversations.router import router as program_conversations_router
@@ -142,11 +142,22 @@ def create_app(
             ) as ai_client,
             httpx.AsyncClient(timeout=agent_timeout, trust_env=False) as agent_client,
             httpx.AsyncClient(timeout=food_price_timeout, trust_env=False) as food_price_client,
+            AsyncExitStack() as resources,
         ):
+            google_verifier_client = resources.enter_context(
+                httpx.Client(
+                    timeout=httpx.Timeout(4.0, connect=1.5),
+                    trust_env=False,
+                    limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
+                )
+            )
             app.state.zen_http_client = zen_client
             app.state.ai_http_client = ai_client
             app.state.agent_http_client = agent_client
             app.state.food_price_http_client = food_price_client
+            app.state.google_identity_provider = build_google_identity_provider(
+                active_settings, google_verifier_client
+            )
             app.state.redis = redis_service
             app.state.cache = cache_service
             app.state.rate_limiter = rate_limiter
@@ -184,7 +195,6 @@ def create_app(
     app.state.billing_providers = build_payment_providers(active_settings)
     app.state.email_provider = build_email_provider(active_settings)
     app.state.sms_provider = build_sms_provider(active_settings)
-    app.state.google_identity_provider = build_google_identity_provider(active_settings)
     app.state.apple_identity_provider = build_apple_identity_provider(active_settings)
     app.dependency_overrides[get_settings] = lambda: active_settings
 
@@ -378,13 +388,20 @@ def create_app(
         request: Request,
         call_next: Callable[[Request], Awaitable[Response]],
     ) -> Response:
-        request_id = create_request_id(request.headers.get(CORRELATION_ID_HEADER))
+        supplied_id = request.headers.get(CORRELATION_ID_HEADER)
+        if request.url.path in {"/api/v1/auth/google", "/api/v1/auth/mobile/google"}:
+            # Use server-generated log identifiers on the credential endpoints.
+            supplied_id = None
+        request_id = create_request_id(supplied_id)
         request.state.request_id = request_id
+        context_token = request_log_id.set(request_id)
         try:
             response = await call_next(request)
         except Exception:
             logger.exception("Unhandled request exception", extra={"request_id": request_id})
             raise
+        finally:
+            request_log_id.reset(context_token)
         response.headers[CORRELATION_ID_HEADER] = request_id
         if request.url.path.startswith(
             (

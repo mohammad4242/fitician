@@ -18,7 +18,7 @@ DEVICE = {"device_id": "linking-test", "platform": "ios", "app_version": "1.0.0"
 @pytest.mark.parametrize("provider", ["google", "apple"])
 @pytest.mark.parametrize("mobile", [False, True], ids=["web", "mobile"])
 @pytest.mark.parametrize("verified", [False, True], ids=["attacker-preregistered", "owned"])
-def test_oauth_linking_requires_previously_verified_local_email(
+def test_oauth_linking_respects_provider_policy_for_existing_password_account(
     client: TestClient, db: Session, provider: str, mobile: bool, verified: bool
 ) -> None:
     registered = client.post(
@@ -60,7 +60,7 @@ def test_oauth_linking_requires_previously_verified_local_email(
     )
 
     db.refresh(user)
-    if verified:
+    if verified and provider == "apple":
         assert response.status_code == 200
         response_user = response.json()["user"] if mobile else response.json()
         assert response_user["id"] == str(user.id)
@@ -72,7 +72,7 @@ def test_oauth_linking_requires_previously_verified_local_email(
         assert "set-cookie" not in response.headers
         assert "access_token" not in response.json()
         assert getattr(user, f"{provider}_sub") is None
-        assert user.email_verified_at is None
+        assert (user.email_verified_at is not None) == verified
         assert db.scalar(select(func.count()).select_from(AuthSession)) == 1
         assert db.scalar(select(func.count()).select_from(MobileTokenFamily)) == 1
     assert db.scalar(select(func.count()).select_from(User)) == 1

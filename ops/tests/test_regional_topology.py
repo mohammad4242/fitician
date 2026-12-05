@@ -95,6 +95,29 @@ class RegionalTopologyTests(unittest.TestCase):
                 else:
                     self.assertFalse(service.get("extra_hosts"))
 
+    def test_google_verifier_credentials_reach_only_the_iran_api_replicas(self):
+        verifier_env = Path(self.scratch.name) / "google-verifier.env"
+        verifier_env.write_text(
+            "GOOGLE_VERIFIER_MODE=remote\n"
+            "GOOGLE_VERIFIER_BASE_URL=https://agent.example.ts.net:9445\n"
+            "GOOGLE_VERIFIER_SIGNING_KEY=synthetic-verifier-test-key-with-32-bytes\n"
+        )
+        self.env["GOOGLE_VERIFIER_API_ENV_FILE"] = str(verifier_env)
+        services = self.render("iran")["services"]
+        for name, service in services.items():
+            with self.subTest(service=name):
+                settings = service.get("environment", {})
+                if name in {"backend", "backend-2"}:
+                    self.assertEqual(settings["GOOGLE_VERIFIER_MODE"], "remote")
+                    self.assertIn("GOOGLE_VERIFIER_SIGNING_KEY", settings)
+                else:
+                    self.assertNotIn("GOOGLE_VERIFIER_SIGNING_KEY", settings)
+        offline = self.render("iran", offline=True)["services"]
+        for name in ("backend", "backend-2"):
+            settings = offline[name]["environment"]
+            self.assertEqual(settings["GOOGLE_VERIFIER_MODE"], "disabled")
+            self.assertNotIn("GOOGLE_VERIFIER_SIGNING_KEY", settings)
+
     def test_offline_rehearsal_cannot_bind_production_volumes_or_public_ports(self):
         self.env_file.write_text("COMPOSE_PROJECT_NAME=fitician-iran\n")
         config = self.render("iran", offline=True)

@@ -2,7 +2,7 @@ import logging
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from google.auth.exceptions import GoogleAuthError
+from google.auth.exceptions import GoogleAuthError, TransportError
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -24,6 +24,7 @@ from app.auth.models import User
 from app.auth.providers import (
     AppleIdentityProvider,
     EmailProvider,
+    GoogleIdentity,
     GoogleIdentityProvider,
     SmsProvider,
 )
@@ -75,10 +76,14 @@ from app.auth.service import (
 )
 from app.config import Settings, get_settings
 from app.database.session import get_db, isolated_session
+from app.google_verifier.contract import GoogleVerifierUnavailable
 from app.infrastructure.rate_limiter import RedisRateLimitUnavailable
+from app.observability.logging import log_event, request_log_id
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
+google_audit_logger = logging.getLogger(f"{__name__}.google")
+google_audit_logger.setLevel(logging.INFO)
 
 DatabaseSession = Annotated[Session, Depends(get_db)]
 AppSettings = Annotated[Settings, Depends(get_settings)]
@@ -107,10 +112,7 @@ def _google_verification_failure_reason(error: Exception) -> str:
         return "invalid-issuer"
     if "subject" in message:
         return "invalid-subject"
-    if any(
-        marker in message
-        for marker in ("segment", "required claim", "certificate for key id")
-    ):
+    if any(marker in message for marker in ("segment", "required claim", "certificate for key id")):
         return "malformed-token"
     return "verification-rejected"
 
@@ -123,11 +125,48 @@ def _log_google_verification_failure(error: Exception, request: Request) -> None
         reason,
         request.url.path,
         extra={
+            "request_id": request_log_id.get(),
+            "status": 401,
             "google_error_class": type(error).__name__,
             "google_error_reason": reason,
             "request_path": request.url.path,
         },
     )
+
+
+async def _verify_google_credential(
+    provider: GoogleIdentityProvider, credential: str, request: Request, *, mobile: bool = False
+) -> GoogleIdentity:
+    try:
+        identity = await run_in_threadpool(provider.verify, credential)
+    except (GoogleVerifierUnavailable, TransportError) as error:
+        reason = str(error) if isinstance(error, GoogleVerifierUnavailable) else "direct_key_fetch"
+        logger.warning(
+            "Google verifier unavailable (%s) path=%s",
+            reason,
+            request.url.path,
+            extra={"request_id": request_log_id.get(), "status": 503},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"code": "AUTH_GOOGLE_UNAVAILABLE"},
+        ) from None
+    except (GoogleAuthError, ValueError) as error:
+        _log_google_verification_failure(error, request)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail={"code": "AUTH_GOOGLE_FAILED"},
+            headers={"WWW-Authenticate": "Bearer"} if mobile else None,
+        ) from None
+    log_event(
+        google_audit_logger,
+        "Google verification completed",
+        request_id=request_log_id.get(),
+        service="api",
+        provider="google",
+        status=200,
+    )
+    return identity
 
 
 def get_email_provider(request: Request) -> EmailProvider:
@@ -392,14 +431,7 @@ async def google_auth(
         operation="google",
         limit=settings.auth_google_ip_limit,
     )
-    try:
-        identity = provider.verify(payload.credential)
-    except (GoogleAuthError, ValueError) as error:
-        _log_google_verification_failure(error, request)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "AUTH_GOOGLE_FAILED"},
-        ) from None
+    identity = await _verify_google_credential(provider, payload.credential, request)
     try:
         result = authenticate_google(db, identity, settings.session_ttl_seconds, settings=settings)
     except GoogleAccountConflictError:
@@ -430,15 +462,7 @@ async def mobile_google_auth(
         operation="mobile-google-ip",
         limit=settings.auth_mobile_google_ip_limit,
     )
-    try:
-        identity = provider.verify(payload.credential)
-    except (GoogleAuthError, ValueError) as error:
-        _log_google_verification_failure(error, request)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={"code": "AUTH_GOOGLE_FAILED"},
-            headers={"WWW-Authenticate": "Bearer"},
-        ) from None
+    identity = await _verify_google_credential(provider, payload.credential, request, mobile=True)
     try:
         result = authenticate_mobile_google(
             db,

@@ -133,7 +133,7 @@ def test_new_email_signup_uses_database_campaign_and_login_is_idempotent(
     )
 
 
-def test_google_link_to_existing_account_does_not_create_campaign_redemption(
+def test_previously_linked_google_account_does_not_create_campaign_redemption(
     client: TestClient,
     db: Session,
     signup_bonus: AccessCampaign,
@@ -145,6 +145,8 @@ def test_google_link_to_existing_account_does_not_create_campaign_redemption(
     )
     assert registered.status_code == 201
     user = _verify_registered_email(client, db, registered.json()["id"])
+    user.google_sub = "campaign-google-sub"
+    db.commit()
     client.post("/api/v1/auth/logout", headers=ORIGIN)
     before = len(_campaign_redemptions(db, user.id))
     email = "campaign-google-link@example.com"

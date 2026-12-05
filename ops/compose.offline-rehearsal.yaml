@@ -16,11 +16,17 @@ services:
       - fitician_caddy_config:/config
 
   backend:
+    env_file: !override
+      - ${FITICIAN_ENV_FILE:-./.env}
     environment:
       ACCOUNT_DELETION_ENABLED: "false"
+      GOOGLE_VERIFIER_MODE: disabled
   backend-2:
+    env_file: !override
+      - ${FITICIAN_ENV_FILE:-./.env}
     environment:
       ACCOUNT_DELETION_ENABLED: "false"
+      GOOGLE_VERIFIER_MODE: disabled
 
   migrations:
     cpus: 0.75
