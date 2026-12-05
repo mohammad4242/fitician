@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
@@ -119,6 +120,9 @@ class Settings(BaseSettings):
     phone_otp_max_attempts: int = Field(default=5, ge=1, le=10)
     google_client_id: str | None = None
     google_android_client_id: str | None = None
+    google_verifier_mode: Literal["direct", "remote", "disabled"] = "direct"
+    google_verifier_base_url: str = ""
+    google_verifier_signing_key: SecretStr = Field(default=SecretStr(""), repr=False)
     apple_client_id: str | None = None
     apple_jwks_url: str = "https://appleid.apple.com/auth/keys"
     apple_jwks_cache_ttl_seconds: int = Field(default=3600, ge=60, le=86400)
@@ -402,6 +406,21 @@ class Settings(BaseSettings):
             or not self.tetrapay_webhook_secret.get_secret_value().strip()
         ):
             raise ValueError("Enabled TetraPay webhook requires its separate signing key")
+        return self
+
+    @model_validator(mode="after")
+    def validate_google_verifier(self) -> Self:
+        if self.google_verifier_mode != "remote":
+            return self
+        origin = re.fullmatch(
+            r"https://(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.){2,}"
+            r"ts\.net(?::([1-9][0-9]{0,4}))?/?",
+            self.google_verifier_base_url,
+        )
+        if origin is None or (origin[1] is not None and int(origin[1]) > 65535):
+            raise ValueError("Google verifier requires a private Tailscale HTTPS origin")
+        if len(self.google_verifier_signing_key.get_secret_value().encode()) < 32:
+            raise ValueError("Google verifier requires a signing key of at least 32 bytes")
         return self
 
     @model_validator(mode="after")

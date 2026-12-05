@@ -33,6 +33,7 @@ class StubGoogleIdentityProvider:
             email_verified=email_verified,
             name="Fitician Member",
             picture="https://example.com/avatar.jpg",
+            hosted_domain=None,
         )
         self.error = error
         self.credentials: list[str] = []
@@ -82,7 +83,7 @@ def test_same_google_sub_reuses_the_same_user(client: TestClient, db: Session) -
     assert db.scalar(select(func.count()).select_from(User)) == 1
 
 
-def test_verified_google_email_links_existing_password_account(
+def test_verified_google_email_cannot_link_existing_password_account_without_consent(
     client: TestClient,
     db: Session,
 ) -> None:
@@ -102,13 +103,33 @@ def test_verified_google_email_links_existing_password_account(
         StubGoogleIdentityProvider(email="member@example.com", email_verified=True),
     )
 
-    assert google.status_code == 200
-    assert google.json()["id"] == registered.json()["id"]
+    assert google.status_code == 409
     user = db.get(User, registered.json()["id"])
     assert user is not None
-    assert user.google_sub == "google-sub-1"
+    assert user.google_sub is None
     assert user.email_verified_at is not None
     assert db.scalar(select(func.count()).select_from(User)) == 1
+    password = client.post(
+        "/api/v1/auth/login",
+        headers=ORIGIN,
+        json={"email": "member@example.com", "password": "long password"},
+    )
+    assert password.status_code == 200
+    assert password.json()["id"] == registered.json()["id"]
+
+
+def test_linked_google_account_with_password_can_still_sign_in(
+    client: TestClient,
+    db: Session,
+) -> None:
+    user = User(
+        email="member@example.com", password_hash="existing-hash", google_sub="google-sub-1"
+    )
+    db.add(user)
+    db.commit()
+    response = _google_login(client, StubGoogleIdentityProvider())
+    assert response.status_code == 200
+    assert response.json()["id"] == str(user.id)
 
 
 def test_google_does_not_overwrite_a_conflicting_identity(

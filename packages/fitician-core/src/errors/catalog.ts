@@ -38,6 +38,13 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
     text("ورود با گوگل انجام نشد", "Google sign-in failed"),
     text("ورود با گوگل انجام نشد. دوباره تلاش کنید.", "Google sign-in could not be completed. Try again."),
   ),
+  AUTH_GOOGLE_UNAVAILABLE: entry(
+    text("ورود با گوگل در دسترس نیست", "Google sign-in is unavailable"),
+    text(
+      "ورود با گوگل موقتاً در دسترس نیست. کمی بعد دوباره تلاش کنید.",
+      "Google sign-in is temporarily unavailable. Try again shortly.",
+    ),
+  ),
   AUTH_APPLE_FAILED: entry(
     text("ورود با اپل انجام نشد", "Apple sign-in failed"),
     text("ورود با اپل انجام نشد. دوباره تلاش کنید.", "Apple sign-in could not be completed. Try again."),

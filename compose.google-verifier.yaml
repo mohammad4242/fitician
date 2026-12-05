@@ -1,0 +1,27 @@
+services:
+  google-verifier:
+    image: ${GOOGLE_VERIFIER_IMAGE:?Set the approved Google verifier image}
+    init: true
+    environment:
+      GOOGLE_VERIFIER_CLIENT_IDS: ${GOOGLE_VERIFIER_CLIENT_IDS:?Set the allowed Google OAuth client IDs}
+      GOOGLE_VERIFIER_SIGNING_KEY: ${GOOGLE_VERIFIER_SIGNING_KEY:?Set the dedicated verifier signing key}
+      GOOGLE_VERIFIER_RATE_LIMIT_PER_MINUTE: ${GOOGLE_VERIFIER_RATE_LIMIT_PER_MINUTE:-1200}
+    ports:
+      - "127.0.0.1:9015:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 128m
+    cpus: 0.30
+    pids_limit: 64
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8080), timeout=1).close()"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

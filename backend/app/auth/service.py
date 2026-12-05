@@ -340,11 +340,16 @@ def _authenticate_google_user(
         )
         if identity.email_verified and normalized_google_email is not None:
             if email_user is not None:
-                # Provider verification cannot establish who chose local credentials.
-                if email_user.email_verified_at is None or email_user.google_sub not in {
-                    None,
-                    identity.sub,
-                }:
+                # Attaching Google to an existing password account requires local consent.
+                if (
+                    email_user.password_hash is not None
+                    or email_user.email_verified_at is None
+                    or email_user.google_sub not in {None, identity.sub}
+                    or (
+                        not normalized_google_email.endswith("@gmail.com")
+                        and not identity.hosted_domain
+                    )
+                ):
                     raise GoogleAccountConflictError
                 user = email_user
                 user.google_sub = identity.sub

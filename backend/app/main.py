@@ -3,7 +3,7 @@ import mimetypes
 import socket
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 
 import httpx
@@ -142,11 +142,22 @@ def create_app(
             ) as ai_client,
             httpx.AsyncClient(timeout=agent_timeout, trust_env=False) as agent_client,
             httpx.AsyncClient(timeout=food_price_timeout, trust_env=False) as food_price_client,
+            AsyncExitStack() as resources,
         ):
+            google_verifier_client = resources.enter_context(
+                httpx.Client(
+                    timeout=httpx.Timeout(4.0, connect=1.5),
+                    trust_env=False,
+                    limits=httpx.Limits(max_connections=16, max_keepalive_connections=8),
+                )
+            )
             app.state.zen_http_client = zen_client
             app.state.ai_http_client = ai_client
             app.state.agent_http_client = agent_client
             app.state.food_price_http_client = food_price_client
+            app.state.google_identity_provider = build_google_identity_provider(
+                active_settings, google_verifier_client
+            )
             app.state.redis = redis_service
             app.state.cache = cache_service
             app.state.rate_limiter = rate_limiter
@@ -184,7 +195,6 @@ def create_app(
     app.state.billing_providers = build_payment_providers(active_settings)
     app.state.email_provider = build_email_provider(active_settings)
     app.state.sms_provider = build_sms_provider(active_settings)
-    app.state.google_identity_provider = build_google_identity_provider(active_settings)
     app.state.apple_identity_provider = build_apple_identity_provider(active_settings)
     app.dependency_overrides[get_settings] = lambda: active_settings
 

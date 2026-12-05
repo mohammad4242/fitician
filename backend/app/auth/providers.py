@@ -18,8 +18,17 @@ from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey
 from google.auth.transport import requests as google_auth_requests
 from google.oauth2 import id_token as google_id_token
+from pydantic import ValidationError
 
 from app.config import Settings
+from app.google_verifier.contract import (
+    MAX_BODY_BYTES,
+    VERIFY_PATH,
+    GoogleVerifierUnavailable,
+    VerificationRequest,
+    VerifiedIdentity,
+    sign_request,
+)
 
 
 class EmailProvider(Protocol):
@@ -41,6 +50,7 @@ class GoogleIdentity:
     email_verified: bool
     name: str | None
     picture: str | None
+    hosted_domain: str | None = None
 
 
 class GoogleIdentityProvider(Protocol):
@@ -248,13 +258,68 @@ class GoogleIdTokenProvider:
         email = email_claim if isinstance(email_claim, str) and len(email_claim) <= 320 else None
         name_claim = claims.get("name")
         picture_claim = claims.get("picture")
+        hosted_domain = claims.get("hd")
         return GoogleIdentity(
             sub=subject,
             email=email,
             email_verified=claims.get("email_verified") is True,
             name=name_claim if isinstance(name_claim, str) else None,
             picture=picture_claim if isinstance(picture_claim, str) else None,
+            hosted_domain=hosted_domain if isinstance(hosted_domain, str) else None,
         )
+
+
+class RemoteGoogleIdentityProvider:
+    def __init__(self, base_url: str, signing_key: bytes, client: httpx.Client) -> None:
+        self._url = base_url.rstrip("/") + VERIFY_PATH
+        self._signing_key = signing_key
+        self._client = client
+
+    def verify(self, credential: str) -> GoogleIdentity:
+        body = VerificationRequest(credential=credential).model_dump_json().encode()
+        if len(body) > MAX_BODY_BYTES:
+            raise ValueError("Google ID token too large")
+        try:
+            with self._client.stream(
+                "POST", self._url, content=body, headers=sign_request(self._signing_key, body)
+            ) as response:
+                status_code = response.status_code
+                if status_code not in {200, 401}:
+                    raise GoogleVerifierUnavailable(f"verifier_http_{status_code}")
+                content = bytearray()
+                for chunk in response.iter_bytes(chunk_size=1024):
+                    if len(content) + len(chunk) > MAX_BODY_BYTES:
+                        raise GoogleVerifierUnavailable("verifier_response_too_large")
+                    content.extend(chunk)
+        except httpx.TimeoutException:
+            raise GoogleVerifierUnavailable("verifier_timeout") from None
+        except httpx.HTTPError:
+            raise GoogleVerifierUnavailable("verifier_transport_error") from None
+        if status_code == 401:
+            try:
+                reason = json.loads(content)
+            except (ValueError, RecursionError):
+                raise GoogleVerifierUnavailable("verifier_invalid_response") from None
+            if reason == {"detail": "invalid_credential"}:
+                raise ValueError("Google ID token rejected")
+            raise GoogleVerifierUnavailable("verifier_request_rejected")
+        try:
+            identity = VerifiedIdentity.model_validate_json(content)
+        except ValidationError:
+            raise GoogleVerifierUnavailable("verifier_invalid_response") from None
+        return GoogleIdentity(
+            sub=identity.sub,
+            email=identity.email,
+            email_verified=identity.email_verified,
+            name=None,
+            picture=None,
+            hosted_domain=identity.hosted_domain,
+        )
+
+
+class DisabledGoogleIdentityProvider:
+    def verify(self, credential: str) -> GoogleIdentity:
+        raise GoogleVerifierUnavailable("verifier_disabled")
 
 
 AppleJwks = Mapping[str, Mapping[str, str]]
@@ -450,7 +515,17 @@ def build_sms_provider(settings: Settings) -> SmsProvider:
     return FakeSmsProvider()
 
 
-def build_google_identity_provider(settings: Settings) -> GoogleIdentityProvider:
+def build_google_identity_provider(
+    settings: Settings, client: httpx.Client
+) -> GoogleIdentityProvider:
+    if settings.google_verifier_mode == "disabled":
+        return DisabledGoogleIdentityProvider()
+    if settings.google_verifier_mode == "remote":
+        return RemoteGoogleIdentityProvider(
+            settings.google_verifier_base_url,
+            settings.google_verifier_signing_key.get_secret_value().encode(),
+            client,
+        )
     return GoogleIdTokenProvider(settings)
 
 
