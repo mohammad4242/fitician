@@ -36,6 +36,25 @@ Retain TLS certificate and hostname verification. Use protected environment file
 management and keep the secret out of the shared Iran app env file, images and logs.
 Use paired Iran and Germany images from the same reviewed revision for the signed protocol.
 
+### Private listener on the Germany production host
+
+The current deployment uses the verifier's TLS listener on the Germany Tailscale address.
+The host firewall permits only the Iran Tailscale address to reach TCP 9445. Use this
+configuration when the shared tailnet policy grants broad network access. The existing
+Tailscale Serve route for Agent is separate.
+
+- `fitician-google-verifier.service` starts the dedicated verifier Compose project. It
+  applies the port-specific nftables rules before starting the listener.
+- `fitician-google-verifier-tls-renew.timer` checks the Tailscale certificate daily. The
+  renewal service validates the hostname and key before replacing the certificate and
+  restarting the verifier when the material has changed.
+- `/opt/fitician-google-verifier/runtime/` contains the host firewall and TLS helpers.
+  The release directory holds the Compose contract and its TLS override. Keep the
+  dedicated environment file and TLS key out of Git and release artifacts.
+- Check the verifier container health and the two systemd units after every rollout.
+  Use the structured request results and JWKS fetch events to check failures or latency.
+  Keep the port firewall active during restart or rollback.
+
 ## Rollout
 
 1. Keep the Iran application in its existing mode. In Germany start the standalone Compose
@@ -47,7 +66,9 @@ Use paired Iran and Germany images from the same reviewed revision for the signe
      -f compose.google-verifier.yaml up -d --pull never --wait google-verifier
    ```
 
-2. Verify port 9445 is available. Restrict its Tailscale grant to the Iran API host identity
+2. Verify port 9445 is available. Use the dedicated TLS listener and firewall above on the
+   current production host. If provisioning a new host with a restrictive tailnet policy,
+   restrict its Tailscale grant to the Iran API host identity
    and confirm other grants do not also allow that port. Add the separate private HTTPS listener
    on Germany with the approved Tailscale policy. Preserve the existing Agent listener and public
    web routes. Check that Serve reports the new port as tailnet-only.
