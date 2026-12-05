@@ -1,4 +1,9 @@
 import importlib.util
+import json
+import os
+import subprocess
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -27,6 +32,42 @@ class RequiredCITests(unittest.TestCase):
             self.assertIn(f"needs.{job}.result", required)
         self.assertIn("if: always()", required)
         self.assertIn("ops/ci-required.py", required)
+        self.assertIn("--plan-file .ci-evidence/release-plan.json", required)
+
+    def test_explicit_release_dispatch_requires_full_validation_and_images(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+        self.assertIn('"$DISPATCH_MODE" == full || "$DISPATCH_MODE" == release', workflow)
+        required = workflow.split("  required-ci:\n", 1)[1]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.mode == 'release'", required)
+
+    def test_reads_full_release_plan_larger_than_one_command_argument(self):
+        plan = {
+            "full_ci_required": True,
+            "run_android": True,
+            "changed_paths": [f"backend/app/fixture/{index:05d}.py" for index in range(6000)],
+        }
+        results = {name: "success" for name in module.ALL_JOBS}
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "release-plan.json"
+            path.write_text(json.dumps(plan), encoding="utf-8")
+            for android_result, expected_exit in (("success", 0), ("failure", 1)):
+                with self.subTest(android_result=android_result):
+                    results["android"] = android_result
+                    process = subprocess.run(
+                        [
+                            sys.executable,
+                            str(ROOT / "ops/ci-required.py"),
+                            "--plan-file",
+                            str(path),
+                            "--image-required",
+                        ],
+                        env={**os.environ, "CI_JOB_RESULTS": json.dumps(results)},
+                        capture_output=True,
+                        text=True,
+                    )
+                    self.assertEqual(process.returncode, expected_exit, process.stderr)
+                    if expected_exit:
+                        self.assertIn("Required CI checks failed: android", process.stderr)
 
     def test_selected_jobs_and_security_gates_must_succeed(self):
         plan = {name: False for name in module.PLAN_JOBS}
