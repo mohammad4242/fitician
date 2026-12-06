@@ -65,6 +65,10 @@ def release_path(plan: dict, jobs: list[dict], sha: str) -> str:
 
     if not passed("Secret scan"):
         raise ValueError("Missing successful secret scan")
+    if plan.get("deploy_google_verifier") is True and not passed(
+        "Build exact-SHA Google verifier artifact"
+    ):
+        raise ValueError("Missing successful Google verifier artifact build")
     if plan.get("selective_ci_required"):
         proof = plan.get("baseline", {})
         if (

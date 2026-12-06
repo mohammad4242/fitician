@@ -427,6 +427,7 @@ def main() -> None:
             git_paths(args.base, args.head), json.loads(args.baseline_evidence.read_text()),
             os.environ["GITHUB_REPOSITORY"], args.head,
         )
+    plan["deploy_google_verifier"] = os.environ.get("GOOGLE_VERIFIER_CHANGED") == "true"
     plan["base_sha"] = args.base
     plan["release_requested"] = os.environ.get(
         "EVENT_NAME", os.environ.get("GITHUB_EVENT_NAME")
