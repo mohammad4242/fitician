@@ -3,7 +3,7 @@
 .end-cycle-feedback--error { border-inline-start-color: var(--fitician-coral); }
 .end-cycle-feedback--error p { margin: 0 0 .55rem; }
 .end-cycle-feedback--error button { min-height: 2.25rem; padding: .4rem .75rem; border: 1px solid var(--fitician-line-strong); border-radius: 99rem; color: var(--fitician-accent-ink); background: transparent; font: inherit; font-size: .73rem; font-weight: 850; cursor: pointer; }
-.end-cycle-feedback--completed { border-inline-start-color: #4fd18b; }
+.end-cycle-feedback--completed { border-inline-start-color: var(--fitician-success); }
 .end-cycle-feedback--locked { border-inline-start-color: var(--fitician-muted); }
 .end-cycle-feedback__locked-trigger { display: flex; align-items: center; gap: .75rem; width: 100%; padding: 0; border: 0; color: var(--fitician-ink); background: transparent; font: inherit; text-align: start; cursor: pointer; }
 .end-cycle-feedback__locked-trigger:focus-visible { outline: 2px solid var(--fitician-accent-ink); outline-offset: .35rem; border-radius: .6rem; }

@@ -40,6 +40,7 @@
   height: 2.25rem;
   min-height: 2.25rem;
   border-color: rgb(89 240 226 / 20%);
+  color: #f7fbfa;
   background: rgb(16 24 27 / 78%);
 }
 
@@ -216,7 +217,7 @@
   width: 1.5rem;
   height: 1.5rem;
   border-radius: 50%;
-  color: #ffffff;
+  color: var(--fitician-on-accent);
   background: var(--fitician-aqua);
   box-shadow: 0 0 12px rgb(80 223 206 / 60%);
 }

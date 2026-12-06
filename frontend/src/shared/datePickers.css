@@ -141,7 +141,7 @@ html:has(.fitician-date-picker__panel--birth[open]) {
 
 .fitician-birth-wheel__header p {
   margin-top: 0.125rem;
-  color: var(--fitician-aqua);
+  color: var(--fitician-accent-ink);
   font-size: 0.85rem;
   font-weight: 700;
 }
@@ -221,7 +221,7 @@ html:has(.fitician-date-picker__panel--birth[open]) {
 }
 
 .fitician-birth-wheel__option[data-centered] {
-  color: var(--fitician-aqua);
+  color: var(--fitician-accent-ink);
   font-weight: 800;
 }
 

@@ -22,7 +22,7 @@
 
 .specialist-workbench-hero__eyebrow {
   margin: 0;
-  color: var(--fitician-aqua, #50dfce);
+  color: var(--fitician-accent-ink);
   font-size: .72rem;
   font-weight: 850;
   letter-spacing: .05em;
@@ -81,8 +81,8 @@
 .specialist-workbench-nav__tabs button:focus-visible { color: var(--fitician-ink, #e9f7f3); }
 
 .specialist-workbench-nav__tabs button[aria-selected="true"] {
-  border-block-end-color: var(--fitician-aqua, #50dfce);
-  color: var(--fitician-aqua, #50dfce);
+  border-block-end-color: var(--fitician-accent-ink);
+  color: var(--fitician-accent-ink);
 }
 
 .specialist-workbench-nav__tabs small {
@@ -110,7 +110,7 @@
   gap: .18rem;
   padding: .8rem .9rem;
   border-inline-start: .18rem solid var(--fitician-line-strong, rgb(234 244 241 / 18%));
-  background: rgb(255 255 255 / 3%);
+  background: var(--fitician-surface-subtle);
 }
 
 .specialist-stat span,
@@ -210,8 +210,8 @@
 
 .specialist-case-header__back:hover,
 .specialist-case-header__back:focus-visible {
-  border-color: var(--fitician-aqua, #50dfce);
-  color: var(--fitician-aqua, #50dfce);
+  border-color: var(--fitician-accent-ink);
+  color: var(--fitician-accent-ink);
 }
 
 .specialist-case-header__identity {
@@ -234,7 +234,7 @@
   margin: .35rem 0 0;
 }
 
-.specialist-case-header__meta div { min-width: 0; padding: .55rem .65rem; background: rgb(255 255 255 / 3%); }
+.specialist-case-header__meta div { min-width: 0; padding: .55rem .65rem; background: var(--fitician-surface-subtle); }
 .specialist-case-header__meta dt { color: var(--fitician-muted, #91aaa5); font-size: .66rem; }
 .specialist-case-header__meta dd { margin: .2rem 0 0; overflow-wrap: anywhere; color: var(--fitician-ink, #e9f7f3); font-size: .78rem; font-weight: 750; }
 
@@ -248,20 +248,20 @@
   border: 1px solid currentColor;
   border-radius: 999px;
   color: var(--fitician-muted, #91aaa5);
-  background: rgb(255 255 255 / 4%);
+  background: var(--fitician-surface-subtle);
   font-size: .7rem;
   font-weight: 800;
   white-space: nowrap;
 }
 
 .specialist-status-badge__dot { width: .42rem; height: .42rem; flex: 0 0 auto; border-radius: 50%; background: currentColor; }
-.specialist-status-badge--neutral { color: #a7bdb8; }
+.specialist-status-badge--neutral { color: var(--fitician-muted); }
 .specialist-status-badge--warning,
-.specialist-status-badge--attention { color: #efc778; background: rgb(239 186 98 / 9%); }
-.specialist-status-badge--review { color: var(--fitician-aqua, #50dfce); background: rgb(80 223 206 / 8%); }
-.specialist-status-badge--success { color: #8ff3bb; background: rgb(64 220 139 / 8%); }
-.specialist-status-badge--danger { color: #ffb1a6; background: rgb(255 102 82 / 8%); }
-.specialist-status-badge.is-attention { color: #ffb1a6; }
+.specialist-status-badge--attention { color: var(--fitician-palette-amber, #efc778); background: var(--fitician-warning-surface); }
+.specialist-status-badge--review { color: var(--fitician-accent-ink); background: var(--fitician-accent-surface); }
+.specialist-status-badge--success { color: var(--fitician-palette-success, #8ff3bb); background: var(--fitician-success-surface); }
+.specialist-status-badge--danger { color: var(--fitician-palette-danger, #ffb1a6); background: var(--fitician-danger-surface); }
+.specialist-status-badge.is-attention { color: var(--fitician-palette-danger, #ffb1a6); }
 .specialist-status-badge small { font-size: .62rem; font-weight: 750; }
 
 @media (max-width: 820px) {

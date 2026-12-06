@@ -34,6 +34,7 @@ it("defines readable semantic text and accent foregrounds in both CSS palettes",
   };
   const dark = css.match(/:root, \[data-fitician-theme="dark"\] \{([^}]+)\}/)![1];
   const light = css.match(/\[data-fitician-theme="light"\] \{([^}]+)\}/)![1];
+  const lightPalette = css.match(/\[data-fitician-theme="light"\] \{[\s\S]*?\}\s*\/\* Preserve[\s\S]*?\[data-fitician-theme="light"\] \{([^}]+)\}/)![1];
   const tokens = (block: string) => Object.fromEntries([...block.matchAll(/--fitician-([\w-]+): (#[\da-f]{6});/g)].map(m => [m[1], m[2]]));
   const shared = tokens(dark);
   for (const colors of [shared, { ...shared, ...tokens(light) }]) {
@@ -46,4 +47,8 @@ it("defines readable semantic text and accent foregrounds in both CSS palettes",
     expect(contrast(colors["on-accent"], colors.aqua)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(colors["on-danger"], colors.danger)).toBeGreaterThanOrEqual(4.5);
   }
+  const lightTokens = { ...shared, ...tokens(light) };
+  expect(contrast(lightTokens.success, lightTokens["success-surface"])).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(lightTokens["accent-ink"], lightTokens["accent-surface"])).toBeGreaterThanOrEqual(4.5);
+  expect(lightPalette).toContain("--fitician-palette-amber: var(--fitician-amber);");
 });

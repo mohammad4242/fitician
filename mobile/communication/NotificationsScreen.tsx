@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AppState, Linking, Switch, Text, View } from "react-native";
 import { useRouter, type Href } from "expo-router";
 import { useMobileAuth } from "../auth/MobileAuthProvider";
-import { Button, Card, PageHeading, TextField } from "../ui/components";
+import { Button, Card, Notice, PageHeading, TextField } from "../ui/components";
 import { Screen } from "../ui/layout";
 import { fiticianTokens } from "../ui/tokens";
 export function NotificationsScreen() {
@@ -71,8 +71,8 @@ export function NotificationsScreen() {
   }
   return <Screen><PageHeading title={`اعلان‌ها و یادآوری‌ها${inbox?.unread_count ? ` (${inbox.unread_count})` : ""}`} />
     {error && <><Text accessibilityRole="alert" style={{ color: fiticianTokens.colors.danger }}>{error}</Text><Button label="تلاش دوباره" onPress={() => setAttempt(value => value + 1)} /></>}
-    {!inbox && !error && <Text>در حال دریافت…</Text>}
-    {inbox?.items.length === 0 && <Text>هنوز اعلانی نداری.</Text>}
+    {!inbox && !error && <Text style={{ color: fiticianTokens.colors.muted }}>در حال دریافت…</Text>}
+    {inbox?.items.length === 0 && <Text style={{ color: fiticianTokens.colors.ink }}>هنوز اعلانی نداری.</Text>}
     {inbox?.items.map(item => {
       const data = item.payload.data as Record<string, unknown> | undefined;
       const destination = supportTicketDestination(item.event_type,data,"mobile") ?? (item.event_type === "program_message" && (data?.kind === "workout" || data?.kind === "nutrition") && typeof data.review_id === "string" ? `/conversation?kind=${data.kind}&reviewId=${encodeURIComponent(data.review_id)}` : item.event_type === "training_reminder" ? "/member/workouts" : item.event_type === "nutrition_reminder" ? "/member/nutrition" : "/member");
@@ -87,7 +87,7 @@ export function NotificationsScreen() {
       <TextField label="ساعت تمرین" accessibilityLabel="ساعت تمرین" value={settings.training_time ?? "09:00"} onChangeText={value => setSettings({ ...settings, training_time: value || null })} textDirection="ltr" />
       <TextField label="ساعت تغذیه" accessibilityLabel="ساعت تغذیه" value={settings.nutrition_time ?? "09:00"} onChangeText={value => setSettings({ ...settings, nutrition_time: value || null })} textDirection="ltr" />
       <TextField label="منطقه زمانی" accessibilityLabel="منطقه زمانی" value={settings.reminder_timezone ?? resolvedIanaTimeZone()} onChangeText={value => setSettings({ ...settings, reminder_timezone: value })} textDirection="ltr" />
-      <Button disabled={busy} label="ذخیره تنظیمات" onPress={() => void save()} />{saved && <Text accessibilityRole="alert">تنظیمات یادآوری‌ات ذخیره شد.</Text>}
+      <Button disabled={busy} label="ذخیره تنظیمات" onPress={() => void save()} />{saved && <Notice variant="success" message="تنظیمات یادآوری‌ات ذخیره شد." />}
       <Text style={{ color: fiticianTokens.colors.ink }}>برای دریافت اعلان بیرون از برنامه، باید توی گوشی اجازه بدی و دستگاه رو ثبت کنی. روشن‌کردن یادآوری‌ها اختیاریه.</Text>
     </View></Card>}
   </Screen>;

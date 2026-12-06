@@ -50,7 +50,7 @@ export function NotificationsPage() {
     catch { if (epoch.current === current) setError("اعلان‌های قبلی باز نشدن. دوباره امتحان کن."); }
   }
   return <main className="nutrition-page"><h1>اعلان‌ها و یادآوری‌ها {inbox?.unread_count ? `(${inbox.unread_count})` : ""}</h1>
-    {error && <p role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>تلاش دوباره</button></p>}
+    {error && <p className="fitician-status fitician-status--danger" role="alert">{error} <button type="button" onClick={() => setAttempt(value => value + 1)}>تلاش دوباره</button></p>}
     {!inbox && !error && <p>در حال دریافت…</p>}
     {inbox?.items.length === 0 && <p>هنوز اعلانی نداری.</p>}
     <ul>{inbox?.items.map(item => {
@@ -64,7 +64,7 @@ export function NotificationsPage() {
       <label>ساعت تمرین<input aria-label="ساعت تمرین" type="time" value={settings.training_time ?? "09:00"} onChange={event => setSettings({ ...settings, training_time: event.target.value || null })} /></label>
       <label>ساعت تغذیه<input aria-label="ساعت تغذیه" type="time" value={settings.nutrition_time ?? "09:00"} onChange={event => setSettings({ ...settings, nutrition_time: event.target.value || null })} /></label>
       <label>منطقه زمانی<input aria-label="منطقه زمانی" value={settings.reminder_timezone ?? resolvedIanaTimeZone()} onChange={event => setSettings({ ...settings, reminder_timezone: event.target.value })} /></label>
-      <button type="button" disabled={busy} onClick={() => void save()}>ذخیره تنظیمات</button>{saved && <p role="status">تنظیمات یادآوری‌ات ذخیره شد.</p>}
+      <button type="button" disabled={busy} onClick={() => void save()}>ذخیره تنظیمات</button>{saved && <p className="fitician-status fitician-status--success" role="status">تنظیمات یادآوری‌ات ذخیره شد.</p>}
       <p>برای دریافت اعلان بیرون از برنامه، باید توی گوشی اجازه بدی و دستگاه رو ثبت کنی. روشن‌کردن یادآوری‌ها اختیاریه.</p>
     </section>}
   </main>;

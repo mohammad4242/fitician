@@ -134,6 +134,14 @@
   --fitician-media-ink: #e8f4f1;
   --fitician-placeholder: #94aba5;
   --fitician-surface-translucent: rgb(8 18 17 / 96%);
+  --fitician-accent-surface: rgb(80 223 206 / 14%);
+  --fitician-accent-border: rgb(80 223 206 / 38%);
+  --fitician-success-surface: rgb(102 200 159 / 14%);
+  --fitician-success-border: rgb(102 200 159 / 45%);
+  --fitician-warning-surface: rgb(242 184 91 / 14%);
+  --fitician-warning-border: rgb(242 184 91 / 42%);
+  --fitician-danger-surface: rgb(246 120 89 / 13%);
+  --fitician-danger-border: rgb(246 120 89 / 42%);
   --fitician-shadow-rgb: 0 0 0;
   --fitician-shadow-strength: 1;
   --fitician-highlight-rgb: 255 255 255;
@@ -151,19 +159,27 @@
   --fitician-surface-interactive: #e2f7f1;
   --fitician-ink: #102422;
   --fitician-mist: #102422;
-  --fitician-muted: #526b65;
+  --fitician-muted: #4b635e;
   --fitician-accent-ink: #087568;
   --fitician-blue: #245ec1;
   --fitician-coral: #b74025;
   --fitician-amber: #8b5a10;
-  --fitician-success: #23734f;
+  --fitician-success: #1b6544;
   --fitician-danger: #b74025;
   --fitician-on-danger: #ffffff;
   --fitician-danger-button-fill: var(--fitician-danger);
-  --fitician-line: rgb(16 36 34 / 13%);
-  --fitician-line-strong: rgb(8 117 104 / 34%);
-  --fitician-placeholder: #526b65;
+  --fitician-line: rgb(16 36 34 / 15%);
+  --fitician-line-strong: rgb(8 117 104 / 38%);
+  --fitician-placeholder: #4b635e;
   --fitician-surface-translucent: rgb(255 255 255 / 96%);
+  --fitician-accent-surface: #d9f3ed;
+  --fitician-accent-border: rgb(8 117 104 / 42%);
+  --fitician-success-surface: #e4f5ec;
+  --fitician-success-border: rgb(27 101 68 / 45%);
+  --fitician-warning-surface: #fdf3df;
+  --fitician-warning-border: rgb(139 90 16 / 40%);
+  --fitician-danger-surface: #fdece8;
+  --fitician-danger-border: rgb(183 64 37 / 42%);
   --fitician-shadow-rgb: 16 36 34;
   --fitician-shadow-strength: 0.25;
   --fitician-highlight-rgb: 16 36 34;
@@ -178,6 +194,7 @@
 /* Preserve existing Dark shades while Light resolves each application role centrally. */
 [data-fitician-theme="light"] {
   --fitician-palette-danger: var(--fitician-danger);
+  --fitician-palette-amber: var(--fitician-amber);
   --fitician-palette-accent-ink: var(--fitician-accent-ink);
   --fitician-palette-surface: var(--fitician-surface);
   --fitician-palette-ink: var(--fitician-ink);

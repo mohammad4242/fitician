@@ -182,3 +182,10 @@ test("allows long scaled authentication button labels to wrap within the touch t
   expect(StyleSheet.flatten(screen.getByText("ساخت حساب و ذخیره پاسخ‌ها").props.style)).toMatchObject({ flexShrink: 1 });
   expect(screen.getByText("ساخت حساب و ذخیره پاسخ‌ها").props.allowFontScaling).toBe(true);
 });
+
+test("renders Notice success save messages using high-contrast ink text", () => {
+  render(<Notice variant="success" message="تغییرات ذخیره شد." />);
+  expect(StyleSheet.flatten(screen.getByText("تغییرات ذخیره شد.").props.style)).toMatchObject({
+    color: "#e8f4f1",
+  });
+});

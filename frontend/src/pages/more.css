@@ -197,10 +197,10 @@
   width: 100%;
   min-height: 3.125rem;
   margin-block-start: 1rem;
-  border: 1px solid rgb(246 120 89 / 25%);
+  border: 1px solid var(--fitician-danger-border);
   border-radius: var(--fitician-radius-md);
-  color: var(--fitician-palette-danger, #ffad98);
-  background: rgb(246 120 89 / 6%);
+  color: var(--fitician-danger);
+  background: var(--fitician-danger-surface);
   font: inherit;
   font-size: 0.88rem;
   font-weight: 750;
@@ -209,9 +209,9 @@
 }
 
 .more-page__logout:hover:not(:disabled) {
-  border-color: rgb(246 120 89 / 45%);
-  background: rgb(246 120 89 / 12%);
-  color: var(--fitician-palette-danger, #ffc4b5);
+  border-color: var(--fitician-danger);
+  background: var(--fitician-danger-border);
+  color: var(--fitician-danger);
 }
 @media (hover: hover) and (pointer: fine) {
   .more-page__logout:hover:not(:disabled) { transform: translateY(-1px); }

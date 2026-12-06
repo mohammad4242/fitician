@@ -123,7 +123,7 @@ export function EmptyState({ actionLabel, children, onAction, title }: EmptyStat
   return (
     <View style={[styles.emptyState, RTL_LAYOUT]}>
       <Text style={styles.noticeTitle}>{title}</Text>
-      {typeof children === "string" ? <Text style={styles.noticeMessage}>{children}</Text> : children}
+      {typeof children === "string" ? <Text style={styles.emptyMessage}>{children}</Text> : children}
       {actionLabel && onAction ? (
         <Button label={actionLabel} onPress={onAction} variant="secondary" />
       ) : null}
@@ -150,6 +150,13 @@ const styles = StyleSheet.create({
     fontSize: fiticianTokens.typography.fontSize.sm,
     lineHeight: 21,
   },
+  emptyMessage: {
+    ...RTL_TEXT,
+    color: fiticianTokens.colors.muted,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    lineHeight: 22,
+  },
   notice: {
     borderRadius: fiticianTokens.radii.medium,
     borderWidth: 1,
@@ -158,9 +165,10 @@ const styles = StyleSheet.create({
   },
   noticeMessage: {
     ...RTL_TEXT,
-    color: fiticianTokens.colors.muted,
+    color: fiticianTokens.colors.ink,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
     fontSize: fiticianTokens.typography.fontSize.sm,
+    fontWeight: fiticianTokens.typography.fontWeight.medium,
     lineHeight: 22,
   },
   noticeTitle: {
