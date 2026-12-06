@@ -17,6 +17,9 @@ on:
           - release
           - selective
         default: full
+      google_verifier_base_sha:
+        description: Optional ancestor for a release that includes an earlier unreleased verifier change
+        type: string
 
 permissions:
   contents: read
@@ -48,6 +51,7 @@ jobs:
       deploy_frontend: ${{ steps.classify.outputs.deploy_frontend }}
       deploy_backend: ${{ steps.classify.outputs.deploy_backend }}
       deploy_agent: ${{ steps.classify.outputs.deploy_agent }}
+      deploy_google_verifier: ${{ steps.classify.outputs.deploy_google_verifier }}
       backend_tests: ${{ steps.classify.outputs.backend_tests }}
       backend_domains: ${{ steps.classify.outputs.backend_domains }}
       path: ${{ steps.classify.outputs.path }}
@@ -68,6 +72,30 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 ops/ci-baseline.py --output .ci-evidence/baseline.json
+      - uses: astral-sh/setup-uv@v6
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || inputs.mode == 'release'
+        with:
+          version: '0.8.14'
+      - name: Select Google verifier release inputs
+        id: google-verifier
+        if: github.event_name == 'push' || github.event_name == 'pull_request' || inputs.mode == 'release'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DISPATCH_BASE_SHA: ${{ inputs.google_verifier_base_sha }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME" in
+            push)
+              base=$BEFORE_SHA
+              if [[ "$base" =~ ^0{40}$ ]]; then base=$(git rev-parse HEAD^); fi ;;
+            pull_request) base=$(git merge-base "$PR_BASE_SHA" HEAD) ;;
+            workflow_dispatch) base=${DISPATCH_BASE_SHA:-$(git rev-parse HEAD^)} ;;
+          esac
+          [[ "$base" =~ ^[0-9a-f]{40}$ ]]
+          git merge-base --is-ancestor "$base" HEAD
+          changed=$(python3 ops/google-verifier-release.py changed "$base" HEAD)
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - name: Classify changed paths
         id: classify
         env:
@@ -75,6 +103,7 @@ jobs:
           BEFORE_SHA: ${{ github.event.before }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           DISPATCH_MODE: ${{ inputs.mode }}
+          GOOGLE_VERIFIER_CHANGED: ${{ steps.google-verifier.outputs.changed }}
         run: |
           set -euo pipefail
           if [ "$EVENT_NAME" = schedule ] || { [ "$EVENT_NAME" = workflow_dispatch ] && [[ "$DISPATCH_MODE" == full || "$DISPATCH_MODE" == release ]]; }; then
@@ -966,6 +995,26 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  google-verifier-image:
+    name: Build exact-SHA Google verifier artifact
+    needs: changes
+    if: needs.changes.outputs.deploy_google_verifier == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and checksum Google verifier image
+        run: python3 ops/google-verifier-release.py build "$GITHUB_SHA" .ci-evidence/google-verifier
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fitician-google-verifier-${{ github.sha }}
+          path: .ci-evidence/google-verifier/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
   required-ci:
     name: Required CI
     if: always()
@@ -987,10 +1036,11 @@ jobs:
       - agent
       - debug-validation
       - container-images
+      - google-verifier-image
     runs-on: ubuntu-latest
     env:
       CI_JOB_RESULTS: >-
-        {"changes":"${{ needs.changes.result }}","backend":"${{ needs.backend.result }}","frontend":"${{ needs.frontend.result }}","backend-component":"${{ needs.backend-component.result }}","frontend-browser":"${{ needs.frontend-browser.result }}","shared":"${{ needs.shared.result }}","mobile":"${{ needs.mobile.result }}","android":"${{ needs.android.result }}","dependencies":"${{ needs.dependencies.result }}","secrets":"${{ needs.secrets.result }}","production-contract":"${{ needs.production-contract.result }}","scalability-contract":"${{ needs.scalability-contract.result }}","multi-replica-smoke":"${{ needs.multi-replica-smoke.result }}","split-region-smoke":"${{ needs.split-region-smoke.result }}","agent":"${{ needs.agent.result }}","debug-validation":"${{ needs.debug-validation.result }}","container-images":"${{ needs.container-images.result }}"}
+        {"changes":"${{ needs.changes.result }}","backend":"${{ needs.backend.result }}","frontend":"${{ needs.frontend.result }}","backend-component":"${{ needs.backend-component.result }}","frontend-browser":"${{ needs.frontend-browser.result }}","shared":"${{ needs.shared.result }}","mobile":"${{ needs.mobile.result }}","android":"${{ needs.android.result }}","dependencies":"${{ needs.dependencies.result }}","secrets":"${{ needs.secrets.result }}","production-contract":"${{ needs.production-contract.result }}","scalability-contract":"${{ needs.scalability-contract.result }}","multi-replica-smoke":"${{ needs.multi-replica-smoke.result }}","split-region-smoke":"${{ needs.split-region-smoke.result }}","agent":"${{ needs.agent.result }}","debug-validation":"${{ needs.debug-validation.result }}","container-images":"${{ needs.container-images.result }}","google-verifier-image":"${{ needs.google-verifier-image.result }}"}
       IMAGE_REQUIRED: >-
         ${{ github.ref == 'refs/heads/main' &&
         (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'release')) &&

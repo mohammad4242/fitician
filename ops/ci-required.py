@@ -19,6 +19,7 @@ PLAN_JOBS = {
     "run_scalability": "scalability-contract",
     "run_multi_replica": "multi-replica-smoke",
     "run_split_region": "split-region-smoke",
+    "deploy_google_verifier": "google-verifier-image",
 }
 ALL_JOBS = (
     "changes",
@@ -38,6 +39,7 @@ ALL_JOBS = (
     "agent",
     "debug-validation",
     "container-images",
+    "google-verifier-image",
 )
 
 

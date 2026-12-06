@@ -198,6 +198,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       backend_tests: ${{ steps.release.outputs.backend_tests }}
+      deploy_google_verifier: ${{ steps.release.outputs.deploy_google_verifier }}
       release_path: ${{ steps.release.outputs.release_path }}
       shared_validated: ${{ steps.release.outputs.shared_validated }}
       manifest_sha256: ${{ steps.release.outputs.manifest_sha256 }}
@@ -280,6 +281,9 @@ jobs:
           DEPLOY_KIND: ${{ needs.normalize-request.outputs.deploy_kind }}
           FRONTEND_CONTRACT_REFRESH: ${{ needs.normalize-request.outputs.frontend_contract_refresh }}
           EXPECTED_MANIFEST_SHA256: ${{ needs.normalize-request.outputs.expected_manifest_sha256 }}
+          PANEL_OPERATION_ID: ${{ needs.normalize-request.outputs.operation_id }}
+          ALLOW_SCHEMA_MIGRATIONS: ${{ needs.normalize-request.outputs.allow_schema_migrations }}
+          INITIAL_DEPLOY: ${{ needs.normalize-request.outputs.initial_deploy }}
         run: |
           set -euo pipefail
           mkdir -p .ci-evidence/regional
@@ -297,6 +301,19 @@ jobs:
           esac
           fi
           plan=.ci-evidence/regional/release-plan.json
+          deploy_google_verifier=$(python3 -c 'import json,sys; print(str(json.load(open(sys.argv[1])).get("deploy_google_verifier") is True).lower())' "$plan")
+          if [[ "$TARGET" == iran && "$DEPLOY_KIND" != frontend && "$deploy_google_verifier" == true ]]; then
+            test "$DEPLOY_KIND" = full
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            test -z "$PANEL_OPERATION_ID"
+            if [[ "$ALLOW_SCHEMA_MIGRATIONS" == true || "$INITIAL_DEPLOY" == true ]]; then
+              echo 'A paired verifier release requires the existing Iran topology and no schema migration.' >&2
+              exit 1
+            fi
+            echo 'deploy_google_verifier=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy_google_verifier=false' >> "$GITHUB_OUTPUT"
+          fi
           release_path=$(sed -n 's/^release_path=//p' "$GITHUB_OUTPUT" | tail -n 1)
           test -n "$release_path"
           python3 - "$plan" "$TARGET" "$DEPLOY_KIND" "$release_path" "$FRONTEND_CONTRACT_REFRESH" <<'PY'
@@ -353,9 +370,81 @@ jobs:
       - name: Record protected owner approval
         run: echo 'Protected owner approval granted for this regional release.'
 
+  deploy-google-verifier:
+    name: Deploy and verify the existing Germany Google verifier
+    needs: [normalize-request, verify-release, owner-approval]
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      vars.REGIONAL_CD_ENABLED == 'true' &&
+      needs.verify-release.outputs.deploy_google_verifier == 'true' &&
+      needs.verify-release.result == 'success' && needs['owner-approval'].result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-germany
+    concurrency:
+      group: fitician-production-germany
+      cancel-in-progress: false
+    env:
+      IMAGE_TAG: ${{ needs.normalize-request.outputs.image_tag }}
+      CI_RUN_ID: ${{ needs.normalize-request.outputs.ci_run_id }}
+      VPS_HOST: ${{ secrets.VPS_HOST }}
+      VPS_USER: ${{ vars.VPS_USER }}
+      VPS_SSH_PORT: ${{ vars.VPS_SSH_PORT || '9011' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.normalize-request.outputs.image_tag }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: fitician-google-verifier-${{ env.IMAGE_TAG }}
+          path: .ci-evidence/google-verifier
+          github-token: ${{ github.token }}
+          run-id: ${{ env.CI_RUN_ID }}
+      - name: Verify the exact archive checksum and deployment destination
+        run: |
+          set -euo pipefail
+          [[ "$VPS_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$VPS_USER" =~ ^[A-Za-z0-9._-]+$ ]]
+          [[ "$VPS_SSH_PORT" =~ ^[0-9]{1,5}$ ]]
+          test "$VPS_SSH_PORT" -ge 1 && test "$VPS_SSH_PORT" -le 65535
+          cd .ci-evidence/google-verifier
+          [[ $(cat image.tar.gz.sha256) =~ ^[a-f0-9]{64}'  image.tar.gz'$ ]]
+          sha256sum --check --strict image.tar.gz.sha256
+      - uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.VPS_SSH_PRIVATE_KEY }}
+      - name: Preserve pinned Germany host verification
+        env:
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$HOME/.ssh"
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          ssh-keygen -F "[$VPS_HOST]:$VPS_SSH_PORT" -f "$HOME/.ssh/known_hosts" >/dev/null
+          printf '%s\n' 'Host *' '  BatchMode yes' '  StrictHostKeyChecking yes' "  UserKnownHostsFile $HOME/.ssh/known_hosts" '  GlobalKnownHostsFile /dev/null' '  ConnectTimeout 10' > "$HOME/.ssh/config"
+      - name: Stage and activate the verifier with rollback
+        run: |
+          set -euo pipefail
+          destination="$VPS_USER@$VPS_HOST"
+          # Reviewed target arguments expand locally.
+          # shellcheck disable=SC2029
+          incoming=$(ssh -p "$VPS_SSH_PORT" "$destination" "umask 077; mktemp -d /opt/fitician-google-verifier/incoming-$IMAGE_TAG.XXXXXXXX")
+          [[ "$incoming" =~ ^/opt/fitician-google-verifier/incoming-[a-f0-9]{40}\.[A-Za-z0-9]{8}$ ]]
+          cleanup() {
+            # shellcheck disable=SC2029
+            ssh -p "$VPS_SSH_PORT" "$destination" "set -eu; cd '$incoming'; rm -f -- image.tar.gz image.tar.gz.sha256 compose.google-verifier.yaml google-verifier-release.py; rmdir -- '$incoming'" ||
+              echo 'Could not remove the verifier staging directory' >&2
+          }
+          trap cleanup EXIT
+          scp -P "$VPS_SSH_PORT" .ci-evidence/google-verifier/image.tar.gz .ci-evidence/google-verifier/image.tar.gz.sha256 compose.google-verifier.yaml ops/google-verifier-release.py "$destination:$incoming/"
+          # shellcheck disable=SC2029
+          ssh -p "$VPS_SSH_PORT" "$destination" "python3 '$incoming/google-verifier-release.py' activate '$IMAGE_TAG' '$incoming'"
+
   deploy:
     name: Deploy ${{ needs.normalize-request.outputs.deploy_kind }} to ${{ needs.normalize-request.outputs.target }}
-    needs: [normalize-request, verify-release, owner-approval]
+    needs: [normalize-request, verify-release, owner-approval, deploy-google-verifier]
     if: >-
       always() &&
       !cancelled() &&
@@ -366,6 +455,8 @@ jobs:
       vars.REGIONAL_CD_ENABLED == 'true' && vars.REGIONAL_AUTO_CD_ENABLED == 'true')) &&
       github.ref == 'refs/heads/main' &&
       needs.verify-release.result == 'success' &&
+      (needs.verify-release.outputs.deploy_google_verifier != 'true' ||
+      needs.deploy-google-verifier.result == 'success') &&
       (needs.normalize-request.outputs.auto_release == 'true' ||
       (needs.normalize-request.outputs.deploy_kind != 'full' &&
       needs.normalize-request.outputs.deploy_kind != 'agent' &&
@@ -388,6 +479,7 @@ jobs:
       IMAGE_SOURCE: ${{ needs.normalize-request.outputs.image_source }}
       CI_BACKEND_TESTS: ${{ needs.verify-release.outputs.backend_tests }}
       CI_RELEASE_PATH: ${{ needs.verify-release.outputs.release_path }}
+      SHARED_GOOGLE_VERIFIER_RELEASE: ${{ needs.verify-release.outputs.deploy_google_verifier }}
       CI_SHARED_VALIDATED: ${{ needs.verify-release.outputs.shared_validated }}
       CI_RUN_ID: ${{ needs.normalize-request.outputs.ci_run_id }}
       EXPECTED_MANIFEST_SHA256: ${{ needs.verify-release.outputs.manifest_sha256 }}
@@ -567,8 +659,10 @@ jobs:
           release_dir="$VPS_APP_DIR/releases/$IMAGE_TAG"
           # Reviewed target arguments expand locally; remote variables are escaped.
           # shellcheck disable=SC2029
+          inspect_role=''
+          if [[ "$TARGET:$DEPLOY_KIND:$INITIAL_DEPLOY" == iran:full:false ]]; then inspect_role=api; fi
           tag=$(ssh -p "$VPS_SSH_PORT" "$VPS_USER@$VPS_HOST" \
-            "REGION='$TARGET' DEPLOY_KIND='$DEPLOY_KIND' IMAGE_TAG='$IMAGE_TAG' APP_DIR='$VPS_APP_DIR' RELEASE_DIR='$release_dir' COMPOSE_FILE='$release_dir/compose.prod.$TARGET.yaml' COMPOSE_PROJECT_NAME='$COMPOSE_PROJECT_NAME' FITICIAN_ENV_FILE='$VPS_APP_DIR/.env' OWNER_APPROVED=true IMAGE_SOURCE='$IMAGE_SOURCE' INITIAL_DEPLOY='$INITIAL_DEPLOY' FIRST_SCALABILITY_RELEASE_APPROVED='$FIRST_SCALABILITY_RELEASE_APPROVED' SCALABILITY_EVIDENCE_RUN_ID='$SCALABILITY_EVIDENCE_RUN_ID' INSPECT_ONLY=true bash '$release_dir/ops/deploy-regional.sh'")
+            "REGION='$TARGET' DEPLOY_KIND='$DEPLOY_KIND' IMAGE_TAG='$IMAGE_TAG' APP_DIR='$VPS_APP_DIR' RELEASE_DIR='$release_dir' COMPOSE_FILE='$release_dir/compose.prod.$TARGET.yaml' COMPOSE_PROJECT_NAME='$COMPOSE_PROJECT_NAME' FITICIAN_ENV_FILE='$VPS_APP_DIR/.env' OWNER_APPROVED=true IMAGE_SOURCE='$IMAGE_SOURCE' INITIAL_DEPLOY='$INITIAL_DEPLOY' FIRST_SCALABILITY_RELEASE_APPROVED='$FIRST_SCALABILITY_RELEASE_APPROVED' SCALABILITY_EVIDENCE_RUN_ID='$SCALABILITY_EVIDENCE_RUN_ID' INSPECT_ONLY=true INSPECT_ROLE='$inspect_role' bash '$release_dir/ops/deploy-regional.sh'")
           printf '%s' "$tag" | grep -Eq '^[0-9a-f]{40}$'
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
       - name: Read running worker source baseline
@@ -626,16 +720,34 @@ jobs:
               fi ;;
           esac
           python3 ops/check-component-release.py "${args[@]}"
+      - uses: astral-sh/setup-uv@v6
+        if: env.TARGET == 'iran' && (env.DEPLOY_KIND == 'full' || env.DEPLOY_KIND == 'backend') && env.INITIAL_DEPLOY == 'false' && env.SHARED_GOOGLE_VERIFIER_RELEASE != 'true'
+        with:
+          version: '0.8.14'
+      - name: Block an Iran-only release that includes unreleased verifier changes
+        if: env.TARGET == 'iran' && (env.DEPLOY_KIND == 'full' || env.DEPLOY_KIND == 'backend') && env.INITIAL_DEPLOY == 'false' && env.SHARED_GOOGLE_VERIFIER_RELEASE != 'true'
+        env:
+          API_BASE_TAG: ${{ steps.baseline.outputs.tag }}
+        run: |
+          set -euo pipefail
+          changed=$(python3 ops/google-verifier-release.py changed "$API_BASE_TAG" "$IMAGE_TAG")
+          if [[ "$changed" != false ]]; then
+            echo 'The cumulative release includes verifier changes. Use exact-SHA Full CI release mode with the running API SHA as google_verifier_base_sha.' >&2
+            exit 1
+          fi
       - name: Deploy, verify, and regionally roll back on failure
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
+          API_BASE_TAG: ${{ steps.baseline.outputs.tag }}
         run: |
           set -euo pipefail
           release_dir="$VPS_APP_DIR/releases/$IMAGE_TAG"
+          verify_google=false
+          if [[ "$TARGET" == iran && "$DEPLOY_KIND" != frontend && "$INITIAL_DEPLOY" == false ]]; then verify_google=true; fi
           # Reviewed target arguments expand locally; remote variables are escaped.
           # shellcheck disable=SC2029
           ssh -p "$VPS_SSH_PORT" "$VPS_USER@$VPS_HOST" \
-            "REGION='$TARGET' DEPLOY_KIND='$DEPLOY_KIND' IMAGE_TAG='$IMAGE_TAG' CI_RUN_ID='$CI_RUN_ID' REQUIRE_RELEASE_MANIFEST=true PANEL_OPERATION_ID='$PANEL_OPERATION_ID' EXPECTED_BASELINE_SHA256='$EXPECTED_BASELINE_SHA256' AUTHORIZATION_EXPIRES_AT='$AUTHORIZATION_EXPIRES_AT' APP_DIR='$VPS_APP_DIR' RELEASE_DIR='$release_dir' COMPOSE_FILE='$release_dir/compose.prod.$TARGET.yaml' COMPOSE_PROJECT_NAME='$COMPOSE_PROJECT_NAME' FITICIAN_ENV_FILE='$VPS_APP_DIR/.env' OWNER_APPROVED='$OWNER_APPROVED' ALLOW_SCHEMA_MIGRATIONS='$ALLOW_SCHEMA_MIGRATIONS' IMAGE_SOURCE='$IMAGE_SOURCE' INITIAL_DEPLOY='$INITIAL_DEPLOY' FIRST_SCALABILITY_RELEASE_APPROVED='$FIRST_SCALABILITY_RELEASE_APPROVED' SCALABILITY_EVIDENCE_RUN_ID='$SCALABILITY_EVIDENCE_RUN_ID' bash '$release_dir/ops/deploy-regional.sh'"
+            "VERIFY_GOOGLE_VERIFIER='$verify_google' SHARED_GOOGLE_VERIFIER_RELEASE='$SHARED_GOOGLE_VERIFIER_RELEASE' EXPECTED_GOOGLE_VERIFIER_API_BASELINE='$API_BASE_TAG' REGION='$TARGET' DEPLOY_KIND='$DEPLOY_KIND' IMAGE_TAG='$IMAGE_TAG' CI_RUN_ID='$CI_RUN_ID' REQUIRE_RELEASE_MANIFEST=true PANEL_OPERATION_ID='$PANEL_OPERATION_ID' EXPECTED_BASELINE_SHA256='$EXPECTED_BASELINE_SHA256' AUTHORIZATION_EXPIRES_AT='$AUTHORIZATION_EXPIRES_AT' APP_DIR='$VPS_APP_DIR' RELEASE_DIR='$release_dir' COMPOSE_FILE='$release_dir/compose.prod.$TARGET.yaml' COMPOSE_PROJECT_NAME='$COMPOSE_PROJECT_NAME' FITICIAN_ENV_FILE='$VPS_APP_DIR/.env' OWNER_APPROVED='$OWNER_APPROVED' ALLOW_SCHEMA_MIGRATIONS='$ALLOW_SCHEMA_MIGRATIONS' IMAGE_SOURCE='$IMAGE_SOURCE' INITIAL_DEPLOY='$INITIAL_DEPLOY' FIRST_SCALABILITY_RELEASE_APPROVED='$FIRST_SCALABILITY_RELEASE_APPROVED' SCALABILITY_EVIDENCE_RUN_ID='$SCALABILITY_EVIDENCE_RUN_ID' bash '$release_dir/ops/deploy-regional.sh'"
       - name: Read actual running image evidence for the panel
         if: needs.normalize-request.outputs.operation_id != ''
         env:

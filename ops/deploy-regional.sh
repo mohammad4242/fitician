@@ -433,7 +433,7 @@ elif [[ "$region" == iran ]]; then
     if [[ -n "$inspect_role" ]]; then
       case "$region:$kind:$inspect_role" in
         iran:backend:worker) printf '%s\n' "$previous_worker_tag" ;;
-        iran:frontend:api) printf '%s\n' "$previous_api_tag" ;;
+        iran:frontend:api|iran:full:api) printf '%s\n' "$previous_api_tag" ;;
         *) fail 'Unsupported read-only regional role baseline' ;;
       esac
       exit 0
@@ -459,6 +459,19 @@ else
   agent_tag=$image_tag
 fi
 [[ "$inspect_only" == true ]] && exit 0
+
+if [[ "${VERIFY_GOOGLE_VERIFIER:-false}" == true && "$initial_deploy" != true ]]; then
+  [[ "$previous_api_tag" == "${EXPECTED_GOOGLE_VERIFIER_API_BASELINE:-}" ]] || \
+    fail 'Iran API baseline changed after release verification'
+  if [[ "${SHARED_GOOGLE_VERIFIER_RELEASE:-false}" == true ]]; then
+    REGION="$region" DEPLOY_KIND="$kind" IMAGE_TAG="$previous_api_tag" \
+      COMPOSE_PROJECT_NAME="$project" FITICIAN_ENV_FILE="$env_file" \
+      FRONTEND_IMAGE_TAG="$previous_frontend_tag" BACKEND_API_IMAGE_TAG="$previous_api_tag" \
+      WORKER_IMAGE_TAG="$previous_worker_tag" AGENT_IMAGE_TAG="$previous_agent_tag" \
+      COMPOSE_FILE="$active_contract" GOOGLE_VERIFIER_PROBE_ONLY=true \
+      sh "$release_dir/ops/verify-regional.sh" || fail 'The running Iran API cannot use the Germany candidate'
+  fi
+fi
 
 auth_volume_digest() {
   docker run --pull never --rm --network none --read-only --memory 128m --cpus 0.2 \
