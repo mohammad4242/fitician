@@ -10,6 +10,7 @@ import {
 import type { EntitlementCode } from "@fitician/core/entitlements";
 
 import { Notice, Skeleton } from "../ui/components";
+import { fiticianTokens } from "../ui/tokens";
 import { useMobileEntitlements } from "./EntitlementProvider";
 
 export interface EntitlementGateProps {
@@ -61,7 +62,7 @@ export function EntitlementGate({
 export function EntitlementLoadingState() {
   return (
     <View>
-      <Text accessibilityRole="text">در حال بررسی دسترسی…</Text>
+      <Text accessibilityRole="text" style={{ color: fiticianTokens.colors.muted }}>در حال بررسی دسترسی…</Text>
     </View>
   );
 }

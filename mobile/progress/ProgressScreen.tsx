@@ -243,7 +243,7 @@ const styles = StyleSheet.create({
     fontFamily: t.typography.fontFamily.bodyPersian,
   },
   activeText: { color: t.colors.aqua, fontWeight: "700" },
-  disabled: { opacity: 0.35 },
+  disabled: { opacity: 0.5 },
   context: {
     color: t.colors.muted,
     fontSize: 12,

@@ -30,8 +30,8 @@
 .workout-review-banner { min-height: 4.2rem; display: flex; align-items: center; gap: .7rem; border-inline-start-width: 1px; }
 .workout-review-banner--pending { border-color: var(--fitician-line); }
 .workout-review-banner--approved, .workout-reused, .workout-generating { border-inline-start-color: var(--fitician-aqua); }
-.workout-review-indicator { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; flex: 0 0 auto; border: 2px solid #ff5b62; border-radius: 50%; color: var(--fitician-palette-success, #4fd18b); font: 950 1.3rem/1 "Sora Variable", sans-serif; }
-.workout-review-banner--approved .workout-review-indicator { width: 1.8rem; height: 1.8rem; border-color: #4fd18b; }
+.workout-review-indicator { width: 1.5rem; height: 1.5rem; display: grid; place-items: center; flex: 0 0 auto; border: 2px solid var(--fitician-danger); border-radius: 50%; color: var(--fitician-success); font: 950 1.3rem/1 "Sora Variable", sans-serif; }
+.workout-review-banner--approved .workout-review-indicator { width: 1.8rem; height: 1.8rem; border-color: var(--fitician-success-border); background: var(--fitician-success-surface); }
 .workout-review-banner--approved > div { min-width: 0; display: grid; gap: .08rem; }
 .workout-review-banner--history, .workout-body-analysis-warning { border-inline-start-color: var(--fitician-coral); }
 .workout-stale { border-inline-start-color: var(--fitician-amber); }
@@ -207,7 +207,7 @@
 .workout-quick-action strong { max-width: 100%; font-size: .68rem; line-height: 1.35; }
 .workout-quick-action small { color: var(--fitician-muted); font-size: .58rem; }
 .workout-quick-action:disabled { color: var(--fitician-muted); cursor: not-allowed; }
-.workout-quick-action:disabled svg { color: var(--fitician-palette-muted, rgb(234 244 241 / 48%)); }
+.workout-quick-action:disabled svg { color: var(--fitician-muted); }
 .workout-quick-action:focus-visible { position: relative; z-index: 1; outline: 2px solid var(--fitician-accent-ink); outline-offset: -2px; }
 
 @media (max-width: 767px) {

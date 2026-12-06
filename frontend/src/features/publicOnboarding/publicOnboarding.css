@@ -170,8 +170,8 @@
   .public-mode-selection .onboarding-mode-continue { transition: none; }
 }
 
-.public-question-card > h1 { margin: 0.35rem 0 1rem; color: #f4f1e9; font-size: clamp(2.6rem, 7vw, 5.5rem); line-height: 0.95; }
-.public-question-card > p:not(.eyebrow) { color: rgb(255 255 255 / 65%); line-height: 1.9; }
+.public-question-card > h1 { margin: 0.35rem 0 1rem; color: var(--fitician-ink); font-size: clamp(2.6rem, 7vw, 5.5rem); line-height: 0.95; }
+.public-question-card > p:not(.eyebrow) { color: var(--fitician-muted); line-height: 1.9; }
 .public-question-card { width: min(100%, 48rem); margin: 0 auto; }
 .public-question-card--fullscreen {
   display: grid;
@@ -183,18 +183,18 @@
   display: grid;
   align-content: center;
 }
-.public-onboarding-progress { display: grid; gap: 0.65rem; color: rgb(255 255 255 / 68%); font-size: 0.82rem; }
-.public-onboarding-progress progress { width: 100%; height: 0.35rem; accent-color: var(--turquoise); }
+.public-onboarding-progress { display: grid; gap: 0.65rem; color: var(--fitician-muted); font-size: 0.82rem; }
+.public-onboarding-progress progress { width: 100%; height: 0.35rem; accent-color: var(--fitician-accent-ink); }
 .guided-stage-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem; margin: 0; padding: 0; list-style: none; }
-.guided-stage-track li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.5rem; color: rgb(255 255 255 / 42%); font-size: 0.78rem; font-weight: 800; }
-.guided-stage-track li > span { width: 1.8rem; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid rgb(255 255 255 / 14%); border-radius: 50%; }
-.guided-stage-track li.is-active { color: #f4f1e9; }
-.guided-stage-track li.is-active > span { border-color: var(--turquoise); color: #071313; background: var(--turquoise); }
-.guided-stage-track li.is-complete { color: var(--turquoise); }
-.guided-stage-track li.is-complete > span { border-color: rgb(27 185 164 / 44%); background: rgb(27 185 164 / 15%); }
+.guided-stage-track li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.5rem; color: var(--fitician-muted); font-size: 0.78rem; font-weight: 800; }
+.guided-stage-track li > span { width: 1.8rem; aspect-ratio: 1; display: grid; place-items: center; border: 1px solid var(--fitician-line-strong); border-radius: 50%; background: var(--fitician-surface-subtle); color: var(--fitician-muted); }
+.guided-stage-track li.is-active { color: var(--fitician-ink); }
+.guided-stage-track li.is-active > span { border-color: var(--fitician-aqua); color: var(--fitician-on-accent); background: var(--fitician-aqua); }
+.guided-stage-track li.is-complete { color: var(--fitician-accent-ink); }
+.guided-stage-track li.is-complete > span { border-color: var(--fitician-accent-border); color: var(--fitician-accent-ink); background: var(--fitician-accent-surface); }
 .guided-question { min-height: calc(100svh - 10rem); display: grid; align-content: center; gap: 1.4rem; }
 .public-onboarding__stage .guided-question { min-height: 0; align-content: start; }
-.guided-question > h1 { max-width: 15ch; margin: 0; font-size: clamp(2.8rem, 7vw, 5.6rem); line-height: 1; }
+.guided-question > h1 { max-width: 15ch; margin: 0; color: var(--fitician-ink); font-size: clamp(2.8rem, 7vw, 5.6rem); line-height: 1; }
 .guided-question__form { display: grid; gap: 1.5rem; }
 .nutrition-question__control { min-width: 0; display: grid; gap: 1rem; padding: 0; border: 0; }
 .nutrition-question .profile-fieldset,
@@ -202,25 +202,25 @@
 .nutrition-question textarea { min-height: 9rem; }
 .public-onboarding .nutrition-step { min-height: calc(100svh - 10rem); display: grid; align-content: center; }
 .public-onboarding__stage .nutrition-step { min-height: 0; align-content: start; }
-.public-onboarding .nutrition-review-card { color: #f4f1e9; }
-.public-onboarding .nutrition-review-card span { color: rgb(255 255 255 / 65%); }
-.guided-question__form > label { display: grid; gap: 0.7rem; color: rgb(255 255 255 / 72%); font-weight: 800; }
+.public-onboarding .nutrition-review-card { color: var(--fitician-ink); border-color: var(--fitician-line-strong); background: var(--fitician-surface); }
+.public-onboarding .nutrition-review-card span { color: var(--fitician-muted); }
+.guided-question__form > label { display: grid; gap: 0.7rem; color: var(--fitician-ink); font-weight: 800; }
 .guided-question__form input,
-.guided-question__form select { min-height: 4.2rem; padding: 0.8rem 1rem; border: 1px solid rgb(255 255 255 / 18%); border-radius: 1rem; color: #f4f1e9; background: rgb(255 255 255 / 7%); font: inherit; color-scheme: dark; }
+.guided-question__form select { min-height: 4.2rem; padding: 0.8rem 1rem; border: 1px solid var(--fitician-line-strong); border-radius: 1rem; color: var(--fitician-ink); background: var(--fitician-surface); font: inherit; color-scheme: var(--fitician-color-scheme); }
 .guided-body-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.8rem; }
-.guided-body-fields > label { display: grid; gap: 0.7rem; color: rgb(255 255 255 / 72%); font-weight: 800; }
-.guided-body-fields small { color: rgb(255 255 255 / 46%); font-size: 0.78rem; font-weight: 650; }
-.guided-body-confirmation { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; padding: 0.9rem 1rem; border: 1px solid var(--fitician-line-strong); border-radius: 1rem; color: #f4f1e9 !important; background: rgb(255 255 255 / 5%); }
+.guided-body-fields > label { display: grid; gap: 0.7rem; color: var(--fitician-ink); font-weight: 800; }
+.guided-body-fields small { color: var(--fitician-muted); font-size: 0.78rem; font-weight: 650; }
+.guided-body-confirmation { grid-column: 1 / -1; grid-template-columns: auto 1fr; align-items: center; padding: 0.9rem 1rem; border: 1px solid var(--fitician-line-strong); border-radius: 1rem; color: var(--fitician-ink) !important; background: var(--fitician-surface-subtle); }
 .guided-body-confirmation input { min-height: 1.1rem !important; width: 1.1rem; }
 .birth-date-picker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.8rem; padding: 0; border: 0; }
-.birth-date-picker legend { width: 100%; margin-bottom: 0.8rem; color: rgb(255 255 255 / 72%); font-weight: 800; }
-.birth-date-picker label { display: grid; gap: 0.45rem; color: rgb(255 255 255 / 60%); font-size: 0.82rem; }
+.birth-date-picker legend { width: 100%; margin-bottom: 0.8rem; color: var(--fitician-ink); font-weight: 800; }
+.birth-date-picker label { display: grid; gap: 0.45rem; color: var(--fitician-muted); font-size: 0.82rem; }
 .birth-date-picker__select,
 .birth-date-picker__select option {
-  color: #f4f1e9;
-  background-color: #1d2222;
+  color: var(--fitician-ink);
+  background-color: var(--fitician-surface-raised);
 }
-.birth-date-picker__select option:checked { color: #071313; background-color: var(--turquoise); }
+.birth-date-picker__select option:checked { color: var(--fitician-on-accent); background-color: var(--fitician-aqua); }
 .guided-choice-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -236,23 +236,23 @@
   align-items: center;
   justify-content: center;
   gap: 0.85rem;
-  border: 1px solid rgb(255 255 255 / 12%);
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 1.15rem;
-  color: #f4f1e9;
-  background: linear-gradient(145deg, rgb(255 255 255 / 7%) 0%, rgb(255 255 255 / 3%) 100%);
+  color: var(--fitician-ink);
+  background: linear-gradient(145deg, rgb(var(--fitician-highlight-rgb) / 4%) 0%, transparent 100%), var(--fitician-surface);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   font-weight: 800;
   cursor: pointer;
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.22s ease, background 0.22s ease, box-shadow 0.22s ease;
-  box-shadow: 0 4px 14px -2px rgb(0 0 0 / 25%);
+  box-shadow: var(--fitician-shadow-card);
 }
 
 .guided-choice-grid button:hover,
 .guided-choice-card:hover {
-  border-color: rgb(27 185 164 / 45%);
-  background: linear-gradient(145deg, rgb(255 255 255 / 11%) 0%, rgb(255 255 255 / 5%) 100%);
-  box-shadow: 0 8px 24px -4px rgb(0 0 0 / 35%), 0 0 16px -4px rgb(27 185 164 / 25%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-surface-interactive);
+  box-shadow: var(--fitician-shadow-soft);
 }
 @media (hover: hover) and (pointer: fine) {
   .guided-choice-grid button:hover,
@@ -261,10 +261,10 @@
 
 .guided-choice-grid button.is-selected,
 .guided-choice-card.is-selected {
-  border-color: var(--turquoise);
-  background: linear-gradient(145deg, rgb(27 185 164 / 22%) 0%, rgb(27 185 164 / 8%) 100%);
-  box-shadow: inset 0 0 0 1.5px var(--turquoise), 0 10px 24px -4px rgb(27 185 164 / 32%);
-  color: #ffffff;
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
+  box-shadow: inset 0 0 0 1.5px var(--fitician-accent-ink), var(--fitician-shadow-soft);
+  color: var(--fitician-ink);
 }
 
 .guided-choice-grid button:disabled,
@@ -302,11 +302,11 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, rgb(255 255 255 / 10%) 0%, rgb(255 255 255 / 4%) 100%);
-  border: 1px solid rgb(255 255 255 / 16%);
-  color: var(--turquoise);
+  background: var(--fitician-accent-surface);
+  border: 1px solid var(--fitician-accent-border);
+  color: var(--fitician-accent-ink);
   transition: all 0.22s ease;
-  box-shadow: 0 4px 10px rgb(0 0 0 / 20%);
+  box-shadow: var(--fitician-shadow-soft);
 }
 
 .guided-choice-card__icon svg {
@@ -315,18 +315,18 @@
 }
 
 .guided-choice-card:hover .guided-choice-card__icon {
-  border-color: rgb(27 185 164 / 50%);
-  background: linear-gradient(135deg, rgb(27 185 164 / 20%) 0%, rgb(255 255 255 / 6%) 100%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
 }
 @media (hover: hover) and (pointer: fine) {
   .guided-choice-card:hover .guided-choice-card__icon { transform: scale(1.08); }
 }
 
 .guided-choice-card.is-selected .guided-choice-card__icon {
-  background: linear-gradient(135deg, rgb(27 185 164 / 35%) 0%, rgb(27 185 164 / 15%) 100%);
-  border-color: var(--turquoise);
-  color: #ffffff;
-  box-shadow: 0 0 16px rgb(27 185 164 / 45%);
+  background: var(--fitician-aqua);
+  border-color: var(--fitician-aqua);
+  color: var(--fitician-on-accent);
+  box-shadow: var(--fitician-shadow-glow);
 }
 
 .guided-choice-card__label {
@@ -370,26 +370,27 @@
 
 .guided-choice-card__content strong {
   font-size: 1.05rem;
-  color: #f4f1e9;
+  color: var(--fitician-ink);
 }
 
 .guided-choice-card__content small {
   font-size: 0.82rem;
-  color: rgb(255 255 255 / 55%);
+  color: var(--fitician-muted);
   font-weight: 500;
   line-height: 1.4;
 }
 
 .guided-choice-card.is-selected .guided-choice-card__content small {
-  color: rgb(255 255 255 / 85%);
+  color: var(--fitician-ink);
 }
-.public-onboarding .profile-fieldset { border-color: rgb(255 255 255 / 11%); background: rgb(255 255 255 / 3%); }
+.public-onboarding .profile-fieldset { border-color: var(--fitician-line); background: var(--fitician-surface-subtle); }
 .public-onboarding .profile-field input,
 .public-onboarding .profile-field select,
-.public-onboarding .auth-form input { color: #f4f1e9; background: #1d2222; border-color: rgb(255 255 255 / 18%); color-scheme: dark; }
+.public-onboarding .profile-field textarea,
+.public-onboarding .auth-form input { color: var(--fitician-ink); background: var(--fitician-surface); border-color: var(--fitician-line-strong); color-scheme: var(--fitician-color-scheme); }
 .public-onboarding .profile-field label,
-.public-onboarding .profile-fieldset legend,
-.public-onboarding .auth-form label { color: #f4f1e9; }
+.public-onboarding .auth-form label { color: var(--fitician-ink); }
+.public-onboarding .profile-fieldset legend { color: var(--fitician-accent-ink); }
 .public-account-step {
   position: relative;
   isolation: isolate;
@@ -429,7 +430,8 @@
   overflow: hidden;
   border: 1px solid var(--fitician-line-strong);
   border-radius: var(--fitician-radius-xl);
-  background: linear-gradient(145deg, rgb(16 30 28 / 96%), rgb(5 11 12 / 98%));
+  color: var(--fitician-ink);
+  background: var(--fitician-surface);
   box-shadow: var(--fitician-shadow);
 }
 
@@ -451,8 +453,8 @@
 }
 
 .public-account-step__header > div { min-width: 0; }
-.public-account-step__header h1 { margin: 0.35rem 0 0.75rem; color: #f4f1e9; font-size: clamp(2.3rem, 6vw, 4.6rem); line-height: 0.98; }
-.public-account-step__header p:not(.eyebrow) { max-width: 38rem; margin: 0; color: rgb(255 255 255 / 64%); line-height: 1.9; }
+.public-account-step__header h1 { margin: 0.35rem 0 0.75rem; color: var(--fitician-ink); font-size: clamp(2.3rem, 6vw, 4.6rem); line-height: 0.98; }
+.public-account-step__header p:not(.eyebrow) { max-width: 38rem; margin: 0; color: var(--fitician-muted); line-height: 1.9; }
 .public-account-step__header > .text-button { flex: 0 0 auto; margin-block-start: 0.2rem; }
 
 .account-security-note {
@@ -460,10 +462,10 @@
   align-items: center;
   gap: 0.8rem;
   padding: 0.8rem 0.9rem;
-  border: 1px solid rgb(80 223 206 / 20%);
+  border: 1px solid var(--fitician-accent-border);
   border-radius: var(--fitician-radius-md);
   color: var(--fitician-ink);
-  background: rgb(80 223 206 / 6%);
+  background: var(--fitician-accent-surface);
 }
 
 .account-security-note__icon {
@@ -472,10 +474,10 @@
   flex: 0 0 2.4rem;
   display: grid;
   place-items: center;
-  border: 1px solid rgb(80 223 206 / 28%);
+  border: 1px solid var(--fitician-accent-border);
   border-radius: 0.75rem;
-  color: var(--fitician-aqua);
-  background: rgb(80 223 206 / 9%);
+  color: var(--fitician-accent-ink);
+  background: var(--fitician-surface);
 }
 
 .account-security-note__icon svg { width: 1.2rem; height: 1.2rem; }
@@ -491,7 +493,7 @@
   padding: 0.3rem;
   border: 1px solid var(--fitician-line);
   border-radius: var(--fitician-radius-md);
-  background: rgb(255 255 255 / 4%);
+  background: var(--fitician-surface-subtle);
 }
 
 .account-methods button {
@@ -506,8 +508,8 @@
   transition: color var(--fitician-duration-fast) ease, background var(--fitician-duration-fast) ease, box-shadow var(--fitician-duration-fast) ease;
 }
 
-.account-methods button:hover { color: var(--fitician-ink); background: rgb(255 255 255 / 7%); }
-.account-methods button[aria-selected="true"] { color: #071313; background: var(--fitician-aqua); box-shadow: var(--fitician-shadow-glow); }
+.account-methods button:hover { color: var(--fitician-ink); background: rgb(var(--fitician-highlight-rgb) / 7%); }
+.account-methods button[aria-selected="true"] { color: var(--fitician-on-accent); background: var(--fitician-aqua); box-shadow: var(--fitician-shadow-glow); }
 
 .account-provider-grid {
   display: grid;
@@ -523,13 +525,13 @@
   justify-content: space-between;
   gap: 0.8rem;
   padding: 0.7rem 0.85rem;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid var(--fitician-line-strong);
   border-radius: var(--fitician-radius-md);
   color: var(--fitician-ink);
-  background: rgb(255 255 255 / 5%);
+  background: var(--fitician-surface-subtle);
 }
 
-.account-provider--google { border-color: rgb(232 244 241 / 20%); }
+.account-provider--google { border-color: var(--fitician-line-strong); }
 .account-provider__identity { min-width: 0; display: inline-flex; align-items: center; gap: 0.6rem; font-weight: 800; }
 .account-provider__mark { width: 2rem; height: 2rem; display: grid; place-items: center; border-radius: 0.6rem; padding: 0.35rem; background: #fff; flex: 0 0 auto; }
 .account-provider--google .google-sign-in-slot { min-width: 15rem; min-height: 44px; flex: 1 1 15rem; display: flex; justify-content: flex-end; align-items: center; overflow: hidden; }
@@ -541,33 +543,33 @@
 }
 
 .account-provider--future span { font-weight: 800; }
-.account-provider--future small { color: var(--fitician-aqua); font-size: 0.72rem; font-weight: 750; }
+.account-provider--future small { color: var(--fitician-accent-ink); font-size: 0.72rem; font-weight: 750; }
 
 .account-divider { display: flex; align-items: center; gap: 1rem; margin-block: 0.25rem -0.1rem; color: var(--fitician-muted); font-size: 0.76rem; }
 .account-divider::before,
 .account-divider::after { height: 1px; flex: 1; content: ""; background: var(--fitician-line); }
 
-.account-auth-form { margin-block: 0; padding: 1.05rem; border: 1px solid rgb(255 255 255 / 9%); border-radius: var(--fitician-radius-lg); background: rgb(0 0 0 / 13%); }
-.account-auth-form input { min-height: 3.6rem; margin-block-end: 0.35rem; border-color: rgb(255 255 255 / 17%); border-radius: var(--fitician-radius-md); background: rgb(255 255 255 / 6%); }
-.account-auth-form input:hover { border-color: rgb(80 223 206 / 48%); }
+.account-auth-form { margin-block: 0; padding: 1.05rem; border: 1px solid var(--fitician-line); border-radius: var(--fitician-radius-lg); background: var(--fitician-surface-subtle); }
+.account-auth-form input { min-height: 3.6rem; margin-block-end: 0.35rem; border-color: var(--fitician-line-strong); border-radius: var(--fitician-radius-md); color: var(--fitician-ink); background: var(--fitician-surface); }
+.account-auth-form input:hover { border-color: var(--fitician-accent-ink); }
 .account-auth-form input:focus { border-color: var(--fitician-aqua); box-shadow: 0 0 0 4px rgb(80 223 206 / 12%); }
 .account-form-hint { margin: -0.15rem 0 0.25rem; color: var(--fitician-muted); font-size: 0.84rem; line-height: 1.7; }
 .account-phone-actions { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin-block: -0.1rem 0.15rem; }
 .account-phone-actions .text-button { padding: 0; color: var(--fitician-muted); font-size: 0.78rem; }
 .account-phone-actions .text-button:hover:not(:disabled) { color: var(--fitician-ink); }
 .account-mode-toggle { justify-self: center; margin-block-start: -0.25rem; color: var(--fitician-muted); }
-.account-mode-toggle:hover { color: var(--fitician-aqua); }
+.account-mode-toggle:hover { color: var(--fitician-accent-ink); }
 
 .public-account-step .primary-button {
   min-height: 3.6rem;
   margin-block-start: 0.35rem;
-  color: #071313;
+  color: var(--fitician-on-accent);
   background: var(--fitician-aqua);
   box-shadow: var(--fitician-shadow-glow);
 }
 
-.public-account-step .primary-button:hover:not(:disabled) { color: #071313; background: #7be9dc; box-shadow: 0 0.9rem 2.2rem rgb(80 223 206 / 28%); }
-.public-account-step .form-error { border-inline-start-color: var(--fitician-coral); color: #ffd4c9; background: rgb(246 120 89 / 10%); }
+.public-account-step .primary-button:hover:not(:disabled) { color: var(--fitician-on-accent); background: #7be9dc; box-shadow: 0 0.9rem 2.2rem rgb(80 223 206 / 28%); }
+.public-account-step .form-error { border-color: var(--fitician-danger-border); border-inline-start-color: var(--fitician-danger); color: var(--fitician-danger); background: var(--fitician-danger-surface); }
 
 @media (max-width: 650px) {
   .public-onboarding__stage { width: min(100% - 1.25rem, 68rem); }
@@ -617,18 +619,18 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid rgb(255 255 255 / 14%);
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 50%;
-  color: #f4f1e9;
-  background: rgb(255 255 255 / 5%);
+  color: var(--fitician-ink);
+  background: var(--fitician-surface);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .guided-back-button:hover,
 .guided-back-button:focus-visible {
-  border-color: #f4f1e9;
-  background: rgb(255 255 255 / 13%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
 }
 
 .guided-back-button svg {

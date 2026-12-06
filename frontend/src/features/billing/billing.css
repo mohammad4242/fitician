@@ -396,7 +396,7 @@
   height: 44px;
   border: 0;
   background: transparent;
-  color: #a7c3c0;
+  color: var(--fitician-muted);
   border-radius: 50%;
   font-size: 1.35rem;
   cursor: pointer;
@@ -404,8 +404,8 @@
 
 .fitician-plan-picker__close:hover,
 .fitician-plan-picker__close:focus-visible {
-  background: rgb(146 222 213 / 12%);
-  color: #e2fbf8;
+  background: var(--fitician-accent-surface);
+  color: var(--fitician-ink);
 }
 
 @keyframes fitician-picker-in {

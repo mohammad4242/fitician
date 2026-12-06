@@ -2,23 +2,24 @@
 @import "./styles/primitives.css";
 
 :root {
-  --petrol-950: var(--fitician-petrol);
-  --petrol-900: var(--fitician-teal);
+  --petrol-950: #091817;
+  --petrol-900: #0e201e;
   --petrol-800: #173d3b;
-  --mist-100: #eaf4f1;
-  --mist-50: #f7fbf9;
-  --paper: #ffffff;
-  --turquoise: var(--fitician-aqua);
-  --turquoise-dark: #1cae9d;
+  --mist-100: var(--fitician-surface-subtle);
+  --mist-50: var(--fitician-canvas);
+  --paper: var(--fitician-surface);
+  --turquoise: var(--fitician-accent-ink);
+  --turquoise-dark: var(--fitician-accent-ink);
+  --turquoise-light: var(--fitician-accent-ink);
   --persimmon: var(--fitician-coral);
-  --saffron: #f4b942;
-  --ink: #102422;
-  --muted: #607571;
-  --line: #d4e4df;
-  --danger: #a13f32;
+  --saffron: var(--fitician-amber);
+  --ink: var(--fitician-ink);
+  --muted: var(--fitician-muted);
+  --line: var(--fitician-line);
+  --danger: var(--fitician-danger);
   font-family: "Vazirmatn Variable", Tahoma, sans-serif;
-  color: var(--ink);
-  background: var(--mist-50);
+  color: var(--fitician-ink);
+  background: var(--fitician-canvas);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -79,6 +80,12 @@ textarea {
   max-width: 100%;
 }
 
+input::placeholder,
+textarea::placeholder {
+  color: var(--fitician-placeholder);
+  opacity: 1;
+}
+
 button,
 a {
   -webkit-tap-highlight-color: transparent;
@@ -134,7 +141,7 @@ canvas {
   justify-content: space-between;
   overflow: hidden;
   padding: clamp(2rem, 4vw, 4.5rem);
-  color: var(--paper);
+  color: #f4faf8;
   background: var(--petrol-900);
   isolation: isolate;
 }
@@ -410,7 +417,7 @@ html[dir="rtl"] .welcome-card h1 {
 .form-heading h2,
 .next-step-card h2 {
   margin: 0;
-  color: var(--petrol-950);
+  color: var(--fitician-ink);
   font-size: clamp(2rem, 4vw, 3.15rem);
   font-weight: 820;
   letter-spacing: -0.05em;
@@ -546,8 +553,8 @@ html[dir="rtl"] .next-step-card h2 {
   padding-inline: 1.2rem;
   border: 0;
   border-radius: 0.9rem 0.9rem 0.2rem 0.9rem;
-  color: var(--fitician-ink);
-  background: var(--petrol-900);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
   box-shadow: 0 0.8rem 2rem rgb(var(--fitician-shadow-rgb) / calc(16% * var(--fitician-shadow-strength)));
   font-weight: 800;
   cursor: pointer;
@@ -559,7 +566,7 @@ html[dir="rtl"] .next-step-card h2 {
 
 @media (hover: hover) and (pointer: fine) {
   .primary-button:hover:not(:disabled) {
-    background: var(--petrol-800);
+    background: #61e5d5;
     box-shadow: 0 1rem 2.4rem rgb(var(--fitician-shadow-rgb) / calc(22% * var(--fitician-shadow-strength)));
     transform: translateY(-1px);
   }
@@ -584,20 +591,24 @@ html[dir="ltr"] .primary-button span:last-child {
 .form-error {
   margin: 0.4rem 0;
   padding: 0.85rem 1rem;
-  border-inline-start: 4px solid var(--persimmon);
+  border: 1px solid var(--fitician-danger-border);
+  border-inline-start: 4px solid var(--fitician-danger);
   border-radius: 0.6rem;
-  color: var(--danger);
-  background: var(--fitician-palette-surface, #fff0ec);
+  color: var(--fitician-danger);
+  background: var(--fitician-danger-surface);
+  font-weight: 650;
   line-height: 1.6;
 }
 
 .form-success {
   margin: 2rem 0 1.5rem;
   padding: 1rem;
-  border-inline-start: 4px solid var(--fitician-aqua);
+  border: 1px solid var(--fitician-success-border);
+  border-inline-start: 4px solid var(--fitician-success);
   border-radius: 0.6rem;
-  color: var(--fitician-ink);
-  background: rgb(80 223 206 / 10%);
+  color: var(--fitician-success);
+  background: var(--fitician-success-surface);
+  font-weight: 700;
   line-height: 1.8;
 }
 
@@ -703,8 +714,8 @@ html[dir="ltr"] .primary-button span:last-child {
   padding-inline: 1.4rem;
   border: 0;
   border-radius: 0.8rem;
-  color: var(--fitician-ink);
-  background: var(--petrol-900);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
   font-weight: 800;
   cursor: pointer;
 }
@@ -755,7 +766,7 @@ html[dir="ltr"] .primary-button span:last-child {
   justify-content: space-between;
   padding: clamp(2rem, 5vw, 4.5rem);
   border-radius: 2rem 2rem 0.45rem 2rem;
-  color: var(--paper);
+  color: #f4faf8;
   background: var(--petrol-900);
   box-shadow: 0 1.5rem 4rem rgb(18 51 50 / 16%);
   animation: rise-in 500ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -819,8 +830,8 @@ html[dir="ltr"] .primary-button span:last-child {
   display: grid;
   place-items: center;
   border-radius: 1rem 1rem 0.2rem;
-  color: var(--petrol-900);
-  background: var(--saffron);
+  color: #091817;
+  background: #f2b85b;
   font-size: 1.4rem;
   font-weight: 900;
 }
@@ -909,8 +920,8 @@ html[dir="ltr"] .primary-button span:last-child {
   inset-inline-end: 1.25rem;
   padding: 0.45rem 0.75rem;
   border-radius: 99rem;
-  color: var(--petrol-900);
-  background: var(--saffron);
+  color: #091817;
+  background: #f2b85b;
   font-size: 0.7rem;
   font-weight: 850;
 }
@@ -1572,4 +1583,4 @@ html[dir="ltr"] .primary-button span:last-child {
 }
 
 html.fitician-app, .fitician-app body { color: var(--fitician-ink); background-color: var(--fitician-canvas); }
-[data-fitician-theme="light"] { --petrol-800: var(--fitician-surface-raised); --mist-100: var(--fitician-surface-subtle); --mist-50: var(--fitician-canvas); --turquoise: var(--fitician-accent-ink); --turquoise-dark: var(--fitician-accent-ink); --ink: var(--fitician-ink); --muted: var(--fitician-muted); --line: var(--fitician-line); --danger: var(--fitician-danger); }
+[data-fitician-theme="light"] { --petrol-800: #173d3b; --mist-100: var(--fitician-surface-subtle); --mist-50: var(--fitician-canvas); --turquoise: var(--fitician-accent-ink); --turquoise-dark: var(--fitician-accent-ink); --turquoise-light: var(--fitician-accent-ink); --saffron: var(--fitician-amber); --persimmon: var(--fitician-danger); --ink: var(--fitician-ink); --muted: var(--fitician-muted); --line: var(--fitician-line); --danger: var(--fitician-danger); }

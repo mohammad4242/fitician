@@ -2043,10 +2043,10 @@ html[dir="rtl"] :is(.body-photo-wizard h1, .body-photo-wizard h2, .body-progress
   place-items: center;
   width: 1.45rem;
   height: 1.45rem;
-  border: 1px solid rgb(80 223 206 / 28%);
+  border: 1px solid var(--fitician-accent-border);
   border-radius: .45rem;
   color: var(--fitician-accent-ink);
-  background: linear-gradient(135deg, rgb(80 223 206 / 15%), rgb(80 223 206 / 4%));
+  background: var(--fitician-accent-surface);
   box-shadow: 0 1px 3px rgb(var(--fitician-shadow-rgb) / calc(12% * var(--fitician-shadow-strength)));
   flex-shrink: 0;
 }
@@ -2603,7 +2603,7 @@ html[dir="rtl"] :is(.body-photo-wizard h1, .body-photo-wizard h2, .body-progress
 }
 
 .fitician-score-ring-card__track {
-  stroke: var(--fitician-palette-muted, rgb(255 255 255 / 8%));
+  stroke: rgb(var(--fitician-highlight-rgb) / 10%);
 }
 
 .fitician-score-ring-card__fill {

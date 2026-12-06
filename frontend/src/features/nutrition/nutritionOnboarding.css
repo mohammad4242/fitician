@@ -34,10 +34,10 @@
   gap: 0.4rem;
   max-width: 100%;
   padding: 0.35rem 0.45rem 0.35rem 0.7rem;
-  border: 1px solid rgb(80 223 206 / 40%);
+  border: 1px solid var(--fitician-accent-border);
   border-radius: 999px;
   color: var(--fitician-ink);
-  background: rgb(80 223 206 / 10%);
+  background: var(--fitician-accent-surface);
 }
 
 .catalogue-target-picker__chip-text {
@@ -58,10 +58,10 @@
 .catalogue-target-picker__type-badge {
   flex: 0 0 auto;
   padding: 0.12rem 0.35rem;
-  border: 1px solid rgb(245 158 11 / 30%);
+  border: 1px solid var(--fitician-warning-border);
   border-radius: 999px;
-  color: var(--fitician-palette-amber, #fbbf24);
-  background: rgb(245 158 11 / 10%);
+  color: var(--fitician-amber);
+  background: var(--fitician-warning-surface);
   font-size: 0.62rem;
   font-weight: 750;
   white-space: nowrap;
@@ -102,9 +102,14 @@
   border: 1px solid var(--fitician-line-strong);
   border-radius: 0.8rem;
   color: var(--fitician-ink);
-  background: var(--fitician-canvas);
+  background: var(--fitician-surface);
   font: inherit;
   font-size: 0.9rem;
+}
+
+.catalogue-target-picker__input::placeholder {
+  color: var(--fitician-placeholder);
+  opacity: 1;
 }
 
 .catalogue-target-picker__input:focus-visible {
@@ -153,8 +158,8 @@
 .catalogue-target-picker__option:hover,
 .catalogue-target-picker__option.is-active,
 .catalogue-target-picker__option.is-selected {
-  border-color: rgb(80 223 206 / 32%);
-  background: rgb(80 223 206 / 10%);
+  border-color: var(--fitician-accent-border);
+  background: var(--fitician-accent-surface);
 }
 
 .catalogue-target-picker__option > img {
@@ -199,7 +204,7 @@
 }
 
 .catalogue-target-picker__state--error {
-  color: var(--fitician-palette-ink, #fecaca);
+  color: var(--fitician-danger);
 }
 
 .catalogue-target-picker__state button {
@@ -238,18 +243,18 @@
   align-items: start !important;
   gap: 0.75rem !important;
   padding: 0.85rem 0.95rem;
-  border: 1px solid var(--fitician-palette-line, rgb(255 255 255 / 14%));
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 1rem;
-  color: var(--fitician-palette-ink, #f4f1e9);
-  background: rgb(var(--fitician-highlight-rgb) / 5%);
+  color: var(--fitician-ink);
+  background: var(--fitician-surface);
   line-height: 1.65;
   cursor: pointer;
 }
 
 .nutrition-option:has(input:checked) {
-  border-color: var(--turquoise);
-  background: rgb(27 185 164 / 17%);
-  box-shadow: inset 0 0 0 1px rgb(27 185 164 / 22%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
+  box-shadow: inset 0 0 0 1px var(--fitician-accent-border);
 }
 
 .nutrition-option input[type="checkbox"] {
@@ -258,7 +263,7 @@
   min-height: 1.25rem;
   margin: 0.15rem 0 0;
   padding: 0;
-  accent-color: var(--turquoise);
+  accent-color: var(--fitician-accent-ink);
 }
 
 .nutrition-allergy-fields {
@@ -318,18 +323,18 @@
   align-items: center;
   justify-content: center;
   padding: 0;
-  border: 1px solid var(--fitician-palette-line, rgb(255 255 255 / 14%));
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 50%;
-  color: var(--fitician-palette-ink, #f4f1e9);
-  background: rgb(var(--fitician-highlight-rgb) / 5%);
+  color: var(--fitician-ink);
+  background: var(--fitician-surface);
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .guided-back-button:hover,
 .guided-back-button:focus-visible {
-  border-color: var(--fitician-palette-line, #f4f1e9);
-  background: rgb(var(--fitician-highlight-rgb) / 13%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
 }
 
 .guided-back-button svg {
@@ -413,15 +418,15 @@
 }
 
 .nutrition-rate-mode-option.is-selected {
-  border-color: var(--fitician-aqua);
-  background: rgb(80 223 206 / 9%);
-  box-shadow: inset 0 0 0 1px rgb(80 223 206 / 10%);
+  border-color: var(--fitician-accent-ink);
+  background: var(--fitician-accent-surface);
+  box-shadow: inset 0 0 0 1px var(--fitician-accent-border);
 }
 
 .nutrition-rate-mode-option.is-selected.is-override {
-  border-color: #f59e0b;
-  background: rgb(245 158 11 / 9%);
-  box-shadow: inset 0 0 0 1px rgb(245 158 11 / 10%);
+  border-color: var(--fitician-amber);
+  background: var(--fitician-warning-surface);
+  box-shadow: inset 0 0 0 1px var(--fitician-warning-border);
 }
 
 .nutrition-rate-mode-option__head {
@@ -613,10 +618,10 @@
   align-items: flex-start;
   gap: 0.5rem;
   padding: 0.55rem 0.7rem;
-  border: 1px solid rgb(245 158 11 / 28%);
+  border: 1px solid var(--fitician-warning-border);
   border-radius: 0.65rem;
-  color: var(--fitician-palette-amber, #fbbf24);
-  background: rgb(245 158 11 / 10%);
+  color: var(--fitician-amber);
+  background: var(--fitician-warning-surface);
   font-size: 0.72rem;
   line-height: 1.5;
 }
@@ -632,12 +637,12 @@
 }
 
 .nutrition-rate-override-notice small {
-  color: var(--fitician-palette-danger, rgb(255 215 152 / 80%));
+  color: var(--fitician-ink);
   font-size: 0.68rem;
 }
 
 .nutrition-rate-safe-notice {
-  color: var(--fitician-palette-danger, #f87171);
+  color: var(--fitician-danger);
   font-size: 0.72rem;
   line-height: 1.45;
 }

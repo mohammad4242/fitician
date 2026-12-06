@@ -369,7 +369,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .weekly-plan__days { display: grid; grid-template-columns: repeat(7, minmax(5rem, 1fr)); gap: .45rem; overflow-x: auto; padding-bottom: .7rem; }
 .weekly-plan__days button { min-width: 5rem; padding: .9rem .5rem; color: var(--fitician-palette-muted, rgb(234 244 241 / 72%)); border: 1px solid var(--fitician-palette-line, rgb(234 244 241 / 10%)); border-radius: 1rem; background: var(--fitician-palette-surface-translucent, rgb(9 54 51 / 55%)); cursor: pointer; }
 .weekly-plan__days button span, .weekly-plan__days button small { display: block; }
-.weekly-plan__days button small { margin-top: .3rem; opacity: .62; }
+.weekly-plan__days button small { margin-top: .3rem; opacity: .88; }
 .weekly-plan__days button.is-selected { color: var(--fitician-on-accent); border-color: var(--fitician-aqua); background: var(--fitician-aqua); transform: translateY(-.2rem); }
 .weekly-plan__days button:focus-visible { outline: .2rem solid var(--fitician-palette-line, #fff); outline-offset: .15rem; }
 .weekly-plan__meals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; margin-top: .8rem; }
@@ -741,7 +741,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .nutrition-photo-estimate-badge { padding: .4rem .55rem; border-radius: 2rem; color: var(--fitician-accent-ink); background: rgb(80 223 206 / 10%); font-size: .65rem; }
 .nutrition-photo-stage { position: relative; overflow: hidden; min-height: 14rem; display: grid; place-items: center; border: 1px solid var(--fitician-line); border-radius: var(--fitician-radius-md); background: linear-gradient(145deg, rgb(80 223 206 / 7%), transparent), var(--fitician-canvas); }
 .nutrition-photo-stage > div { display: grid; justify-items: center; gap: .4rem; color: var(--fitician-muted); font-size: .75rem; }
-.nutrition-photo-stage > div svg { width: 2.25rem; height: 2.25rem; color: var(--fitician-aqua); }
+.nutrition-photo-stage > div svg { width: 2.25rem; height: 2.25rem; color: var(--fitician-accent-ink); }
 .nutrition-photo-stage img { width: 100%; height: 100%; min-height: 14rem; max-height: 24rem; object-fit: cover; }
 .nutrition-photo-stage__busy { position: absolute; inset: 0; display: grid; place-items: center; color: var(--fitician-ink); background: rgb(2 10 10 / 72%); font-size: .8rem; font-weight: 850; }
 .nutrition-photo-disclosure { margin: .65rem 0; color: var(--fitician-muted); font-size: .68rem; line-height: 1.6; }
@@ -1048,7 +1048,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .nutrition-labs-hero__content > div:first-child { min-width: 0; }
 .nutrition-labs-page .nutrition-eyebrow { display: inline-flex; align-items: center; gap: .4rem; margin: 0; color: var(--fitician-accent-ink); font-size: .68rem; font-weight: 850; letter-spacing: .05em; }
 .nutrition-labs-hero h1 { display: flex; align-items: center; gap: .7rem; max-width: none; margin: .55rem 0 .75rem; color: var(--fitician-ink); font-size: clamp(2rem, 7vw, 4.1rem); }
-.nutrition-labs-title-icon { width: 3.2rem; height: 3.2rem; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid rgb(80 223 206 / 30%); border-radius: 1rem; color: var(--fitician-accent-ink); background: linear-gradient(145deg, rgb(80 223 206 / 17%), rgb(80 223 206 / 4%)); box-shadow: 0 .8rem 2rem rgb(80 223 206 / 8%); }
+.nutrition-labs-title-icon { width: 3.2rem; height: 3.2rem; display: grid; place-items: center; flex: 0 0 auto; border: 1px solid var(--fitician-accent-border); border-radius: 1rem; color: var(--fitician-accent-ink); background: var(--fitician-accent-surface); box-shadow: var(--fitician-shadow-soft); }
 .nutrition-labs-hero__content p:last-child { max-width: 43rem; margin: 0; color: var(--fitician-muted); font-size: .86rem; line-height: 1.9; }
 .nutrition-labs-hero__count { min-width: 5.6rem; display: grid; gap: .1rem; padding: .85rem .95rem; border-inline-start: 1px solid var(--fitician-line); }
 .nutrition-labs-hero__count strong { color: var(--fitician-accent-ink); font: 800 1.65rem/1 "Sora Variable", sans-serif; }
@@ -2607,7 +2607,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
   color: var(--fitician-palette-muted, rgb(234 244 241 / 70%));
 }
 .supplement-status--completed i {
-  background: var(--fitician-palette-surface, rgb(234 244 241 / 50%));
+  background: var(--fitician-muted);
 }
 
 .supplement-status--discontinued {
@@ -2806,7 +2806,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
   column-gap: .55rem;
   min-height: 3.25rem;
 }
-.nutrition-tool-link > svg { grid-row: span 2; align-self: center; width: 1.15rem; color: var(--fitician-aqua); }
+.nutrition-tool-link > svg { grid-row: span 2; align-self: center; width: 1.15rem; color: var(--fitician-accent-ink); }
 .nutrition-tool-link:not(.nutrition-tool-link--primary) > svg { color: var(--fitician-amber); }
 .nutrition-calorie-card .nutrition-calorie-over-goal { color: var(--fitician-amber); }
 .nutrition-today-panel .nutrition-calorie-card::before { content: none; }

@@ -410,19 +410,19 @@
 }
 
 .food-price-ticket.is-researching {
-  color: #ffe6b4;
-  border: 1px solid rgb(255 215 152 / 35%);
-  background: rgb(255 215 152 / 9%);
+  color: var(--fitician-palette-amber, #ffe6b4);
+  border: 1px solid var(--fitician-warning-border);
+  background: var(--fitician-warning-surface);
 }
 
 .food-price-ticket.is-error {
-  border-color: rgb(255 107 107 / 38%);
-  background: rgb(255 107 107 / 8%);
+  border-color: var(--fitician-danger-border);
+  background: var(--fitician-danger-surface);
 }
 
 .food-price-ticket__error {
   grid-column: 1 / -1;
-  color: var(--fitician-palette-ink, #ffd5d5);
+  color: var(--fitician-palette-danger, #ffd5d5);
   line-height: 1.6;
 }
 

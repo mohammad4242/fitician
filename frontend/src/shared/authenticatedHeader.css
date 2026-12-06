@@ -19,8 +19,8 @@
 }
 
 .authenticated-nav a[aria-current="page"] {
-  color: var(--fitician-ink);
-  background: var(--petrol-900);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
 }
 
 .member-menu-wrap { position: relative; }
@@ -123,7 +123,7 @@
 }
 
 .member-menu small {
-  color: var(--turquoise-light);
+  color: var(--fitician-accent-ink);
   font-size: 0.68rem;
 }
 
@@ -141,8 +141,9 @@
 
 .member-menu .member-menu__logout {
   margin-top: 0;
-  color: var(--fitician-palette-danger, #ffb2a0);
-  background: rgb(255 178 160 / 6%);
+  color: var(--fitician-danger);
+  background: var(--fitician-danger-surface);
+  border-color: var(--fitician-danger-border);
 }
 
 .authenticated-header__error {

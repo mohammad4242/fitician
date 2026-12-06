@@ -226,8 +226,8 @@ html[dir="rtl"] .exercise-catalog-hero h1 {
 }
 
 .catalog-content-switcher button.is-active {
-  color: var(--fitician-ink);
-  background: var(--petrol-900);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
 }
 
 .region-selector {
@@ -318,9 +318,9 @@ html[dir="rtl"] .exercise-catalog-hero h1 {
 .region-button.is-active,
 .muscle-button.is-active,
 .focus-button.is-active {
-  border-color: var(--petrol-900);
-  color: var(--fitician-ink);
-  background: var(--petrol-900);
+  border-color: var(--fitician-aqua);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
 }
 
 .region-button.is-active::after,
@@ -346,7 +346,8 @@ html[dir="rtl"] .exercise-catalog-hero h1 {
 .region-button.is-active small,
 .muscle-button.is-active small,
 .focus-button.is-active small {
-  color: var(--fitician-palette-muted, rgb(255 255 255 / 58%));
+  color: var(--fitician-on-accent);
+  opacity: 0.88;
 }
 
 .exercise-filters {
@@ -854,7 +855,7 @@ html[dir="ltr"] .exercise-card__link span {
 .exercise-media-carousel__indicator {
   display: block;
   padding: 0.45rem 1rem 0.2rem;
-  color: rgb(255 255 255 / 62%);
+  color: var(--fitician-muted);
   font-size: 0.72rem;
   font-variant-numeric: tabular-nums;
   text-align: center;
@@ -863,7 +864,7 @@ html[dir="ltr"] .exercise-card__link span {
 .exercise-detail-media small {
   display: block;
   padding: 0.75rem 1rem;
-  color: rgb(255 255 255 / 58%);
+  color: var(--fitician-muted);
   font-size: 0.66rem;
 }
 
@@ -871,17 +872,17 @@ html[dir="ltr"] .exercise-card__link span {
   display: grid;
   gap: 0.35rem;
   padding: 0.75rem 1rem;
-  color: rgb(255 255 255 / 72%);
+  color: var(--fitician-ink);
   font-size: 0.8rem;
   font-weight: 750;
 }
 
 .exercise-detail-media__selector select {
   min-height: 2.5rem;
-  border: 1px solid rgb(255 255 255 / 22%);
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 0.65rem;
-  color: var(--paper);
-  background: var(--petrol-900);
+  color: var(--fitician-ink);
+  background: var(--fitician-surface-subtle);
 }
 
 .exercise-media-presentation-toggle {
@@ -894,10 +895,10 @@ html[dir="ltr"] .exercise-card__link span {
 .exercise-media-presentation-toggle button {
   width: 3rem;
   height: 3rem;
-  border: 1px solid rgb(255 255 255 / 22%);
+  border: 1px solid var(--fitician-line-strong);
   border-radius: 50%;
-  color: rgb(255 255 255 / 78%);
-  background: rgb(255 255 255 / 8%);
+  color: var(--fitician-ink);
+  background: var(--fitician-surface-subtle);
   font-size: 1.35rem;
   cursor: pointer;
 }
@@ -915,7 +916,7 @@ html[dir="ltr"] .exercise-card__link span {
 
 .exercise-media-presentation-error {
   margin: 0.35rem 1rem 0;
-  color: #ffb3a2;
+  color: var(--fitician-danger);
   font-size: 0.78rem;
   text-align: center;
 }
@@ -990,9 +991,9 @@ html[dir="rtl"] .exercise-detail-heading h1 {
 }
 
 .exercise-safety {
-  border-color: rgb(244 185 66 / 55%);
+  border-color: var(--fitician-warning-border);
   border-radius: 2rem 2rem 0.45rem;
-  background: var(--fitician-palette-surface, #fffbef);
+  background: var(--fitician-warning-surface);
 }
 
 .exercise-detail-section-heading {
@@ -1007,19 +1008,19 @@ html[dir="rtl"] .exercise-detail-heading h1 {
   display: grid;
   place-items: center;
   border-radius: 50% 50% 0.2rem 50%;
-  color: var(--fitician-ink);
-  background: var(--turquoise-dark);
+  color: var(--fitician-on-accent);
+  background: var(--fitician-aqua);
   font-weight: 900;
 }
 
 .exercise-safety .exercise-detail-section-heading span {
-  color: var(--petrol-950);
-  background: var(--saffron);
+  color: #091817;
+  background: #f2b85b;
 }
 
 .exercise-detail-section-heading h2 {
   margin: 0;
-  color: var(--petrol-950);
+  color: var(--fitician-ink);
   font-size: clamp(1.3rem, 2.5vw, 2rem);
 }
 
@@ -1133,7 +1134,7 @@ html[dir="ltr"] .exercise-detail-back span {
   overflow: hidden;
   padding: clamp(2rem, 5vw, 4rem);
   border-radius: 2rem 0.5rem 2rem 2rem;
-  color: var(--fitician-ink);
+  color: #f4faf8;
   background: var(--petrol-800);
   text-decoration: none;
   box-shadow: 0 1.2rem 3rem rgb(var(--fitician-shadow-rgb) / calc(12% * var(--fitician-shadow-strength)));
@@ -1158,7 +1159,7 @@ html[dir="rtl"] .catalog-dashboard-card__copy h2 {
 .catalog-dashboard-card__copy > p:last-child {
   max-width: 44rem;
   margin-block-start: 0.9rem;
-  color: var(--fitician-palette-muted, rgb(255 255 255 / 68%));
+  color: rgb(244 250 248 / 82%);
   line-height: 1.8;
 }
 
@@ -1438,11 +1439,23 @@ html[dir="rtl"] .catalog-dashboard-card__copy h2 {
 .catalog-special-filters button.is-active,
 .region-button.is-active,
 .muscle-button.is-active,
+.focus-button.is-active,
 .region-button[aria-pressed="true"],
-.muscle-button[aria-pressed="true"] {
+.muscle-button[aria-pressed="true"],
+.focus-button[aria-pressed="true"] {
   border-color: var(--fitician-aqua);
   color: var(--fitician-on-accent);
   background: var(--fitician-aqua);
+}
+
+.region-button.is-active small,
+.muscle-button.is-active small,
+.focus-button.is-active small,
+.region-button[aria-pressed="true"] small,
+.muscle-button[aria-pressed="true"] small,
+.focus-button[aria-pressed="true"] small {
+  color: var(--fitician-on-accent);
+  opacity: 0.88;
 }
 
 .region-button small,
