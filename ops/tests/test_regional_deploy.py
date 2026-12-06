@@ -1218,16 +1218,31 @@ fi
         self.assertIn("--require-full", workflow)
         self.assertIn("ops/check-component-release.py", workflow)
         self.assertIn("frontend-full", workflow)
-        self.assertIn("--recheck-current-main", workflow)
         self.assertIn("--auto-agent", workflow)
+
+        # Ordering only has meaning within a job. The separate verifier job
+        # can use SSH without the automatic gate because it is manual-only.
+        jobs = workflow.split("\njobs:\n", 1)[1]
+        deploy = jobs.split("\n  deploy:\n", 1)[1].split(
+            "\n  deploy-debug-runtime:\n", 1
+        )[0]
         self.assertLess(
-            workflow.index("--recheck-current-main"),
-            workflow.index("uses: webfactory/ssh-agent"),
+            deploy.index("--recheck-current-main"),
+            deploy.index("uses: webfactory/ssh-agent"),
         )
         self.assertGreater(
-            workflow.index("VPS_HOST: ${{ secrets.VPS_HOST }}"),
-            workflow.index("--recheck-current-main"),
+            deploy.index("VPS_HOST: ${{ secrets.VPS_HOST }}"),
+            deploy.index("--recheck-current-main"),
         )
+
+        verifier = jobs.split("\n  deploy-google-verifier:\n", 1)[1].split(
+            "\n  deploy:\n", 1
+        )[0]
+        guard = verifier.split("    if: >-\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch'", guard)
+        self.assertNotIn("'workflow_run'", guard)
+        self.assertIn("needs.verify-release.result == 'success'", guard)
+        self.assertIn("needs['owner-approval'].result == 'success'", guard)
 
 
 if __name__ == "__main__":
