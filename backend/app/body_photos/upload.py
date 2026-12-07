@@ -22,12 +22,18 @@ async def bounded_photo_upload(request: Request, max_bytes: int) -> AsyncIterato
         if declared_size < 0:
             raise HTTPException(400, detail={"code": "BAD_REQUEST"})
         if declared_size > limit:
-            raise HTTPException(413, detail={"code": "invalid_file_size"})
+            raise HTTPException(
+                413,
+                detail={"code": "invalid_file_size", "max_bytes": max_bytes},
+            )
 
     content = bytearray()
     async for chunk in request.stream():
         if len(content) + len(chunk) > limit:
-            raise HTTPException(413, detail={"code": "invalid_file_size"})
+            raise HTTPException(
+                413,
+                detail={"code": "invalid_file_size", "max_bytes": max_bytes},
+            )
         content.extend(chunk)
 
     async def receive() -> Message:

@@ -858,6 +858,13 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
     text("وضعیت تحلیل معتبر نیست", "Body analysis state is invalid"),
     text("وضعیت تحلیل بدن اجازه این عملیات را نمی‌دهد.", "The body analysis is not in a state that allows this operation."),
   ),
+  BODY_ANALYSIS_RETRY_LIMIT_REACHED: entry(
+    text("سقف تلاش دوباره پر شد", "Retry limit reached"),
+    text(
+      "سقف تلاش دوباره برای همین عکس‌ها پر شده است. برای تحلیل تازه، عکس جدید ثبت کنید.",
+      "The retry limit for these photos has been reached. Upload new photos for a fresh analysis.",
+    ),
+  ),
   MEASUREMENT_CONFIRMATION_REQUIRED: entry(
     text("تأیید اندازه‌گیری لازم است", "Measurement confirmation required"),
     text("تأیید کن که اندازه‌های فعلی برای همین اسکن هستن.", "Confirm that the current measurements represent this scan."),

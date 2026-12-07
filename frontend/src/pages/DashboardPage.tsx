@@ -8,12 +8,13 @@ import {
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
 import { dailyNutritionGoals, recordedNutritionCalories } from "@fitician/core/nutrition";
 import type { ProgramTimelineToday, TimelineWorkoutSession, WorkoutTimelineState } from "@fitician/core/program-timeline";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
 
 import bodyAnalysisImage from "../assets/landing/body.webp";
 import foodAnalysisImage from "../assets/landing/food.webp";
+import { resolveSharedWorkoutGenerationFeedback, type WorkoutGenerationAction } from "@fitician/core/workouts";
 import { useAuth } from "../features/auth/AuthContext";
 import { useEntitlements } from "../features/entitlements/EntitlementContext";
 import { ExerciseMedia } from "../features/exercises/ExerciseMedia";
@@ -22,7 +23,9 @@ import type { DailyTrackingSummary, NutritionEstimate, WeeklyPlan } from "../fea
 import { getProgramTimelineToday } from "../features/programTimeline/api";
 import { useProfile } from "../features/profile/ProfileContext";
 import { generateWorkoutPlan, getActiveWorkoutPlan } from "../features/workouts/api";
+import { WorkoutGenerationNotice } from "../features/workouts/WorkoutGenerationNotice";
 import type { WorkoutPlan } from "../features/workouts/types";
+import "../features/workouts/workoutPlan.css";
 import { AppErrorNotice } from "../shared/AppErrorNotice";
 import { ProgressRing } from "../shared/ProgressRing";
 import "./dashboard.css";
@@ -40,9 +43,10 @@ export function DashboardPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const { profile, productMode } = useProfile();
+  const { profile, productMode, retryProfile } = useProfile();
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const fullNutritionAccess = user?.is_admin === true || hasEntitlement("nutrition.plan.generate");
+  const fullTrainingAccess = user?.is_admin === true || hasEntitlement("training.plan.generate");
 
   const hasTraining = productMode === undefined || productMode === "training" || productMode === "both";
   const hasNutrition = productMode === "nutrition" || productMode === "both";
@@ -50,7 +54,9 @@ export function DashboardPage() {
   const [plan, setPlan] = useState<WorkoutPlan | null>(null);
   const [planError, setPlanError] = useState<unknown | null>(null);
   const [generating, setGenerating] = useState(false);
+  const generationLockRef = useRef(false);
   const [generationError, setGenerationError] = useState<unknown | null>(null);
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const [nutritionState, setNutritionState] = useState<NutritionState>("loading");
   const [nutritionPlan, setNutritionPlan] = useState<WeeklyPlan | null>(null);
   const [nutritionEstimate, setNutritionEstimate] = useState<NutritionEstimate | null>(null);
@@ -148,19 +154,111 @@ export function DashboardPage() {
     return () => { active = false; };
   }, [currentDate, hasNutrition, retryAttempt]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  const english = i18n.resolvedLanguage === "en";
+  const workoutFeedback = useMemo(
+    () => resolveSharedWorkoutGenerationFeedback({
+      error: generationError,
+      hasFullAccess: fullTrainingAccess,
+      isOffline,
+      locale: english ? "en" : "fa",
+    }),
+    [english, fullTrainingAccess, generationError, isOffline],
+  );
+
   if (user === null) return null;
 
   function startWorkout() {
-    if (entitlementsLoading) return;
+    if (entitlementsLoading || generating || generationLockRef.current) return;
+    if (isOffline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      setIsOffline(true);
+      setGenerationError(null);
+      return;
+    }
+    generationLockRef.current = true;
     setGenerating(true);
     setGenerationError(null);
-    void generateWorkoutPlan()
-      .then(() => navigate("/workout-plan"))
+    void Promise.resolve(generateWorkoutPlan())
+      .then((result) => {
+        if (result?.plan != null) {
+          navigate("/workout-plan");
+          return;
+        }
+        setGenerationError(new Error("Workout generation returned no plan"));
+      })
       .catch((cause: unknown) => setGenerationError(cause))
-      .finally(() => setGenerating(false));
+      .finally(() => {
+        generationLockRef.current = false;
+        setGenerating(false);
+      });
   }
 
-  const english = i18n.resolvedLanguage === "en";
+  async function rebuildWorkoutWithFreshInputs() {
+    if (entitlementsLoading || generating || generationLockRef.current) return;
+    if (isOffline || (typeof navigator !== "undefined" && navigator.onLine === false)) {
+      setIsOffline(true);
+      setGenerationError(null);
+      return;
+    }
+    generationLockRef.current = true;
+    setGenerating(true);
+    setGenerationError(null);
+    try {
+      retryProfile?.();
+      const freshActivePlan = await getActiveWorkoutPlan().catch(() => null);
+      if (freshActivePlan !== null) {
+        setPlan(freshActivePlan);
+        setPlanState("ready");
+      }
+      const result = await generateWorkoutPlan(freshActivePlan !== null);
+      if (result?.plan != null) {
+        navigate("/workout-plan");
+        return;
+      }
+      setGenerationError(new Error("Workout generation returned no plan"));
+    } catch (cause: unknown) {
+      setGenerationError(cause);
+    } finally {
+      generationLockRef.current = false;
+      setGenerating(false);
+    }
+  }
+
+  function handleWorkoutFeedbackAction(action: WorkoutGenerationAction) {
+    if (generating || generationLockRef.current) return;
+    switch (action.kind) {
+      case "equipment":
+      case "session_duration":
+      case "training_days":
+      case "safety_guide":
+        navigate("/profile?section=training");
+        return;
+      case "complete_info":
+        navigate(`/profile?section=${action.targetSection ?? "training"}`);
+        return;
+      case "view_plans":
+        navigate("/plans");
+        return;
+      case "rebuild_fresh":
+        void rebuildWorkoutWithFreshInputs();
+        return;
+      case "retry":
+        startWorkout();
+        return;
+    }
+  }
+
   const planDuration = profile?.plan_duration_weeks;
   const locale = english ? "en-US" : "fa-IR";
   const timelineWorkout = timeline !== null
@@ -247,13 +345,12 @@ export function DashboardPage() {
                   onRetry={retryDashboard}
                 />
               )}
-              {generationError !== null && (
-                <AppErrorNotice
-                  audience="member"
-                  context="workout_generation"
-                  error={generationError}
-                  locale={english ? "en" : "fa"}
-                  onRetry={startWorkout}
+              {workoutFeedback !== null && (
+                <WorkoutGenerationNotice
+                  feedback={workoutFeedback}
+                  language={english ? "en" : "fa"}
+                  actionDisabled={generating || entitlementsLoading}
+                  onAction={handleWorkoutFeedbackAction}
                 />
               )}
               {timelineError !== null && (

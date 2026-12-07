@@ -28,8 +28,14 @@ vi.mock("./api", () => profileApi);
 vi.mock("../auth/AuthContext", () => ({ useAuth: () => ({ user: { email: "member@example.com" } }) }));
 
 vi.mock("../nutrition/NutritionOnboardingFlow", () => ({
-  NutritionOnboardingFlow: ({ onBack }: { onBack?: () => void }) => (
-    <section aria-label="اطلاعات تغذیه‌ای">
+  NutritionOnboardingFlow: ({
+    initialStep,
+    onBack,
+  }: {
+    initialStep?: "safety" | "budget";
+    onBack?: () => void;
+  }) => (
+    <section aria-label="اطلاعات تغذیه‌ای" data-initial-step={initialStep ?? "default"}>
       <h2>اطلاعات تغذیه‌ای</h2>
       <p>فرم یکپارچه تغذیه</p>
       <button type="button" onClick={onBack}>بازگشت</button>
@@ -529,4 +535,17 @@ it("keeps edited values and shows an alert when profile update fails", async () 
     "اتصال اینترنت در دسترس نیست",
   );
   expect(screen.getByLabelText("نام نمایشی")).toHaveValue("Offline Name");
+});
+
+it("opens requested profile section and nutrition step from search query", async () => {
+  renderProfilePage("/profile?section=nutrition&step=safety");
+
+  const section = await screen.findByLabelText("اطلاعات تغذیه‌ای");
+  expect(section).toHaveAttribute("data-initial-step", "safety");
+});
+
+it("opens training section from search query", async () => {
+  renderProfilePage("/profile?section=training");
+
+  expect(await screen.findByRole("heading", { name: "اطلاعات تمرینی" })).toBeInTheDocument();
 });

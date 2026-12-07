@@ -8,7 +8,7 @@ export type IconName =
   | "calendar" | "scale" | "ruler" | "gender" | "flame"
   | "award" | "clock" | "zap" | "shield" | "sparkles"
   | "wallet" | "utensils" | "heart"
-  | "male" | "female" | "refresh";
+  | "male" | "female" | "refresh" | "check";
 
 type Props = {
   name: IconName;
@@ -51,6 +51,7 @@ export function AppIcon({ name, className }: Props) {
     male: <><circle cx="10" cy="14" r="5"/><path d="M19 5h-5M19 5v5M19 5l-5.5 5.5"/></>,
     female: <><circle cx="12" cy="9" r="5"/><path d="M12 14v7M9 18h6"/></>,
     refresh: <><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></>,
+    check: <path d="m5 13 4 4L19 7"/>,
   };
 
   return (

@@ -1,4 +1,10 @@
-import { memberWorkoutPlan, workoutWeek } from "@fitician/core/workouts";
+import {
+  memberWorkoutPlan,
+  resolveSharedWorkoutGenerationFeedback,
+  workoutWeek,
+  type WorkoutGenerationAction,
+  type WorkoutGenerationResultShape,
+} from "@fitician/core/workouts";
 import { PlanPickerProvider, usePlanPicker, usePlanPickerScroll, type PickerScroll } from "../billing/PlanPicker";
 import { ConversationPanel } from "../communication/ConversationPanel";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -24,6 +30,10 @@ import {
   Skeleton,
   SegmentedControl,
 } from "../ui/components";
+import {
+  GenerationProgressCard,
+  type GenerationProgressCardStatus,
+} from "../ui/components/GenerationProgressCard";
 import { Screen } from "../ui/layout";
 import { formatPersianNumber } from "../ui/locale";
 import { getMobileViewState, mobileRequestErrorMessage, type MobileViewState } from "../ui/requestState";
@@ -34,6 +44,7 @@ import {
   type WorkoutDay,
   type WorkoutPlan,
   type WorkoutPlanExercise,
+  type WorkoutPlanGeneration,
   type WorkoutPlanVersionSummary,
 } from "./workoutApi";
 import { createWorkoutCycleApi, type WorkoutCycleStartInput } from "./workoutCycleApi";
@@ -43,13 +54,13 @@ import {
   type MemberWorkoutReview,
 } from "./workoutReviewApi";
 import {
-  classifyWorkoutGenerationError,
   findPendingWorkoutPlanId,
   getUserVisibleWorkoutWarnings,
   getWorkoutPlanSummaryStatus,
   isWorkoutPlanExecutable,
   workoutPlanAverageDuration,
 } from "./workoutModel";
+import { WorkoutGenerationNotice } from "./WorkoutGenerationNotice";
 import { workoutTimelinePresentation } from "./workoutCycleModel";
 import { WorkoutTimelineCard, type WorkoutTimelineCardProps } from "./WorkoutTimelineCard";
 import {
@@ -63,13 +74,16 @@ import {
   WorkoutCyclePanel,
   WorkoutExerciseReplacementFlow,
 } from "./WorkoutCyclePanel";
-import type { WorkoutGenerationErrorKind } from "./workoutModel";
 import { ExerciseMedia } from "../exercises/ExerciseMedia";
 
 type PdfStatus = "downloading" | "error" | "idle" | "ready";
-type WorkoutGenerationFailure = {
-  readonly kind: WorkoutGenerationErrorKind;
-  readonly message: string;
+type WorkoutGenerationFailureState = {
+  readonly command?: { readonly newVersion: boolean; readonly operationId?: string };
+  readonly error: unknown;
+};
+type EntitlementPrecheckContext = {
+  readonly operationId?: string;
+  readonly planId: string | null;
 };
 
 type WorkoutSessionAction =
@@ -81,24 +95,33 @@ type MemberReviewAction =
   | { readonly action: "accept" }
   | { readonly action: "reject"; readonly explanation: string };
 
-const generationErrorMessages: Record<WorkoutGenerationErrorKind, string> = {
-  cooldown: "ساخت برنامه به‌تازگی انجام شده است؛ کمی بعد دوباره تلاش کن.",
-  failed: "این بار برنامه‌ات ساخته نشد. پروفایل و اتصال اینترنتت رو بررسی کن.",
-  in_progress: "ساخت یک برنامهٔ دیگر در حال انجام است؛ کمی بعد وضعیت برنامه را بررسی کن.",
-  quota: "سهم بازبینی مربی در این بازه تمام شده است.",
-  unsupported: "با تنظیمات فعلی، برنامه امن و قابل ساختی پیدا نشد. پروفایل تمرینی را بررسی کن.",
-};
+type PendingWorkoutGenerationOutcome =
+  | { readonly kind: "success"; readonly result: WorkoutPlanGeneration }
+  | { readonly kind: "error"; readonly command: { newVersion: boolean; operationId?: string }; readonly error: unknown };
 
-export function WorkoutPlansScreen() {
+export function WorkoutPlansScreen(
+  { generationStepDelayScale = 1 }: { readonly generationStepDelayScale?: number } = {},
+) {
   const { user } = useMobileAuth();
   const scroll = usePlanPickerScroll();
-  return <PlanPickerProvider product="training" scroll={scroll} key={user?.id}><WorkoutPlansContent scroll={scroll} /></PlanPickerProvider>;
+  return (
+    <PlanPickerProvider product="training" scroll={scroll} key={user?.id}>
+      <WorkoutPlansContent generationStepDelayScale={generationStepDelayScale} scroll={scroll} />
+    </PlanPickerProvider>
+  );
 }
 
-function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
+function WorkoutPlansContent({
+  generationStepDelayScale = 1,
+  scroll,
+}: {
+  readonly generationStepDelayScale?: number;
+  readonly scroll: PickerScroll;
+}) {
   const { openPicker, returned } = usePlanPicker();
   const resumedOperation = useRef<string | null>(null);
   const auth = useMobileAuth();
+  const router = useRouter();
   const entitlements = useMobileEntitlements();
   const params = useLocalSearchParams<{ cycleId?: string | string[]; planId?: string | string[] }>();
   const queryClient = useQueryClient();
@@ -119,8 +142,20 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
   const planTargetId = firstParam(params.planId);
   const cycleTargetId = firstParam(params.cycleId);
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planTargetId ?? null);
-  const [generationError, setGenerationError] = useState<WorkoutGenerationFailure | null>(null);
+  const [generationFailure, setGenerationFailure] = useState<WorkoutGenerationFailureState | null>(null);
+  const [generationResultState, setGenerationResultState] = useState<WorkoutGenerationResultShape | null>(null);
+  const [entitlementPrecheck, setEntitlementPrecheck] = useState<EntitlementPrecheckContext | null>(null);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
+  const [generationStage, setGenerationStage] = useState<"idle" | GenerationProgressCardStatus>("idle");
+  const generationLockRef = useRef(false);
+  const mountedRef = useRef(true);
+  const pendingGenerationOutcomeRef = useRef<PendingWorkoutGenerationOutcome | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [generationMethod, setGenerationMethod] = useState<WorkoutGenerationMethod>("fitician_coach");
   const [generationMethodError, setGenerationMethodError] = useState<string | null>(null);
   const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
@@ -154,6 +189,9 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
   const canGenerateEntitled = auth.user?.is_admin === true || entitlements.hasEntitlement("training.plan.generate");
   useEffect(() => {
     setGeneratedForegroundPlan(null);
+    if (canGenerateEntitled) {
+      setEntitlementPrecheck(null);
+    }
   }, [canGenerateEntitled]);
   const coachReviewQuota = entitlements.quotaFor("training.coach_review");
   const coachQuotaExhausted = auth.user?.is_admin !== true
@@ -244,22 +282,37 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
   });
   const generation = useMutation({
     mutationFn: (command: { newVersion: boolean; operationId?: string }) => api.generate(undefined, command.newVersion, command.operationId),
+    retry: false,
     onError: (error: unknown, command) => {
-      if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && !canGenerateEntitled) {
-        openPicker({ product: "training", planId: currentPlanId ?? history[0]?.id ?? null, reason: "generation", operationId: command.operationId });
+      if (!mountedRef.current) return;
+      pendingGenerationOutcomeRef.current = { kind: "error", command, error };
+      setGenerationStage("error");
+    },
+    onSuccess: (result) => {
+      if (!mountedRef.current) return;
+      if (!result?.plan?.id) {
+        pendingGenerationOutcomeRef.current = { kind: "error", command: { newVersion: false }, error: null };
+        setGenerationStage("error");
         return;
       }
-      setGenerationError({
-      kind: classifyWorkoutGenerationError(error),
-      message: mobileRequestErrorMessage(
-        error,
-        generationErrorMessages.failed,
-        { audience: "member", context: "workout_generation" },
-      ),
-      });
+      pendingGenerationOutcomeRef.current = { kind: "success", result };
+      setGenerationStage("success");
     },
-    onSuccess: async (result) => {
-      setGenerationError(null);
+  });
+  async function finalizeGenerationOutcome() {
+    const outcome = pendingGenerationOutcomeRef.current;
+    pendingGenerationOutcomeRef.current = null;
+    generationLockRef.current = false;
+    if (!mountedRef.current) return;
+    setGenerationStage("idle");
+    if (outcome === null) return;
+
+    if (outcome.kind === "success") {
+      const { result } = outcome;
+      if (!result?.plan?.id) return;
+      setGenerationFailure(null);
+      setEntitlementPrecheck(null);
+      setGenerationResultState({ plan: result.plan, notice_code: null });
       setGenerationNotice(result.notice_code === "agent_network_unavailable"
         ? resolveAppError(new ApiError(503, "", null, result.notice_code, { retryable: true }), {
           audience: "member",
@@ -282,8 +335,22 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
         timelineQuery.refetch(),
         queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
       ]);
-    },
-  });
+      return;
+    }
+
+    const { command, error } = outcome;
+    setGenerationResultState(null);
+    setGenerationFailure({
+      command,
+      error: error ?? new Error("Workout plan response missing plan payload."),
+    });
+  }
+  const generationInFlight = generationStage !== "idle" || generation.isPending;
+  const generationCardStatus: GenerationProgressCardStatus | null = generationStage !== "idle"
+    ? generationStage
+    : generation.isPending
+      ? "generating"
+      : null;
   const startCycle = useMutation({
     mutationFn: (input: WorkoutCycleStartInput) => cycleApi.start(input),
     onError: (error: unknown) => setCycleStartError(mobileRequestErrorMessage(
@@ -414,19 +481,110 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
   }
 
   function startGeneration(operationId?: string) {
-    if (generation.isPending || !canGenerate) return;
-    if (currentPlanId && !canGenerateEntitled) {
-      openPicker({ product: "training", planId: currentPlanId, reason: "generation", operationId });
+    if (generationLockRef.current || generation.isPending || generationStage !== "idle" || !canGenerate) return;
+    if (connectivityStatus === "offline") {
+      setGenerationResultState(null);
+      setGenerationFailure(null);
       return;
     }
-    setGenerationError(null);
+    if (currentPlanId && !canGenerateEntitled) {
+      setGenerationResultState(null);
+      setGenerationFailure(null);
+      setEntitlementPrecheck({ operationId, planId: currentPlanId });
+      return;
+    }
+    setEntitlementPrecheck(null);
+    generationLockRef.current = true;
+    pendingGenerationOutcomeRef.current = null;
+    setGenerationStage("generating");
+    setGenerationFailure(null);
+    setGenerationResultState(null);
     setGenerationNotice(null);
-    generation.mutate({ newVersion: operationId !== undefined || currentPlanId !== null, operationId });
+    try {
+      generation.mutate({ newVersion: operationId !== undefined || currentPlanId !== null, operationId });
+    } catch (error) {
+      generationLockRef.current = false;
+      setGenerationStage("idle");
+      throw error;
+    }
   }
+
+  async function rebuildWithFreshInputs() {
+    if (connectivityStatus === "offline" || generationLockRef.current || generation.isPending || generationStage !== "idle") {
+      return;
+    }
+    if (currentPlanId && !canGenerateEntitled) {
+      setGenerationResultState(null);
+      setGenerationFailure(null);
+      setEntitlementPrecheck({ planId: currentPlanId });
+      return;
+    }
+    setEntitlementPrecheck(null);
+    generationLockRef.current = true;
+    pendingGenerationOutcomeRef.current = null;
+    setGenerationStage("generating");
+    setGenerationFailure(null);
+    setGenerationResultState(null);
+    setGenerationNotice(null);
+    try {
+      await Promise.all([
+        profileQuery.refetch(),
+        activeQuery.refetch(),
+        historyQuery.refetch(),
+      ]);
+      generation.mutate({ newVersion: currentPlanId !== null });
+    } catch (error) {
+      generationLockRef.current = false;
+      setGenerationStage("idle");
+      setGenerationFailure({ error });
+    }
+  }
+
+  function handleGenerationAction(action: WorkoutGenerationAction) {
+    if (generationInFlight) return;
+    switch (action.kind) {
+      case "equipment":
+      case "session_duration":
+      case "training_days":
+      case "safety_guide":
+      case "complete_info":
+        router.push({
+          params: { section: action.targetSection ?? "training" },
+          pathname: "/member/profile",
+        });
+        return;
+      case "view_plans":
+        openPicker({
+          operationId: entitlementPrecheck?.operationId ?? generationFailure?.command?.operationId,
+          planId: entitlementPrecheck?.planId ?? currentPlanId ?? history[0]?.id ?? null,
+          product: "training",
+          reason: "generation",
+        });
+        return;
+      case "rebuild_fresh":
+        void rebuildWithFreshInputs();
+        return;
+      case "retry":
+        startGeneration(generationFailure?.command?.operationId);
+        return;
+    }
+  }
+
+  const generationFeedback = useMemo(
+    () => resolveSharedWorkoutGenerationFeedback({
+      entitlementRequiredPrecheck: Boolean(entitlementPrecheck && currentPlanId !== null && !canGenerateEntitled),
+      error: generationFailure?.error ?? null,
+      hasFullAccess: canGenerateEntitled,
+      isOffline: connectivityStatus === "offline",
+      locale: languageForDirection() === "en" ? "en" : "fa",
+      result: generationResultState,
+    }),
+    [canGenerateEntitled, connectivityStatus, currentPlanId, entitlementPrecheck, generationFailure, generationResultState],
+  );
 
   useEffect(() => {
     if (!returned || returned.reason !== "generation" || !canGenerateEntitled || !canGenerate
-      || generation.isPending || resumedOperation.current === returned.operationId) return;
+      || generationLockRef.current || generation.isPending || resumedOperation.current === returned.operationId) return;
     resumedOperation.current = returned.operationId;
     startGeneration(returned.operationId);
   });
@@ -546,15 +704,36 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
         />
         {canUpdateDisplayedPlan ? (
           <Button
-            disabled={generation.isPending || !canGenerate}
+            disabled={generationInFlight || !canGenerate || generationFeedback?.kind === "cooldown"}
             label="به‌روزرسانی برنامه"
-            loading={generation.isPending}
+            loading={generationInFlight}
             onPress={() => startGeneration()}
             style={styles.updateButton}
             variant="primary"
           />
         ) : null}
       </View>
+      {canUpdateDisplayedPlan && generationCardStatus !== null ? (
+        <GenerationProgressCard
+          kind="workout"
+          language={languageForDirection() === "en" ? "en" : "fa"}
+          onReachedComplete={() => void finalizeGenerationOutcome()}
+          status={generationCardStatus}
+          stepDelayScale={generationStepDelayScale}
+        />
+      ) : null}
+      {canUpdateDisplayedPlan && generationFeedback !== null ? (
+        <View style={styles.planControlsSection}>
+          {generationFeedback.variant !== "info" && generationFeedback.variant !== "success" ? (
+            <Text style={styles.emptyBody}>این بار برنامهٔ جدید ساخته نشد. برنامهٔ فعلی‌ات سر جاشه.</Text>
+          ) : null}
+          <WorkoutGenerationNotice
+            actionDisabled={generationInFlight}
+            feedback={generationFeedback}
+            onAction={handleGenerationAction}
+          />
+        </View>
+      ) : null}
 
       {memberReviewState.status === "error" ? (
         <Notice
@@ -656,22 +835,30 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
 
       {!loading && !activeLoadError && !activeOffline && currentPlan === null && pendingPlanId === null ? (
         <EmptyState
-          actionLabel={canGenerate ? generation.isPending ? "در حال ساخت برنامه" : "ساخت برنامه تمرینی" : undefined}
+          actionDisabled={!canGenerate || generationInFlight || generationFeedback?.kind === "cooldown"}
+          actionLabel={canGenerate ? generationInFlight ? "در حال ساخت برنامه" : "ساخت برنامه تمرینی" : undefined}
+          actionLoading={generationInFlight}
           onAction={canGenerate ? () => startGeneration() : undefined}
           title="هنوز برنامهٔ فعالی نداری"
         >
           <Text style={styles.emptyBody}>با تکمیل پروفایل تمرینی می‌توانی برنامهٔ متناسب با شرایطت بسازی.</Text>
         </EmptyState>
       ) : null}
+      {!loading && !activeLoadError && !activeOffline && currentPlan === null && pendingPlanId === null && generationCardStatus !== null ? (
+        <GenerationProgressCard
+          kind="workout"
+          language={languageForDirection() === "en" ? "en" : "fa"}
+          onReachedComplete={() => void finalizeGenerationOutcome()}
+          status={generationCardStatus}
+          stepDelayScale={generationStepDelayScale}
+        />
+      ) : null}
 
-      {generationError !== null ? (
-        <Notice
-          actionLabel={generationError.kind === "cooldown" || generationError.kind === "quota" ? undefined : "تلاش دوباره"}
-          message={generationError.message}
-          onAction={generationError.kind === "cooldown" || generationError.kind === "in_progress" || generationError.kind === "quota"
-            ? undefined
-            : () => startGeneration()}
-          variant={generationError.kind === "unsupported" || generationError.kind === "quota" ? "warning" : "danger"}
+      {!canUpdateDisplayedPlan && generationFeedback !== null ? (
+        <WorkoutGenerationNotice
+          actionDisabled={generationInFlight}
+          feedback={generationFeedback}
+          onAction={handleGenerationAction}
         />
       ) : null}
       {generationNotice !== null ? <Notice message={generationNotice} variant="info" /> : null}
@@ -719,9 +906,10 @@ function WorkoutPlansContent({ scroll }: { scroll: PickerScroll }) {
 }
 
 function coachQuotaMessage(resetAt: string | null): string {
-  if (resetAt === null) return generationErrorMessages.quota;
+  const baseMessage = "سهم بازبینی مربی در این بازه تمام شده است.";
+  if (resetAt === null) return baseMessage;
   const date = new Date(resetAt);
-  if (Number.isNaN(date.getTime())) return generationErrorMessages.quota;
+  if (Number.isNaN(date.getTime())) return baseMessage;
   return `سهم بازبینی مربی در این بازه تمام شده است؛ امکان درخواست بعدی از ${formatTehranDateTime(resetAt)} ممکن است.`;
 }
 

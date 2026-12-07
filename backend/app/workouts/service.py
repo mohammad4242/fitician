@@ -232,9 +232,26 @@ class WorkoutConstructionUnsatisfiedError(Exception):
 
 
 class ProgramGenerationRejectedError(Exception):
-    def __init__(self, error_code: str, safety_status: str | None = None) -> None:
+    def __init__(
+        self,
+        error_code: str,
+        safety_status: str | None = None,
+        *,
+        fields: tuple[dict[str, object], ...] = (),
+    ) -> None:
         self.error_code = error_code
         self.safety_status = safety_status
+        self.fields = fields
+
+
+def _validation_error_fields(error: ValidationError) -> tuple[dict[str, object], ...]:
+    items: list[dict[str, object]] = []
+    for entry in error.errors():
+        loc = entry.get("loc")
+        if not loc:
+            continue
+        items.append({"loc": tuple(loc), "type": str(entry.get("type") or "invalid")})
+    return tuple(items)
 
 
 class WorkoutGenerationFailedError(Exception):
@@ -386,8 +403,13 @@ class WorkoutGenerationService:
             )
         except UnsupportedResistanceTrainingCombinationError as error:
             raise ProgramGenerationRejectedError(BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED) from error
-        except (InvalidProfilePreferencesError, ValidationError) as error:
+        except InvalidProfilePreferencesError as error:
             raise ProgramGenerationRejectedError("INVALID_PROFILE_INPUT") from error
+        except ValidationError as error:
+            raise ProgramGenerationRejectedError(
+                "INVALID_PROFILE_INPUT",
+                fields=_validation_error_fields(error),
+            ) from error
         if profile.experience_level is None or effective_days is None:
             raise ProgramGenerationRejectedError("INVALID_PROFILE_INPUT")
         template = load_bodyweight_template(self._db, profile.experience_level, effective_days)
@@ -569,7 +591,10 @@ class WorkoutGenerationService:
         except InvalidProfilePreferencesError as error:
             raise ProgramGenerationRejectedError("INVALID_PROFILE_INPUT") from error
         except ValidationError as error:
-            raise ProgramGenerationRejectedError("INVALID_PROFILE_INPUT") from error
+            raise ProgramGenerationRejectedError(
+                "INVALID_PROFILE_INPUT",
+                fields=_validation_error_fields(error),
+            ) from error
         set_stage("candidate_selection")
         catalog = self._load_catalog(source_profile.profile.sex)
         catalog_hash = self._catalog_hash(catalog)

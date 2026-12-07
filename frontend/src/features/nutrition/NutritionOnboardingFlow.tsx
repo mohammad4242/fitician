@@ -61,6 +61,7 @@ type Props = {
   initialNutritionBasics?: PreAccountNutritionBasics;
   onNutritionComplete?: () => void;
   editExisting?: boolean;
+  initialStep?: "safety" | "budget";
   onBack?: () => void;
 };
 
@@ -183,6 +184,7 @@ export function NutritionOnboardingFlow({
   initialNutritionBasics,
   onNutritionComplete,
   editExisting = false,
+  initialStep,
   onBack,
 }: Props) {
   const { i18n } = useTranslation();
@@ -276,12 +278,14 @@ export function NutritionOnboardingFlow({
           return;
         }
         populateExistingNutrition(nutrition);
-        setStep("budget");
+        setStep(initialStep ?? "budget");
         return;
       }
       setDecision(savedDecision);
       if (savedDecision !== null && !savedDecision.can_continue_onboarding) {
         setStep("blocked");
+      } else if (initialStep === "safety" && shared !== null) {
+        setStep("safety");
       } else if (savedDecision !== null) {
         setStep(productMode === "nutrition" || !trainingProfileExists ? "training" : "budget");
       } else {
@@ -294,7 +298,7 @@ export function NutritionOnboardingFlow({
       }
     });
     return () => { active = false; };
-  }, [draftMode, editExisting, onComplete, productMode, trainingProfileExists]);
+  }, [draftMode, editExisting, initialStep, onComplete, productMode, trainingProfileExists]);
 
   function populateExistingNutrition(nutrition: NutritionProfile) {
     setDailyActivityLevel(nutrition.daily_activity_level);

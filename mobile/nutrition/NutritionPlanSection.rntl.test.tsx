@@ -1,7 +1,15 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { formatPersianDateWithWeekday } from "@fitician/core";
+import { ApiError, TransportError, formatPersianDateWithWeekday } from "@fitician/core";
+import {
+  NUTRITION_GENERATION_COMPLETE_COPY,
+  NUTRITION_GENERATION_FOOTNOTE_COPY,
+  NUTRITION_GENERATION_STAGE_COPY,
+  nutritionGenerationRingColor,
+} from "@fitician/core/nutrition";
+import { useState } from "react";
 import { Image, Linking, StyleSheet } from "react-native";
+import { Circle } from "react-native-svg";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { ReactTestInstance } from "react-test-renderer";
 
@@ -49,6 +57,8 @@ import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { createProgramTimelineApi } from "../programTimeline/programTimelineApi";
 import { fiticianTokens } from "../ui/tokens";
 import { createNutritionPlanActionsApi } from "./nutritionPlanActionsApi";
+import { getNutritionGenerationPalette } from "./NutritionGenerationCard";
+import { getGenerationNoticePalette } from "./NutritionGenerationNotice";
 import { NutritionPlanSection } from "./NutritionPlanSection";
 import { createNutritionPlanApi, type WeeklyPlan } from "./nutritionPlanApi";
 import { ExpoNutritionPlanPdfStore, type StoredNutritionPlanPdf } from "./nutritionPlanPdfStore";
@@ -216,7 +226,7 @@ const activeHistoryVersion = {
   revision: 2,
 };
 
-let mockDisplayedPlan: typeof activePlan = activePlan;
+let mockDisplayedPlan: typeof activePlan | null = activePlan;
 let mockLatestPlan: typeof activePlan | null = null;
 let mockSelectedPlan: typeof historicalPlan | undefined;
 let mockHistory: readonly typeof historyVersion[] = [historyVersion, activeHistoryVersion];
@@ -785,4 +795,640 @@ test("hides paid meals already in query memory when access expires", async () =>
   expect(screen.getAllByRole("tab")).toHaveLength(7);
   expect(screen.getAllByRole("tab")[0].props.accessibilityState.selected).toBe(true);
   expect(screen.queryByText(/وعده روز دوم/)).toBeNull();
+});
+
+function installStatefulGenerateMutation(capturedOptions: Array<Record<string, unknown>> = []) {
+  mockUseMutation.mockImplementation(((options: {
+    mutationFn: (variables: unknown) => Promise<unknown>;
+    onError?: (error: unknown, variables: unknown) => void;
+    onSettled?: () => void;
+    onSuccess?: (result: unknown, variables: unknown) => void | Promise<void>;
+    retry?: boolean;
+  }) => {
+    capturedOptions.push(options);
+    const [isPending, setIsPending] = useState(false);
+    return {
+      isPending,
+      mutate: (variables: unknown) => {
+        setIsPending(true);
+        void Promise.resolve(options.mutationFn(variables))
+          .then(
+            async (result) => {
+              await options.onSuccess?.(result, variables);
+            },
+            (error: unknown) => {
+              options.onError?.(error, variables);
+            },
+          )
+          .finally(() => {
+            setIsPending(false);
+            options.onSettled?.();
+          });
+      },
+    };
+  }) as never);
+}
+
+function setupEmptyFirstPlan(
+  generate: jest.Mock<(newVersion?: boolean, operationId?: string) => Promise<unknown>>,
+  onRefetchLatest?: () => void,
+) {
+  mockDisplayedPlan = null;
+  mockLatestPlan = null;
+  mockHistory = [];
+  mockCreatePlanApi.mockReturnValue({
+    downloadPdf: mockDownloadPdf,
+    generate,
+    get: mockReadPlanForPdf,
+    getActive: jest.fn(),
+    getHistory: jest.fn(),
+    getLatest: jest.fn(),
+    getLatestBundle: jest.fn(),
+    getShoppingList: jest.fn(),
+    partialRegenerate: mockPartialRegenerate,
+    selectBundle: jest.fn(),
+    startPlan: jest.fn(),
+  } as never);
+  mockUseQuery.mockImplementation(({ queryKey }) => {
+    const key = queryKey as readonly unknown[];
+    if (key[0] === "program-timeline") return queryResult(mockTimeline);
+    if (key[1] === "plan" && key[2] === "active") return queryResult(mockDisplayedPlan);
+    if (key[1] === "plan" && key[2] === "latest") {
+      return queryResult(mockLatestPlan, onRefetchLatest ? { refetch: jest.fn(async () => { onRefetchLatest(); }) } : {});
+    }
+    if (key[1] === "plan-bundle") return queryResult(mockBundle);
+    if (key[1] === "plans") return queryResult(mockHistory);
+    return queryResult(undefined);
+  });
+}
+
+test("gives immediate feedback on first-plan tap and keeps two rapid taps to one POST", async () => {
+  let resolveGeneration!: (value: unknown) => void;
+  const generate = jest.fn(() => new Promise((resolve) => {
+    resolveGeneration = resolve;
+  }));
+  const mutationOptions: Array<Record<string, unknown>> = [];
+  installStatefulGenerateMutation(mutationOptions);
+  setupEmptyFirstPlan(generate);
+
+  renderPlan();
+  const initialButton = screen.getByRole("button", { name: "ساخت برنامه غذایی" });
+  expect(initialButton.props.accessibilityState.disabled).toBe(false);
+
+  // Two synchronous presses before React commits the next render must still issue only one POST.
+  act(() => {
+    fireEvent.press(initialButton);
+    fireEvent.press(initialButton);
+  });
+
+  expect(generate).toHaveBeenCalledTimes(1);
+  expect(generate).toHaveBeenCalledWith(false, undefined);
+  expect(mutationOptions[0]?.retry).toBe(false);
+
+  const pendingButton = screen.getByRole("button", { name: "در حال ساخت برنامه" });
+  expect(pendingButton.props.accessibilityState).toMatchObject({ busy: true, disabled: true });
+  expect(screen.getByLabelText("در حال بارگذاری")).toBeTruthy();
+  expect(screen.getByTestId("nutrition-generation-card")).toBeTruthy();
+  expect(screen.getByText(NUTRITION_GENERATION_STAGE_COPY[0]!.fa)).toBeTruthy();
+  expect(screen.getByText(NUTRITION_GENERATION_FOOTNOTE_COPY.fa)).toBeTruthy();
+  expect(screen.queryByText(NUTRITION_GENERATION_COMPLETE_COPY.fa)).toBeNull();
+
+  fireEvent.press(pendingButton);
+  expect(generate).toHaveBeenCalledTimes(1);
+
+  await act(async () => {
+    resolveGeneration({
+      budget_plan: null,
+      generation_id: "gen-done",
+      ideal_plan: null,
+      outcome: "infeasible",
+      plan: null,
+      reason_codes: [],
+      warning_codes: [],
+    });
+    await Promise.resolve();
+  });
+});
+
+test("displays the first nutrition plan via the existing query path when generation succeeds", async () => {
+  const generate = jest.fn(async () => ({
+    budget_plan: activePlan,
+    generation_id: "gen-success",
+    ideal_plan: null,
+    outcome: "success",
+    plan: activePlan,
+    reason_codes: [],
+    warning_codes: [],
+  }));
+  installStatefulGenerateMutation();
+  let view!: ReturnType<typeof renderPlan>;
+  setupEmptyFirstPlan(generate, () => {
+    mockLatestPlan = activePlan;
+    mockHistory = [activeHistoryVersion];
+    view.rerender(
+      <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+        <NutritionPlanSection safety={{ can_continue_onboarding: true } as never} />
+      </SafeAreaProvider>,
+    );
+  });
+
+  view = renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  await waitFor(() => expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy());
+  expect(screen.getByText("برنامه غذایی با اطلاعات فعلی ساخته شد.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "ساخت نسخه جدید" })).toBeTruthy();
+  expect(generate).toHaveBeenCalledTimes(1);
+});
+
+test("does not count an HTTP 201 response without a plan as success", async () => {
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockResolvedValueOnce({
+      budget_plan: null,
+      generation_id: "gen-empty",
+      ideal_plan: null,
+      outcome: "success",
+      plan: null,
+      reason_codes: [],
+      warning_codes: [],
+    })
+    .mockResolvedValueOnce({
+      budget_plan: null,
+      generation_id: "gen-infeasible",
+      ideal_plan: null,
+      outcome: "infeasible",
+      plan: null,
+      reason_codes: ["STRICT_BUDGET_EXCEEDED"],
+      warning_codes: [],
+    });
+  installStatefulGenerateMutation();
+  setupEmptyFirstPlan(generate);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  await waitFor(() => expect(screen.getByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeTruthy());
+  expect(screen.queryByText("برنامه غذایی با اطلاعات فعلی ساخته شد.")).toBeNull();
+  const retryButton = screen.getByRole("button", { name: "ساخت برنامه غذایی" });
+  expect(retryButton.props.accessibilityState.disabled).toBe(false);
+
+  fireEvent.press(retryButton);
+  await waitFor(() => expect(screen.getByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeTruthy());
+  expect(screen.queryByText("برنامه غذایی با اطلاعات فعلی ساخته شد.")).toBeNull();
+});
+
+test("shows the timeout message and a short error notice without retrying POST automatically", async () => {
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockRejectedValueOnce(new TransportError("timeout", "req-timeout"))
+    .mockRejectedValueOnce(new ApiError(500, "Server failed", null, "INTERNAL_SERVER_ERROR", { requestId: "req-500-err" }));
+  const mutationOptions: Array<Record<string, unknown>> = [];
+  installStatefulGenerateMutation(mutationOptions);
+  setupEmptyFirstPlan(generate);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  await waitFor(() => expect(screen.getByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeTruthy());
+  expect(screen.getByTestId("nutrition-generation-tracking-id").props.children).toContain("req-timeout");
+  expect(screen.queryByRole("button", { name: "بررسی وضعیت" })).toBeNull();
+  expect(screen.queryByTestId("nutrition-generation-card")).toBeNull();
+  expect(screen.queryByText(NUTRITION_GENERATION_COMPLETE_COPY.fa)).toBeNull();
+  expect(generate).toHaveBeenCalledTimes(1);
+  expect(mutationOptions[0]?.retry).toBe(false);
+
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+  await waitFor(() => expect(screen.getByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeTruthy());
+  expect(screen.getByTestId("nutrition-generation-tracking-id").props.children).toContain("req-500-err");
+  expect(screen.queryByTestId("nutrition-generation-card")).toBeNull();
+  expect(screen.queryByText(NUTRITION_GENERATION_COMPLETE_COPY.fa)).toBeNull();
+  expect(generate).toHaveBeenCalledTimes(2);
+});
+
+test("shows the green 100% success ring when the server returns a plan and never delays displaying it", async () => {
+  let resolveGeneration!: (value: unknown) => void;
+  let resolveRefetch!: () => void;
+  const generate = jest.fn(() => new Promise((resolve) => {
+    resolveGeneration = resolve;
+  }));
+  installStatefulGenerateMutation();
+  let view!: ReturnType<typeof renderPlan>;
+  mockDisplayedPlan = null;
+  mockLatestPlan = null;
+  mockHistory = [];
+  mockCreatePlanApi.mockReturnValue({
+    downloadPdf: mockDownloadPdf,
+    generate,
+    get: mockReadPlanForPdf,
+    getActive: jest.fn(),
+    getHistory: jest.fn(),
+    getLatest: jest.fn(),
+    getLatestBundle: jest.fn(),
+    getShoppingList: jest.fn(),
+    partialRegenerate: mockPartialRegenerate,
+    selectBundle: jest.fn(),
+    startPlan: jest.fn(),
+  } as never);
+  mockUseQuery.mockImplementation(({ queryKey }) => {
+    const key = queryKey as readonly unknown[];
+    if (key[0] === "program-timeline") return queryResult(mockTimeline);
+    if (key[1] === "plan" && key[2] === "active") return queryResult(mockDisplayedPlan);
+    if (key[1] === "plan" && key[2] === "latest") {
+      return queryResult(mockLatestPlan, {
+        refetch: jest.fn(() => new Promise<void>((resolve) => {
+          resolveRefetch = () => {
+            mockLatestPlan = activePlan;
+            mockHistory = [activeHistoryVersion];
+            view.rerender(
+              <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+                <NutritionPlanSection safety={{ can_continue_onboarding: true } as never} />
+              </SafeAreaProvider>,
+            );
+            resolve();
+          };
+        })),
+      });
+    }
+    if (key[1] === "plan-bundle") return queryResult(mockBundle);
+    if (key[1] === "plans") return queryResult(mockHistory);
+    return queryResult(undefined);
+  });
+
+  const schemeSpy = jest.spyOn(require("react-native"), "useColorScheme").mockReturnValue("dark");
+  view = renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  const activePalette = getNutritionGenerationPalette("dark");
+  expect(screen.getByTestId("nutrition-generation-card")).toBeTruthy();
+  expect(screen.UNSAFE_getAllByType(Circle)[1]?.props.stroke).toBe(
+    nutritionGenerationRingColor(0, "dark"),
+  );
+
+  await act(async () => {
+    resolveGeneration({
+      budget_plan: activePlan,
+      generation_id: "gen-slow-success",
+      ideal_plan: null,
+      outcome: "success",
+      plan: activePlan,
+      reason_codes: [],
+      warning_codes: [],
+    });
+    await Promise.resolve();
+  });
+
+  expect(screen.getByText(NUTRITION_GENERATION_COMPLETE_COPY.fa)).toBeTruthy();
+  expect(screen.getByTestId("nutrition-generation-percent").props.children).toBe("۱۰۰٪");
+  expect(screen.UNSAFE_getAllByType(Circle)[1]?.props.stroke).toBe(activePalette.success);
+
+  await act(async () => {
+    resolveRefetch();
+    await Promise.resolve();
+  });
+
+  await waitFor(() => expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy());
+  expect(screen.queryByTestId("nutrition-generation-card")).toBeNull();
+  schemeSpy.mockRestore();
+});
+
+test("shows the progress card for rebuild ('ساخت نسخه جدید') as well", () => {
+  let resolveGeneration!: (value: unknown) => void;
+  const generate = jest.fn(() => new Promise((resolve) => {
+    resolveGeneration = resolve;
+  }));
+  installStatefulGenerateMutation();
+  mockDisplayedPlan = activePlan;
+  mockCreatePlanApi.mockReturnValue({
+    downloadPdf: mockDownloadPdf,
+    generate,
+    get: mockReadPlanForPdf,
+    getActive: jest.fn(),
+    getHistory: jest.fn(),
+    getLatest: jest.fn(),
+    getLatestBundle: jest.fn(),
+    getShoppingList: jest.fn(),
+    partialRegenerate: mockPartialRegenerate,
+    selectBundle: jest.fn(),
+    startPlan: jest.fn(),
+  } as never);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+
+  expect(generate).toHaveBeenCalledWith(true, undefined);
+  expect(screen.getByTestId("nutrition-generation-card")).toBeTruthy();
+  expect(screen.getByTestId("nutrition-generation-percent").props.children).toBe("۰٪");
+  resolveGeneration({ outcome: "failed", plan: null, reason_codes: [], warning_codes: [], generation_id: "x" });
+});
+
+function setupExistingPlanForRebuild(
+  generate: jest.Mock<(newVersion?: boolean, operationId?: string) => Promise<unknown>>,
+) {
+  mockDisplayedPlan = activePlan;
+  mockLatestPlan = activePlan;
+  mockHistory = [historyVersion, activeHistoryVersion];
+  mockCreatePlanApi.mockReturnValue({
+    downloadPdf: mockDownloadPdf,
+    generate,
+    get: mockReadPlanForPdf,
+    getActive: jest.fn(),
+    getHistory: jest.fn(),
+    getLatest: jest.fn(),
+    getLatestBundle: jest.fn(),
+    getShoppingList: jest.fn(),
+    partialRegenerate: mockPartialRegenerate,
+    selectBundle: jest.fn(),
+    startPlan: jest.fn(),
+  } as never);
+}
+
+test("separates confirmed budget failure (with valid cheapest Toman) from price unavailability and routes budget CTA", async () => {
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockResolvedValueOnce({
+      budget_plan: null,
+      comparison: {
+        minimum_feasible_monthly_cost_irr: 45_000_000,
+        reason_codes: ["NO_BUDGET_FEASIBLE_PLAN_FOUND", "USER_BUDGET_BELOW_MINIMUM_FEASIBLE"],
+        user_monthly_budget_irr: 25_000_000,
+      },
+      generation_id: "gen-budget",
+      ideal_plan: null,
+      outcome: "infeasible",
+      plan: null,
+      reason_codes: ["STRICT_BUDGET_EXCEEDED"],
+      warning_codes: [],
+    })
+    .mockResolvedValueOnce({
+      budget_plan: null,
+      comparison: {
+        reason_codes: ["NO_BUDGET_FEASIBLE_PLAN_FOUND", "BUDGET_INSUFFICIENT_FOR_FEASIBLE_PLAN"],
+        user_monthly_budget_irr: 25_000_000,
+      },
+      generation_id: "gen-price",
+      ideal_plan: null,
+      outcome: "live_price_unavailable",
+      plan: null,
+      reason_codes: ["INSUFFICIENT_PRICE_COVERAGE"],
+      warning_codes: [],
+    });
+  installStatefulGenerateMutation();
+  setupEmptyFirstPlan(generate);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  await waitFor(() => expect(screen.getByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeTruthy());
+  expect(screen.getByText("کم‌هزینه‌ترین گزینه‌ای که پیدا کردم، حدود ۴٬۵۰۰٬۰۰۰ تومن در ماهه.")).toBeTruthy();
+
+  fireEvent.press(screen.getByRole("button", { name: "بررسی بودجه" }));
+  expect(mockUpgradePush).toHaveBeenCalledWith({
+    params: { section: "nutrition" },
+    pathname: "/member/profile",
+  });
+
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+  await waitFor(() => expect(screen.getByText("قیمت معتبرِ بعضی مواد غذایی رو ندارم. بعداً دوباره امتحان کن.")).toBeTruthy());
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).toBeNull();
+  expect(screen.getByRole("button", { name: "تلاش دوباره" })).toBeTruthy();
+});
+
+test("reloads fresh inputs after 409 NUTRITION_GENERATION_INPUTS_CHANGED before sending a new POST and preserves the existing plan", async () => {
+  const callOrder: string[] = [];
+  const requestMock = jest.fn(async ({ path }: { path: string }) => {
+    callOrder.push(`GET:${path}`);
+    if (path.endsWith("/safety")) return { can_continue_onboarding: true, outcome: "standard_automatic" };
+    return null;
+  });
+  mockUseMobileAuth.mockReturnValue({ download: jest.fn(), request: requestMock } as never);
+
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockImplementationOnce(async () => {
+      callOrder.push("POST:first");
+      throw new ApiError(409, "Inputs changed", null, "NUTRITION_GENERATION_INPUTS_CHANGED", {
+        requestId: "req-409-changed",
+      });
+    })
+    .mockImplementationOnce(async () => {
+      callOrder.push("POST:second");
+      return {
+        budget_plan: activePlan,
+        generation_id: "gen-refreshed",
+        ideal_plan: null,
+        outcome: "success",
+        plan: activePlan,
+        reason_codes: [],
+        warning_codes: [],
+      };
+    });
+  installStatefulGenerateMutation();
+  setupExistingPlanForRebuild(generate);
+
+  renderPlan();
+  expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy();
+
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+
+  await waitFor(() => expect(screen.getByText("اطلاعات لازم برای ساخت وسط کار عوض شد. با اطلاعات جدید دوباره بساز.")).toBeTruthy());
+  // Existing plan stays intact on failure.
+  expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy();
+  expect(generate).toHaveBeenCalledTimes(1);
+
+  const rebuildFreshButton = screen.getByRole("button", { name: "ساخت با اطلاعات جدید" });
+  act(() => {
+    fireEvent.press(rebuildFreshButton);
+    fireEvent.press(rebuildFreshButton);
+  });
+
+  await waitFor(() => expect(generate).toHaveBeenCalledTimes(2));
+  const secondPostIdx = callOrder.indexOf("POST:second");
+  expect(callOrder.indexOf("GET:/api/v1/nutrition/safety")).toBeGreaterThan(callOrder.indexOf("POST:first"));
+  expect(callOrder.indexOf("GET:/api/v1/nutrition/safety")).toBeLessThan(secondPostIdx);
+  expect(callOrder.indexOf("GET:/api/v1/nutrition/estimates/current")).toBeLessThan(secondPostIdx);
+  expect(callOrder.indexOf("GET:/api/v1/nutrition/profile")).toBeLessThan(secondPostIdx);
+});
+
+test("stops rebuild after 409 fresh-input reload if fresh safety is blocked and shows offline copy before send", async () => {
+  let safetyCalls = 0;
+  const requestMock = jest.fn(async ({ path }: { path: string }) => {
+    if (path.endsWith("/safety")) {
+      safetyCalls += 1;
+      return {
+        can_continue_onboarding: false,
+        outcome: "physician_manual_plan_required",
+      };
+    }
+    return null;
+  });
+  mockUseMobileAuth.mockReturnValue({ download: jest.fn(), request: requestMock } as never);
+
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockRejectedValueOnce(new ApiError(409, "Inputs changed", null, "NUTRITION_GENERATION_INPUTS_CHANGED"));
+  installStatefulGenerateMutation();
+  setupExistingPlanForRebuild(generate);
+
+  const view = renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+  await waitFor(() => expect(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" })).toBeTruthy());
+
+  fireEvent.press(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+  await waitFor(() => expect(screen.getByText("برای شرایطت، برنامه باید با بررسی پزشک تنظیم بشه.")).toBeTruthy());
+  expect(safetyCalls).toBe(1);
+  expect(generate).toHaveBeenCalledTimes(1);
+  view.unmount();
+
+  mockConnectivityStatus = "offline";
+  const offlineGenerate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>();
+  setupEmptyFirstPlan(offlineGenerate);
+  renderPlan();
+  expect(screen.getByText("برای ساخت برنامه، اول به اینترنت وصل شو.")).toBeTruthy();
+  const offlineButton = screen.getByRole("button", { name: "ساخت برنامه غذایی" });
+  expect(offlineButton.props.accessibilityState.disabled).toBe(true);
+  fireEvent.press(offlineButton);
+  expect(offlineGenerate).not.toHaveBeenCalled();
+});
+
+test("keeps previous plan intact when rebuild returns 201 without plan or 500 error", async () => {
+  const generate = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockResolvedValueOnce({
+      budget_plan: null,
+      generation_id: "gen-empty-rebuild",
+      ideal_plan: null,
+      outcome: "success",
+      plan: null,
+      reason_codes: [],
+      warning_codes: [],
+    })
+    .mockRejectedValueOnce(new ApiError(500, "Secret traceback token=xyz", null, "INTERNAL_SERVER_ERROR", {
+      requestId: "req-rebuild-500",
+    }));
+  installStatefulGenerateMutation();
+  setupExistingPlanForRebuild(generate);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+
+  await waitFor(() => expect(screen.getByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeTruthy());
+  expect(screen.queryByText("برنامه غذایی با اطلاعات فعلی ساخته شد.")).toBeNull();
+  expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy();
+
+  fireEvent.press(screen.getByRole("button", { name: "تلاش دوباره" }));
+  await waitFor(() => expect(screen.getByTestId("nutrition-generation-tracking-id").props.children).toContain("req-rebuild-500"));
+  expect(screen.queryByText(/Secret traceback|token=xyz/)).toBeNull();
+  expect(screen.getByText("تأییدشده توسط پزشک")).toBeTruthy();
+});
+
+test("distinguishes missing safety evaluation, hard safety block, and physician manual review without retry or purchase CTAs", async () => {
+  setupEmptyFirstPlan(jest.fn());
+
+  const missingView = render(
+    <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+      <NutritionPlanSection safety={null} />
+    </SafeAreaProvider>,
+  );
+  expect(screen.getByText("اول ارزیابی ایمنی رو کامل کن.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "تکمیل ارزیابی" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "تکمیل ارزیابی" }));
+  expect(screen.getByText("برای تغییر تصمیم، اطلاعات را دوباره وارد و ابتدا ارزیابی کن.")).toBeTruthy();
+  missingView.unmount();
+
+  const hardBlockedView = render(
+    <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+      <NutritionPlanSection safety={{ can_continue_onboarding: false, outcome: "unsupported_or_hard_blocked" } as never} />
+    </SafeAreaProvider>,
+  );
+  expect(screen.getByText("با شرایط ثبت‌شده، ساخت خودکار برنامهٔ غذایی ایمن نیست.")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "دیدن راهنمای ایمنی" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).toBeNull();
+  fireEvent.press(screen.getByRole("button", { name: "دیدن راهنمای ایمنی" }));
+  expect(screen.getByText("چرا ساخت خودکار متوقف شده است؟")).toBeTruthy();
+  hardBlockedView.unmount();
+
+  render(
+    <SafeAreaProvider initialMetrics={{ frame: { height: 800, width: 390, x: 0, y: 0 }, insets: { bottom: 0, left: 0, right: 0, top: 0 } }}>
+      <NutritionPlanSection safety={{ can_continue_onboarding: false, outcome: "physician_manual_plan_required" } as never} />
+    </SafeAreaProvider>,
+  );
+  expect(screen.getByText("برای شرایطت، برنامه باید با بررسی پزشک تنظیم بشه.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).toBeNull();
+});
+
+test("distinguishes real subscription access (user-tapped only) from quota exceeded and server errors", async () => {
+  mockUseMobileAuth.mockReturnValue({ download: jest.fn(), request: async () => [] } as never);
+  const access = mockUseMobileEntitlements.getMockImplementation()!();
+  mockUseMobileEntitlements.mockReturnValue({ ...access, hasEntitlement: () => false });
+  const generateWithoutAccess = jest.fn(async () => null);
+  installStatefulGenerateMutation();
+  setupExistingPlanForRebuild(generateWithoutAccess);
+
+  const view = renderPlan();
+  await settlePdf();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+
+  // Must NOT auto-open PlansScreen or send POST; shows user-tapped CTA first.
+  expect(generateWithoutAccess).not.toHaveBeenCalled();
+  expect(screen.getByText("برای ساخت نسخهٔ جدید، باید دسترسی تغذیه‌ات فعال باشه.")).toBeTruthy();
+  expect(screen.queryByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeNull();
+
+  fireEvent.press(screen.getByRole("button", { name: "دیدن پلن‌ها" }));
+  expect(await screen.findByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeTruthy();
+  view.unmount();
+
+  // Quota exceeded (429) must NOT present as missing subscription.
+  mockUseMobileEntitlements.mockReturnValue({
+    ...access,
+    hasEntitlement: (entitlement: string) => entitlement === "nutrition.plan.generate" || entitlement === "nutrition.plan.manage",
+  });
+  const generateQuota = jest.fn<(newVersion?: boolean, operationId?: string) => Promise<unknown>>()
+    .mockRejectedValueOnce(new ApiError(429, "Quota exceeded", null, "ENTITLEMENT_QUOTA_EXCEEDED", {
+      meta: { entitlement: "nutrition.plan.generate", reset_at: "2026-12-07T08:30:00Z" },
+      requestId: "req-quota-429",
+    }));
+  setupExistingPlanForRebuild(generateQuota);
+
+  renderPlan();
+  await settlePdf();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت نسخه جدید" }));
+
+  await waitFor(() => expect(screen.getByText("سهم ساخت برنامه غذایی برای این دوره پر شده.")).toBeTruthy());
+  expect(screen.getByText(/زمان بازنشانی سهمیه:/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).toBeNull();
+  expect(screen.queryByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeNull();
+});
+
+test("renders generation notices legibly in both light and dark themes", async () => {
+  const lightPalette = getGenerationNoticePalette("light", "warning");
+  const darkPalette = getGenerationNoticePalette("dark", "warning");
+  expect(lightPalette.ink).toBe(fiticianTokens.colors.petrol);
+  expect(darkPalette.ink).toBe(fiticianTokens.colors.ink);
+  expect(lightPalette.surface).not.toBe(darkPalette.surface);
+
+  const schemeSpy = jest.spyOn(require("react-native"), "useColorScheme").mockReturnValue("light");
+  const generate = jest.fn(async () => ({
+    budget_plan: null,
+    generation_id: "gen-light-budget",
+    ideal_plan: null,
+    outcome: "infeasible",
+    plan: null,
+    reason_codes: ["STRICT_BUDGET_EXCEEDED"],
+    warning_codes: [],
+  }));
+  installStatefulGenerateMutation();
+  setupEmptyFirstPlan(generate);
+
+  renderPlan();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت برنامه غذایی" }));
+
+  const notice = await screen.findByTestId("nutrition-generation-notice");
+  expect(StyleSheet.flatten(notice.props.style)).toMatchObject({
+    backgroundColor: lightPalette.surface,
+    borderColor: lightPalette.border,
+  });
+  const messageText = screen.getByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲");
+  expect(StyleSheet.flatten(messageText.props.style)).toMatchObject({
+    color: lightPalette.ink,
+  });
+  schemeSpy.mockRestore();
 });

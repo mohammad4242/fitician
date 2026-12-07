@@ -307,3 +307,19 @@ export { diagnosticWorkflow } from "./diagnostics";
 export { createGenerationRequestKeys } from "./generationRequests";
 
 export { safeClientException } from "./clientException";
+
+export {
+  isPhotoPickerCanceledError,
+  resolvePhotoAnalysisFeedback,
+} from "./photo-analysis-feedback.js";
+export type {
+  PhotoAnalysisFeedback,
+  PhotoAnalysisFeedbackAction,
+  PhotoAnalysisFeedbackActionKind,
+  PhotoAnalysisFeedbackCategory,
+  PhotoAnalysisFeedbackInput,
+  PhotoAnalysisFlowKind,
+  PhotoAnalysisPlatform,
+  PhotoAnalysisValidationIssue,
+  PhotoAnalysisValidationSummary,
+} from "./photo-analysis-feedback.js";

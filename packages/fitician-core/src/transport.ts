@@ -68,8 +68,10 @@ export type TransportErrorKind = "offline" | "network" | "timeout" | "aborted";
 
 const SAFE_CORRELATION_ID = /^[A-Za-z0-9._:-]{1,128}$/u;
 const SAFE_META_KEYS = new Set([
+  "allowed_formats",
   "eligible_packages",
   "entitlement",
+  "max_bytes",
   "maximum_weeks",
   "missing_fields",
   "problems",
@@ -223,6 +225,15 @@ export class ApiError extends Error {
 export interface ParseApiErrorOptions {
   readonly fallbackMessage?: string;
   readonly requestId?: string | null;
+  readonly retryAfterHeader?: string | null;
+}
+
+function parseRetryAfterHeader(value: string | null | undefined): number | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!/^\d+$/u.test(trimmed)) return undefined;
+  const seconds = Number.parseInt(trimmed, 10);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 export function parseApiErrorPayload(
@@ -256,6 +267,10 @@ export function parseApiErrorPayload(
     const value = detail[key];
     const normalized = jsonValue(value);
     if (normalized !== undefined && detailMeta[key] === undefined) detailMeta[key] = normalized;
+  }
+  const headerRetryAfter = parseRetryAfterHeader(options.retryAfterHeader);
+  if (headerRetryAfter !== undefined && detailMeta.retry_after_seconds === undefined) {
+    detailMeta.retry_after_seconds = headerRetryAfter;
   }
   const fieldDetails = normalizedDetails(detail.fields);
   return new ApiError(status, message, fieldDetails, code, {

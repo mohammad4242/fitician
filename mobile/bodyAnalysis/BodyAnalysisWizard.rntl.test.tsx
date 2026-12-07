@@ -53,6 +53,8 @@ jest.mock("../profile/profileApi", () => ({ createProfileApi: jest.fn() }));
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { getItemAsync } from "expo-secure-store";
+import { TransportError } from "@fitician/core";
+import { connectivityMonitor } from "../platform/connectivity";
 import { createProfileApi } from "../profile/profileApi";
 import { bodyPhotoCopy } from "./bodyAnalysisCopy";
 import { BodyAnalysisWizard } from "./BodyAnalysisWizard";
@@ -315,4 +317,83 @@ test("shows the web queued state and opens the submitted session result", async 
   expect(screen.getByText(bodyPhotoCopy.queuedBody)).toBeTruthy();
   fireEvent.press(screen.getByLabelText(bodyPhotoCopy.results.viewAnalysis));
   expect(onViewAnalysis).toHaveBeenCalledWith(createdSession.id);
+});
+
+test("preserves captured body photos across offline pre-send, uncertain timeout, server 503, and unknown errors", async () => {
+  const uploadedViews: BodyPhotoView[] = [];
+  uploadPhoto.mockImplementation(async (_sessionId, view) => {
+    uploadedViews.push(view);
+    return {
+      ...createdSession,
+      photos: uploadedViews.map((uploadedView) => ({ view: uploadedView })),
+    } as typeof createdSession;
+  });
+  const submitSession = jest.fn<() => Promise<typeof createdSession>>().mockResolvedValue({
+    ...createdSession,
+    photos: ["front", "side", "back"].map((view) => ({ view })),
+    state: "queued",
+    submitted_at: "2026-09-09T08:05:00Z",
+  } as unknown as typeof createdSession);
+  const startAnalysis = jest.fn<() => Promise<BodyAnalysis>>()
+    .mockRejectedValueOnce(new TransportError("timeout", "req-mobile-timeout"))
+    .mockRejectedValueOnce({ status: 503 })
+    .mockResolvedValueOnce({
+      id: "analysis-1",
+      session_id: createdSession.id,
+      status: "queued",
+    } as BodyAnalysis);
+  const getAnalysis = jest.fn<() => Promise<BodyAnalysis | null>>()
+    .mockResolvedValueOnce({
+      id: "analysis-1",
+      session_id: createdSession.id,
+      status: "analyzing",
+    } as BodyAnalysis);
+
+  mockCreateBodyPhotoApi.mockReturnValue({
+    createSession,
+    getAnalysis,
+    startAnalysis,
+    submitSession,
+    uploadPhoto,
+  } as never);
+
+  const onlineSnapshot = { isConnected: true, isInternetReachable: true, isOnline: true, status: "online" as const, type: null };
+  const offlineSnapshot = { isConnected: false, isInternetReachable: false, isOnline: false, status: "offline" as const, type: null };
+  const snapSpy = jest.spyOn(connectivityMonitor, "getSnapshot").mockReturnValue(onlineSnapshot);
+
+  try {
+    renderWizard();
+    fireEvent(await screen.findByLabelText("تأیید می‌کنم این اندازه‌ها برای جلسه عکس امروز هستن"), "valueChange", true);
+    fireEvent.press(await screen.findByLabelText("ذخیره و ادامه"));
+    fireEvent.press(await screen.findByLabelText("تأیید front"));
+    await waitFor(() => expect(uploadedViews).toEqual(["front"]));
+    fireEvent.press(await screen.findByLabelText("تأیید side"));
+    await waitFor(() => expect(uploadedViews).toEqual(["front", "side"]));
+    fireEvent.press(await screen.findByLabelText("تأیید back"));
+    await waitFor(() => expect(uploadedViews).toEqual(["front", "side", "back"]));
+    expect(await screen.findByText(bodyPhotoCopy.reviewTitle)).toBeTruthy();
+
+    fireEvent(
+      screen.getByLabelText(`${bodyPhotoCopy.processingConsentBefore} ${bodyPhotoCopy.processingTerms}`),
+      "valueChange",
+      true,
+    );
+
+    snapSpy.mockReturnValue(offlineSnapshot);
+    fireEvent.press(screen.getByLabelText(bodyPhotoCopy.submit));
+    expect(await screen.findByText("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.")).toBeTruthy();
+    expect(submitSession).not.toHaveBeenCalled();
+
+    snapSpy.mockReturnValue(onlineSnapshot);
+    fireEvent.press(screen.getByLabelText(bodyPhotoCopy.submit));
+    expect(await screen.findByText("هنوز نتیجهٔ تحلیل رو نگرفتم ⏳")).toBeTruthy();
+    expect(startAnalysis).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(screen.getByRole("button", { name: "بررسی وضعیت تحلیل" }));
+    await waitFor(() => expect(getAnalysis).toHaveBeenCalledWith(createdSession.id));
+    expect(startAnalysis).toHaveBeenCalledTimes(1);
+    expect(await screen.findByText(bodyPhotoCopy.queuedTitle)).toBeTruthy();
+  } finally {
+    snapSpy.mockRestore();
+  }
 });

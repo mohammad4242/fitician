@@ -56,7 +56,10 @@ async def bounded_upload_form[FormModel: BaseModel](
         if length < 0:
             raise HTTPException(400, detail={"code": "BAD_REQUEST"})
         if length > limit:
-            raise HTTPException(413, detail={"code": "invalid_file_size"})
+            raise HTTPException(
+                413,
+                detail={"code": "invalid_file_size", "max_bytes": max_bytes},
+            )
 
     stream = request.stream()
     received = 0
@@ -92,5 +95,8 @@ async def bounded_upload_form[FormModel: BaseModel](
             yield parsed
     except StarletteHTTPException:
         if exceeded:
-            raise HTTPException(413, detail={"code": "invalid_file_size"}) from None
+            raise HTTPException(
+                413,
+                detail={"code": "invalid_file_size", "max_bytes": max_bytes},
+            ) from None
         raise

@@ -190,7 +190,10 @@ async def generate_plan(
     except GenerationCooldownError as error:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"code": "WORKOUT_GENERATION_COOLDOWN"},
+            detail={
+                "code": "WORKOUT_GENERATION_COOLDOWN",
+                "retry_after_seconds": error.retry_after_seconds,
+            },
             headers={"Retry-After": str(error.retry_after_seconds)},
         ) from None
     except GenerationInProgressError:
@@ -218,22 +221,30 @@ async def generate_plan(
             detail=detail,
         ) from None
     except ProgramGenerationRejectedError as error:
+        rejected_detail: dict[str, object] = {
+            "code": error.error_code,
+            "safety_status": error.safety_status,
+            "message": (
+                "Requested resistance-training days are not supported for this experience level"
+                if error.error_code == "UNSUPPORTED_RESISTANCE_TRAINING_DAYS"
+                else BODYWEIGHT_GENERATION_MESSAGES.get(
+                    error.error_code,
+                    "Professional review is required before automatic programming",
+                )
+            ),
+        }
+        if error.fields:
+            rejected_detail["fields"] = list(error.fields)
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={
-                "code": error.error_code,
-                "safety_status": error.safety_status,
-                "message": (
-                    "Requested resistance-training days are not supported for this experience level"
-                    if error.error_code == "UNSUPPORTED_RESISTANCE_TRAINING_DAYS"
-                    else BODYWEIGHT_GENERATION_MESSAGES.get(
-                        error.error_code,
-                        "Professional review is required before automatic programming",
-                    )
-                ),
-            },
+            detail=rejected_detail,
         ) from None
     except WorkoutGenerationFailedError as error:
+        if error.error_code == "generation_inputs_changed":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "WORKOUT_GENERATION_INPUTS_CHANGED"},
+            ) from None
         status_code = _provider_failure_status(error.provider_error_code)
         raise HTTPException(
             status_code=status_code,

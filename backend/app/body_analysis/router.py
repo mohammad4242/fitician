@@ -35,6 +35,7 @@ from app.body_analysis.service import (
     BodyAnalysisInputError,
     BodyAnalysisNotFoundError,
     BodyAnalysisRequirementsError,
+    BodyAnalysisRetryLimitError,
     BodyAnalysisService,
     BodyAnalysisStateError,
     ReviewSubmission,
@@ -305,6 +306,11 @@ async def retry_session_analysis(
         raise _not_found() from None
     except BodyAnalysisInputError as error:
         raise _input_error(error) from None
+    except BodyAnalysisRetryLimitError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "BODY_ANALYSIS_RETRY_LIMIT_REACHED"},
+        ) from None
     except BodyAnalysisStateError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -349,6 +355,11 @@ async def retry_analysis_as_admin(
         raise _not_found() from None
     except BodyAnalysisInputError as error:
         raise _input_error(error) from None
+    except BodyAnalysisRetryLimitError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"code": "BODY_ANALYSIS_RETRY_LIMIT_REACHED"},
+        ) from None
     except BodyAnalysisStateError:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,

@@ -2,9 +2,13 @@ import { type ChangeEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { formatTehranDateTimeForLocale } from "@fitician/core";
-import type { ErrorContext } from "@fitician/core";
-import { AppErrorNotice } from "../../shared/AppErrorNotice";
+import {
+  formatTehranDateTimeForLocale,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
+import { PhotoAnalysisFeedbackNotice } from "../../shared/PhotoAnalysisFeedbackNotice";
 import {
   normalizeImageForUpload,
   UserImageNormalizationError,
@@ -43,11 +47,6 @@ type SelectedPhotoPreview = {
   url: string;
 };
 
-type WizardApiError = {
-  cause: unknown;
-  context: Extract<ErrorContext, "body_photo" | "body_analysis">;
-};
-
 export function BodyPhotoWizard({
   processor = browserBodyPhotoProcessor,
   purpose = "initial_plan",
@@ -77,14 +76,21 @@ export function BodyPhotoWizard({
   const [editorFile, setEditorFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [apiError, setApiError] = useState<WizardApiError | null>(null);
+  const [feedback, setFeedback] = useState<PhotoAnalysisFeedback | null>(null);
+  const [retryOperation, setRetryOperation] = useState<"upload" | "submit" | "load" | null>(null);
+  const [isOffline, setIsOffline] = useState(() => (
+    typeof navigator !== "undefined" && navigator.onLine === false
+  ));
   const [termsOpen, setTermsOpen] = useState(false);
   const [selectedPreview, setSelectedPreview] = useState<SelectedPhotoPreview | null>(null);
   const processedRef = useRef(processed);
   const selectedPreviewRef = useRef<SelectedPhotoPreview | null>(null);
   const mountedRef = useRef(false);
   const selectionTokenRef = useRef(0);
+  const submitLockRef = useRef(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [sessionLoading, setSessionLoading] = useState(loadingExistingSession);
+  const feedbackLocale = i18n.resolvedLanguage === "en" ? "en" : "fa";
 
   const view = views[currentIndex];
   const current = processed[view] ?? null;
@@ -98,8 +104,21 @@ export function BodyPhotoWizard({
 
   function clearErrors() {
     setError(null);
-    setApiError(null);
+    setFeedback(null);
+    setRetryOperation(null);
   }
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   useEffect(() => {
     processedRef.current = processed;
@@ -137,12 +156,23 @@ export function BodyPhotoWizard({
         }
       })
       .catch((cause: unknown) => {
-        if (mountedRef.current) setApiError({ cause, context: "body_photo" });
+        if (mountedRef.current) {
+          setRetryOperation("load");
+          setFeedback(resolvePhotoAnalysisFeedback({
+            flow: "body_analysis",
+            locale: feedbackLocale,
+            platform: "web",
+            hasSentRequest: true,
+            canPollStatus: false,
+            error: cause,
+            preservePhotoAvailable: false,
+          }));
+        }
       })
       .finally(() => {
         if (mountedRef.current) setSessionLoading(false);
       });
-  }, [editSessionId, editView, t]);
+  }, [editSessionId, editView, feedbackLocale]);
 
   const instructions = useMemo(() => ({
     front: t("bodyPhotos.pose.front"),
@@ -181,7 +211,20 @@ export function BodyPhotoWizard({
     } catch (processingError) {
       console.error("[BodyPhotoWizard] Failed to process body photo for view:", selectedView, processingError);
       if (mountedRef.current && selectionToken === selectionTokenRef.current) {
-        setError(processingErrorMessage(processingError, t));
+        const localCode = processingError instanceof BodyPhotoProcessingError
+          ? processingError.code
+          : "processing_failed";
+        setRetryOperation(null);
+        setFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: feedbackLocale,
+          platform: "web",
+          localCode,
+          allowedFormats: ["JPEG", "PNG", "WebP", "HEIC", "HEIF"],
+          maxFileBytes: 8 * 1024 * 1024,
+          error: processingError,
+          preservePhotoAvailable: false,
+        }));
       }
     } finally {
       if (mountedRef.current && selectionToken === selectionTokenRef.current) setBusy(false);
@@ -207,8 +250,19 @@ export function BodyPhotoWizard({
       if (mountedRef.current && selectionToken === selectionTokenRef.current) setEditorFile(normalized);
     } catch (normalizationError) {
       if (mountedRef.current && selectionToken === selectionTokenRef.current) {
-        setApiError(null);
-        setError(imageNormalizationErrorMessage(normalizationError, t));
+        setRetryOperation(null);
+        setFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: feedbackLocale,
+          platform: "web",
+          localCode: normalizationError instanceof UserImageNormalizationError
+            ? normalizationError.code
+            : "processing_failed",
+          allowedFormats: ["JPEG", "PNG", "WebP", "HEIC", "HEIF"],
+          maxFileBytes: 8 * 1024 * 1024,
+          error: normalizationError,
+          preservePhotoAvailable: false,
+        }));
       }
     }
   }
@@ -225,7 +279,27 @@ export function BodyPhotoWizard({
 
   function handleCameraFallback(reason: CameraFallbackReason) {
     setCaptureMode("upload");
-    setApiError(null);
+    if (reason === "permission_denied") {
+      setError(null);
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        localCode: "camera_permission_denied",
+      }));
+      return;
+    }
+    if (reason === "camera_error") {
+      setError(null);
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        localCode: "camera_unavailable",
+      }));
+      return;
+    }
+    setFeedback(null);
     setError(t(`bodyPhotos.cameraFallback.${reason}`));
   }
 
@@ -244,16 +318,39 @@ export function BodyPhotoWizard({
       processedRef.current = remaining;
       return remaining;
     });
-    setError(null);
-    setApiError(null);
+    clearErrors();
   }
 
   async function confirmUpload() {
-    if (current === null || !operationalConsent || busy || sessionLoading) return;
+    if (current === null || busy || sessionLoading || submitLockRef.current) return;
+    if (!operationalConsent) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        localCode: "consent_required",
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
     if (loadingExistingSession && session === null) {
       setError(t("bodyPhotos.errors.load"));
       return;
     }
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setRetryOperation("upload");
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+    submitLockRef.current = true;
     setBusy(true);
     clearErrors();
     let uploadedPhoto = false;
@@ -289,13 +386,33 @@ export function BodyPhotoWizard({
         navigate(`/body-progress/${uploadedSessionId}`);
         return;
       }
+      setRetryOperation("upload");
       if (uploadedPhoto) {
         setError(t("bodyPhotos.errors.analysisNotStarted"));
-        setApiError({ cause: uploadError, context: "body_analysis" });
+        setFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: feedbackLocale,
+          platform: "web",
+          hasSentRequest: true,
+          canPollStatus: false,
+          error: uploadError,
+          preservePhotoAvailable: true,
+        }));
       } else {
-        setApiError({ cause: uploadError, context: "body_photo" });
+        setFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: feedbackLocale,
+          platform: "web",
+          hasSentRequest: true,
+          canPollStatus: false,
+          allowedFormats: ["JPEG", "PNG", "WebP"],
+          maxFileBytes: 8 * 1024 * 1024,
+          error: uploadError,
+          preservePhotoAvailable: true,
+        }));
       }
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
     }
   }
@@ -316,14 +433,48 @@ export function BodyPhotoWizard({
   }
 
   async function submit() {
-    if (session === null || !complete || !operationalConsent || busy) return;
+    if (session === null || !complete || busy || submitLockRef.current) return;
+    if (!operationalConsent) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        localCode: "consent_required",
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setRetryOperation("submit");
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+    submitLockRef.current = true;
     setBusy(true);
     clearErrors();
     try {
       const submitted = await submitBodyPhotoSession(session.id, true, modelTrainingConsent);
       setSession(submitted);
     } catch (cause: unknown) {
-      setApiError({ cause, context: "body_photo" });
+      setRetryOperation("submit");
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        hasSentRequest: true,
+        canPollStatus: false,
+        error: cause,
+        preservePhotoAvailable: true,
+      }));
+      submitLockRef.current = false;
       setBusy(false);
       return;
     }
@@ -331,10 +482,89 @@ export function BodyPhotoWizard({
       await startBodyPhotoAnalysis(session.id, true);
       setState("complete");
     } catch (cause: unknown) {
+      setRetryOperation("submit");
       setError(t("bodyPhotos.errors.analysisNotStarted"));
-      setApiError({ cause, context: "body_analysis" });
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: feedbackLocale,
+        platform: "web",
+        hasSentRequest: true,
+        canPollStatus: true,
+        error: cause,
+        preservePhotoAvailable: true,
+      }));
     } finally {
+      submitLockRef.current = false;
       setBusy(false);
+    }
+  }
+
+  function handleFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "retry":
+        if (retryOperation === "submit") {
+          void submit();
+        } else if (retryOperation === "upload") {
+          void confirmUpload();
+        } else if (retryOperation === "load" && editSessionId) {
+          clearErrors();
+          setSessionLoading(true);
+          void getBodyPhotoSession(editSessionId)
+            .then((loaded) => {
+              if (!mountedRef.current) return;
+              setSession(loaded);
+              setOperationalConsent(loaded.operational_processing_consent?.granted ?? false);
+              setModelTrainingConsent(loaded.model_training_consent?.granted ?? false);
+            })
+            .catch((cause: unknown) => {
+              if (mountedRef.current) {
+                setRetryOperation("load");
+                setFeedback(resolvePhotoAnalysisFeedback({
+                  flow: "body_analysis",
+                  locale: feedbackLocale,
+                  platform: "web",
+                  hasSentRequest: true,
+                  canPollStatus: false,
+                  error: cause,
+                  preservePhotoAvailable: false,
+                }));
+              }
+            })
+            .finally(() => {
+              if (mountedRef.current) setSessionLoading(false);
+            });
+        }
+        break;
+      case "check_status":
+        if (session !== null) {
+          navigate(`/body-progress/${session.id}`);
+        }
+        break;
+      case "choose_another_photo":
+        if (state === "confirm") {
+          setState("capture");
+        } else if (current !== null) {
+          retake();
+        } else {
+          clearErrors();
+          fileInputRef.current?.click();
+        }
+        break;
+      case "confirm_consent":
+        setOperationalConsent(true);
+        clearErrors();
+        break;
+      case "update_profile":
+        navigate("/profile");
+        break;
+      case "view_packages":
+        navigate("/plans");
+        break;
+      case "login":
+        navigate("/login");
+        break;
+      default:
+        break;
     }
   }
 
@@ -437,7 +667,13 @@ export function BodyPhotoWizard({
           <span>{t("bodyPhotos.modelTraining")}</span>
         </label>
         <p className="body-photo-muted">{t("bodyPhotos.modelTrainingHint")}</p>
-        <WizardErrorNotice error={error} apiError={apiError} locale={i18n.resolvedLanguage === "en" ? "en" : "fa"} />
+        <WizardErrorNotice
+          actionDisabled={busy || sessionLoading}
+          error={error}
+          feedback={feedback}
+          locale={feedbackLocale}
+          onAction={handleFeedbackAction}
+        />
         <button className="primary-button body-photo-submit-btn" type="button" onClick={() => void submit()} disabled={busy || !operationalConsent}>
           {busy ? t("bodyPhotos.submitting") : t("bodyPhotos.submit")}
         </button>
@@ -582,6 +818,7 @@ export function BodyPhotoWizard({
                         JPG, PNG, WebP, HEIC, HEIF
                       </span>
                       <input
+                        ref={fileInputRef}
                         aria-label={t("bodyPhotos.inputLabel", { view: t(`bodyPhotos.views.${view}`) })}
                         accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
                         type="file"
@@ -648,7 +885,13 @@ export function BodyPhotoWizard({
               />
               <span>{t("bodyPhotos.processingConsentBefore")} <button type="button" className="body-photo-link-button" onClick={() => setTermsOpen(true)}>{t("bodyPhotos.processingTerms")}</button></span>
             </label>
-            <WizardErrorNotice error={error} apiError={apiError} locale={i18n.resolvedLanguage === "en" ? "en" : "fa"} />
+            <WizardErrorNotice
+              actionDisabled={busy || sessionLoading}
+              error={error}
+              feedback={feedback}
+              locale={feedbackLocale}
+              onAction={handleFeedbackAction}
+            />
             <button className="primary-button body-photo-confirm-btn" type="button" onClick={() => void confirmUpload()} disabled={current === null || !operationalConsent || busy || sessionLoading}>
               {busy ? t("bodyPhotos.preparing") : t("bodyPhotos.confirmUpload", { view: t(`bodyPhotos.views.${view}`) })}
             </button>
@@ -753,42 +996,28 @@ function PhotoQualityFeedback({ photo }: { photo: ProcessedBodyPhoto }) {
   );
 }
 
-function processingErrorMessage(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
-  if (error instanceof BodyPhotoProcessingError) {
-    return t(`bodyPhotos.errors.${error.code}`, { defaultValue: t("bodyPhotos.errors.processing") });
-  }
-  return t("bodyPhotos.errors.processing");
-}
-
-function imageNormalizationErrorMessage(error: unknown, t: ReturnType<typeof useTranslation>["t"]): string {
-  if (error instanceof UserImageNormalizationError) {
-    if (error.code === "image_too_large") return t("bodyPhotos.errors.invalid_file_size");
-    if (error.code === "unsupported_image_format" || error.code === "invalid_heif") {
-      return t("bodyPhotos.errors.unsupported_format");
-    }
-    return t("bodyPhotos.errors.invalid_image");
-  }
-  return t("bodyPhotos.errors.processing");
-}
-
 function WizardErrorNotice({
+  actionDisabled,
   error,
-  apiError,
+  feedback,
   locale,
+  onAction,
 }: {
+  actionDisabled: boolean;
   error: string | null;
-  apiError: WizardApiError | null;
+  feedback: PhotoAnalysisFeedback | null;
   locale: "fa" | "en";
+  onAction: (action: PhotoAnalysisFeedbackAction) => void;
 }) {
   return (
     <>
       {error !== null && <p className="form-error" role="alert">{error}</p>}
-      {apiError !== null && (
-        <AppErrorNotice
-          audience="member"
-          context={apiError.context}
-          error={apiError.cause}
+      {feedback !== null && (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={actionDisabled}
+          feedback={feedback}
           locale={locale}
+          onAction={onAction}
         />
       )}
     </>

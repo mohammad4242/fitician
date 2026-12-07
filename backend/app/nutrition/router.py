@@ -2587,11 +2587,14 @@ def _food_photo_error(error: FoodPhotoError) -> HTTPException:
     error_status = (
         status.HTTP_404_NOT_FOUND if error.code.endswith("NOT_FOUND") else status.HTTP_409_CONFLICT
     )
-    if error.code in {"INVALID_FOOD_PHOTO", "FOOD_PHOTO_TOO_LARGE"}:
+    if error.code in {"INVALID_FOOD_PHOTO", "FOOD_PHOTO_TOO_LARGE", "image_too_large"}:
         error_status = status.HTTP_422_UNPROCESSABLE_CONTENT
     if error.code in {"FOOD_PHOTO_PROVIDER_UNAVAILABLE", "FOOD_PHOTO_STORAGE_UNAVAILABLE"}:
         error_status = status.HTTP_503_SERVICE_UNAVAILABLE
-    return HTTPException(status_code=error_status, detail={"code": error.code})
+    detail: dict[str, object] = {"code": error.code}
+    if error.meta:
+        detail["meta"] = dict(error.meta)
+    return HTTPException(status_code=error_status, detail=detail)
 
 
 @router.post(

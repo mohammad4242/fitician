@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
 import * as ImagePicker from "expo-image-picker";
-import { AppState } from "react-native";
+import { AppState, Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { ApiError } from "@fitician/core";
+import { connectivityMonitor } from "../platform/connectivity";
 
 jest.mock("@tanstack/react-query", () => ({
   onlineManager: { isOnline: jest.fn(() => true) },
@@ -637,4 +639,72 @@ test("refreshes the date immediately on foreground without waiting for the timer
       JSON.stringify(options.queryKey).includes("2026-09-10")
     )).toBe(true);
   } finally { listener.mockRestore(); }
+});
+
+test("handles mobile food-photo permission denial, cancel, offline pre-send, 503, and unknown failure cleanly", async () => {
+  const settingsSpy = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+  const snapSpy = jest.spyOn(connectivityMonitor, "getSnapshot").mockReturnValue({
+    isConnected: true,
+    isInternetReachable: true,
+    isOnline: true,
+    status: "online",
+    type: null,
+  });
+
+  try {
+    renderTracking();
+    fireEvent.press(screen.getByRole("button", { name: "عکس وعده" }));
+    fireEvent.press(screen.getByRole("checkbox", { name: "با پردازش عکس توسط سرویس ثالث موافقم" }));
+
+    // 1. Camera permission denied -> settings button works
+    mockRequestCameraPermissionsAsync.mockResolvedValueOnce({ granted: false } as never);
+    fireEvent.press(screen.getByRole("button", { name: "گرفتن عکس" }));
+    expect(await screen.findByText(/اجازهٔ دسترسی به دوربین داده نشد 🔒/)).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "رفتن به تنظیمات" }));
+    expect(settingsSpy).toHaveBeenCalledTimes(1);
+
+    // 2. Gallery cancelled -> silent (no error notice)
+    mockLaunchImageLibraryAsync.mockResolvedValueOnce({ canceled: true, assets: [] } as never);
+    fireEvent.press(screen.getAllByRole("button", { name: "انتخاب از گالری" })[0]!);
+    await waitFor(() => expect(mockLaunchImageLibraryAsync).toHaveBeenCalled());
+    expect(screen.queryByTestId("nutrition-photo-feedback-notice")).toBeNull();
+
+    // 3. Offline before send preserves selected gallery photo
+    mockLaunchImageLibraryAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [{ exif: {}, height: 400, mimeType: "image/jpeg", uri: "file:///offline-meal.jpg", width: 400 }],
+    } as never);
+    snapSpy.mockReturnValue({
+      isConnected: false,
+      isInternetReachable: false,
+      isOnline: false,
+      status: "offline",
+      type: null,
+    });
+    fireEvent.press(screen.getByRole("button", { name: "انتخاب از گالری" }));
+    expect(await screen.findByText("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.")).toBeTruthy();
+    expect(mockUpload).not.toHaveBeenCalled();
+
+    // 4. Online retry hits 503 server unavailable -> then unknown error without leaking trace
+    snapSpy.mockReturnValue({
+      isConnected: true,
+      isInternetReachable: true,
+      isOnline: true,
+      status: "online",
+      type: null,
+    });
+    mockUpload
+      .mockRejectedValueOnce(new ApiError(503, "internal upstream fail", null, "FOOD_PHOTO_PROVIDER_UNAVAILABLE"))
+      .mockRejectedValueOnce(new Error("raw sqlite failure /secret/db"));
+
+    fireEvent.press(screen.getByRole("button", { name: "تلاش دوباره" }));
+    expect(await screen.findByText("فعلاً نمی‌تونم به سرویس تحلیل وصل شم 🛠️ یه کم دیگه دوباره امتحان کن.")).toBeTruthy();
+
+    fireEvent.press(screen.getByRole("button", { name: "تلاش دوباره" }));
+    expect(await screen.findByText("این بار نتونستم عکس رو تحلیل کنم 🥲 دوباره امتحان کن.")).toBeTruthy();
+    expect(screen.queryByText(/sqlite/)).toBeNull();
+  } finally {
+    snapSpy.mockRestore();
+    settingsSpy.mockRestore();
+  }
 });

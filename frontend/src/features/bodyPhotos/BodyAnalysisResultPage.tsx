@@ -1,9 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
-import { ApiError, formatTehranDateTimeForLocale, resolveAppError } from "@fitician/core";
+import {
+  ApiError,
+  formatTehranDateTimeForLocale,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
+import { PhotoAnalysisFeedbackNotice } from "../../shared/PhotoAnalysisFeedbackNotice";
 import {
   getBodyPhotoComparison,
   getBodyPhotoAnalysis,
@@ -20,6 +27,7 @@ const activeAnalysisStates = new Set(["queued", "validating", "analyzing"]);
 
 export function BodyAnalysisResultPage() {
   const { t, i18n } = useTranslation();
+  const navigate = useNavigate();
   const { sessionId } = useParams();
   const [session, setSession] = useState<BodyPhotoSession | null>(null);
   const [analysis, setAnalysis] = useState<BodyAnalysis | null>(null);
@@ -30,6 +38,23 @@ export function BodyAnalysisResultPage() {
   const [actionBusy, setActionBusy] = useState(false);
   const [analysisActionError, setAnalysisActionError] = useState<unknown | null>(null);
   const [pollError, setPollError] = useState<unknown | null>(null);
+  const [isOffline, setIsOffline] = useState(() => (
+    typeof navigator !== "undefined" && navigator.onLine === false
+  ));
+  const actionLockRef = useRef(false);
+  const feedbackLocale = i18n.resolvedLanguage === "en" ? "en" : "fa";
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (sessionId === undefined) {
@@ -100,9 +125,42 @@ export function BodyAnalysisResultPage() {
     return () => window.clearTimeout(timer);
   }, [analysis, sessionId]);
 
-  async function retry() {
-    if (sessionId === undefined || actionBusy) return;
+  const checkStatusOnly = useCallback(async () => {
+    if (sessionId === undefined || actionLockRef.current) return;
+    actionLockRef.current = true;
     setActionBusy(true);
+    try {
+      const next = await getBodyPhotoAnalysis(sessionId);
+      setPollError(null);
+      setAnalysisActionError(null);
+      if (next !== null) {
+        setAnalysis(next);
+        if (next.normalized_result !== null) {
+          void getBodyPhotoComparison(sessionId)
+            .then(setComparison)
+            .catch((cause: unknown) => {
+              if (!isMissingComparison(cause)) setComparisonError(cause);
+            });
+        }
+      }
+    } catch (cause: unknown) {
+      setPollError(cause);
+    } finally {
+      actionLockRef.current = false;
+      setActionBusy(false);
+    }
+  }, [sessionId]);
+
+  async function retry() {
+    if (sessionId === undefined || actionBusy || actionLockRef.current) return;
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setAnalysisActionError({ name: "OfflineError", code: "OFFLINE", message: "offline" });
+      return;
+    }
+    actionLockRef.current = true;
+    setActionBusy(true);
+    setPollError(null);
     try {
       const next = analysis?.status === "failed"
         ? await retryBodyPhotoAnalysis(sessionId)
@@ -122,7 +180,39 @@ export function BodyAnalysisResultPage() {
     } catch (cause: unknown) {
       setAnalysisActionError(cause);
     } finally {
+      actionLockRef.current = false;
       setActionBusy(false);
+    }
+  }
+
+  function handleFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "retry":
+        void retry();
+        break;
+      case "check_status":
+        void checkStatusOnly();
+        break;
+      case "choose_another_photo":
+        if (session) {
+          navigate(
+            action.view
+              ? `/body-progress/new?sessionId=${encodeURIComponent(session.id)}&view=${action.view}`
+              : "/body-progress/new",
+          );
+        }
+        break;
+      case "update_profile":
+        navigate("/profile");
+        break;
+      case "view_packages":
+        navigate("/plans");
+        break;
+      case "login":
+        navigate("/login");
+        break;
+      default:
+        break;
     }
   }
 
@@ -148,20 +238,51 @@ export function BodyAnalysisResultPage() {
 
   const locale = i18n.resolvedLanguage === "en" ? "en" : "fa-IR";
   const sessionDate = formatTehranDateTimeForLocale(session.created_at, locale);
-  const failedAnalysisMessage = analysis?.error_code === "agent_network_unavailable"
-    ? resolveAppError(
-      new ApiError(503, "", null, analysis.error_code, { retryable: true }),
-      {
-        audience: "member",
-        context: "body_analysis",
-        locale: i18n.resolvedLanguage === "en" ? "en" : "fa",
-      },
-    ).message
-    : analysis?.error_code === null || analysis?.error_code === undefined
-    ? analysis?.safe_error_message ?? t("bodyPhotos.results.failedSafe")
-    : t(`bodyPhotos.results.providerErrors.${analysis.error_code}`, {
-      defaultValue: analysis.safe_error_message ?? t("bodyPhotos.results.failedSafe"),
-    });
+  const pollFeedback: PhotoAnalysisFeedback | null = pollError !== null
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: feedbackLocale,
+      platform: "web",
+      hasSentRequest: true,
+      canPollStatus: true,
+      error: pollError,
+      preservePhotoAvailable: true,
+    })
+    : null;
+  const actionFeedback: PhotoAnalysisFeedback | null = analysisActionError !== null
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: feedbackLocale,
+      platform: "web",
+      isOffline: isOffline || (typeof navigator !== "undefined" && navigator.onLine === false),
+      hasSentRequest: !isOffline,
+      canPollStatus: sessionId !== undefined,
+      error: analysisActionError,
+      preservePhotoAvailable: true,
+    })
+    : null;
+  const failedAnalysisFeedback: PhotoAnalysisFeedback | null = analysis?.status === "failed"
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: feedbackLocale,
+      platform: "web",
+      serverStatus: analysis.status,
+      serverErrorCode: analysis.error_code,
+      serverProvider: analysis.provider,
+      photoValidation: analysis.photo_validation,
+      preservePhotoAvailable: true,
+    })
+    : null;
+  const queuedFeedback: PhotoAnalysisFeedback | null = analysis !== null && activeAnalysisStates.has(analysis.status)
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: feedbackLocale,
+      platform: "web",
+      serverStatus: analysis.status,
+      serverErrorCode: analysis.error_code,
+      serverProvider: analysis.provider,
+    })
+    : null;
 
   return (
     <main className="body-analysis-page fitician-page">
@@ -171,12 +292,12 @@ export function BodyAnalysisResultPage() {
         <p>{t("bodyPhotos.results.sessionDate", { date: sessionDate })}</p>
       </header>
 
-      {pollError !== null && (
-        <AppErrorNotice
-          audience="member"
-          context="body_analysis"
-          error={pollError}
-          locale={i18n.resolvedLanguage === "en" ? "en" : "fa"}
+      {pollFeedback !== null && (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={actionBusy}
+          feedback={pollFeedback}
+          locale={feedbackLocale}
+          onAction={handleFeedbackAction}
         />
       )}
       {comparisonError !== null && (
@@ -184,23 +305,24 @@ export function BodyAnalysisResultPage() {
           audience="member"
           context="body_analysis"
           error={comparisonError}
-          locale={i18n.resolvedLanguage === "en" ? "en" : "fa"}
+          locale={feedbackLocale}
         />
       )}
 
       {analysis === null && analysisActionError === null && (
         <p role="status">{t("bodyPhotos.results.notStarted")}</p>
       )}
-      {analysisActionError !== null && analysis?.status !== "failed" && (
+      {actionFeedback !== null && analysis?.status !== "failed" && (
         <section className="body-analysis-status body-analysis-status--failed">
           <div>
             <strong>{t("bodyPhotos.results.analysisStatus.failed")}</strong>
             <p>{t("bodyPhotos.results.failedSafe")}</p>
-            <AppErrorNotice
-              audience="member"
-              context="body_analysis"
-              error={analysisActionError}
-              locale={i18n.resolvedLanguage === "en" ? "en" : "fa"}
+            <PhotoAnalysisFeedbackNotice
+              actionDisabled={actionBusy}
+              feedback={actionFeedback}
+              locale={feedbackLocale}
+              onAction={handleFeedbackAction}
+              role={null}
             />
           </div>
           <button className="secondary-button" type="button" disabled={actionBusy} onClick={() => void retry()}>
@@ -214,16 +336,22 @@ export function BodyAnalysisResultPage() {
           <div>
             <strong>{t(`bodyPhotos.results.analysisStatus.${analysis.status}`)}</strong>
             <p>{analysis.status === "queued" && analysis.error_code === "agent_network_unavailable"
-              ? failedAnalysisMessage
+              ? queuedFeedback?.message
               : t("bodyPhotos.results.processingHelp")}</p>
           </div>
         </section>
       )}
-      {analysis?.status === "failed" && (
+      {analysis?.status === "failed" && failedAnalysisFeedback !== null && (
         <section className="body-analysis-status body-analysis-status--failed" role="alert">
           <div>
             <strong>{t("bodyPhotos.results.analysisStatus.failed")}</strong>
-            <p>{failedAnalysisMessage}</p>
+            <PhotoAnalysisFeedbackNotice
+              actionDisabled={actionBusy}
+              feedback={failedAnalysisFeedback}
+              locale={feedbackLocale}
+              onAction={handleFeedbackAction}
+              role={null}
+            />
             {analysis.photo_validation?.issues.map((issue) => (
               <div className="body-analysis-status__issue" key={issue.view}>
                 <p>

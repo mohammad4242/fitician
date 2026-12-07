@@ -74,6 +74,8 @@ const FITICIAN_ANDROID_DEV_NETWORK_SECURITY_CONFIG = FITICIAN_NETWORK_SECURITY_C
   "</network-security-config>",
   `    <domain-config cleartextTrafficPermitted="true">
         <domain>${androidDev.host}</domain>
+        <domain>localhost</domain>
+        <domain>127.0.0.1</domain>
     </domain-config>
 </network-security-config>`,
 );

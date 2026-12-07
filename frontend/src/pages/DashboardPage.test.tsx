@@ -4,7 +4,7 @@ import { Link, MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
-import { ApiError } from "@fitician/core";
+import { ApiError, TransportError } from "@fitician/core";
 
 const auth = vi.hoisted(() => ({
   user: {
@@ -39,8 +39,13 @@ const entitlements = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("../features/auth/AuthContext", () => ({ useAuth: () => auth }));
-vi.mock("../features/profile/ProfileContext", () => ({ useProfile: () => profile }));
+vi.mock("../features/auth/AuthContext", () => ({
+  useAuth: () => auth,
+  useAuthIdentity: () => auth.user.id,
+}));
+vi.mock("../features/profile/ProfileContext", () => ({
+  useProfile: () => ({ ...profile, retryProfile: vi.fn() }),
+}));
 vi.mock("../features/workouts/api", () => workoutApi);
 vi.mock("../features/programTimeline/api", () => ({
   getProgramTimelineToday: workoutApi.getProgramTimelineToday,
@@ -602,4 +607,34 @@ it("routes the minimal body and food analysis shortcuts to their real flows", as
   expect(food.textContent).toBe("food analys");
   expect(body.querySelector("img")).not.toBeNull();
   expect(food.querySelector("img")).not.toBeNull();
+});
+
+it("prevents double-tap POST and displays friendly workout generation feedback from dashboard", async () => {
+  workoutApi.getActiveWorkoutPlan.mockResolvedValue(null);
+  let rejectPending!: (error: unknown) => void;
+  workoutApi.generateWorkoutPlan
+    .mockReturnValueOnce(new Promise((_, reject) => { rejectPending = reject; }))
+    .mockRejectedValueOnce(new ApiError(409, "inputs changed", null, "WORKOUT_GENERATION_INPUTS_CHANGED", { requestId: "req-dash-409" }))
+    .mockRejectedValueOnce(new TransportError("timeout", "req-dash-timeout"));
+
+  const user = userEvent.setup();
+  render(<MemoryRouter><DashboardPage /></MemoryRouter>);
+
+  const startBtn = await screen.findByRole("button", { name: "شروع کن" });
+  await Promise.all([user.click(startBtn), user.click(startBtn)]);
+  expect(workoutApi.generateWorkoutPlan).toHaveBeenCalledTimes(1);
+
+  rejectPending(new ApiError(422, "equipment gap", null, "NO_AVAILABLE_EQUIPMENT_MATCH", { requestId: "req-dash-eq" }));
+  expect(await screen.findByText("با تجهیزاتی که ثبت کردی، حرکت ایمنِ کافی پیدا نکردم.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی تجهیزات" })).toBeInTheDocument();
+  expect(screen.getByTestId("workout-generation-tracking-id")).toHaveTextContent("req-dash-eq");
+
+  // 409 inputs changed -> "ساخت با اطلاعات جدید" sends next POST
+  await user.click(startBtn);
+  expect(await screen.findByText("اطلاعات لازم برای ساخت وسط کار عوض شد. با اطلاعات جدید دوباره بساز.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+
+  // Timeout on subsequent attempt does not auto-POST a second time
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeInTheDocument();
+  expect(workoutApi.generateWorkoutPlan).toHaveBeenCalledTimes(3);
 });

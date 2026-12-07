@@ -240,3 +240,48 @@ export type WorkoutPlanVersionSummary = {
   is_active: boolean;
   coach_review: NonNullable<WorkoutPlan["coach_review"]>;
 };
+
+export {
+  GENERATION_FAILURE_STAGE_COPY,
+  WORKOUT_GENERATION_COMPLETE_COPY,
+  WORKOUT_GENERATION_FOOTNOTE_COPY,
+  WORKOUT_GENERATION_STAGE_COPY,
+  formatGenerationPercent as formatWorkoutGenerationPercent,
+  generationCompletionHoldMs,
+  generationFinishStepDelayMs,
+  generationRingColor as workoutGenerationRingColor,
+  generationStageConfig,
+  generationStageMessageForKind,
+  generationStepDelayMsForKind,
+  type GenerationProductKind,
+  type GenerationStageConfig,
+  type GenerationStageCopy,
+} from "./generation-progress.js";
+
+import {
+  generationStageMessageForKind,
+  generationStepDelayMsForKind,
+} from "./generation-progress.js";
+
+export function workoutGenerationStageMessage(percent: number, language: "fa" | "en" = "fa"): string {
+  return generationStageMessageForKind("workout", percent, language);
+}
+
+export function workoutGenerationStepDelayMs(currentPercent: number): number {
+  return generationStepDelayMsForKind("workout", currentPercent);
+}
+
+export {
+  hasGeneratedWorkoutPlan,
+  isWorkoutGenerationTimeoutError,
+  isWorkoutPlanPendingReview,
+  resolveSharedWorkoutGenerationFeedback,
+  safeWorkoutTrackingId,
+  type WorkoutGenerationAction,
+  type WorkoutGenerationActionKind,
+  type WorkoutGenerationFeedback,
+  type WorkoutGenerationFeedbackKind,
+  type WorkoutGenerationPlanShape,
+  type WorkoutGenerationResultShape,
+  type WorkoutProfileTargetSection,
+} from "./workout-generation-feedback.js";

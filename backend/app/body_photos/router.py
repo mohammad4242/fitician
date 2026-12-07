@@ -216,9 +216,14 @@ async def upload_photo(
     except BodyPhotoSessionNotFoundError:
         raise _not_found() from None
     except BodyPhotoValidationError as error:
+        detail: dict[str, object] = {"code": error.code}
+        if error.code == "invalid_file_size":
+            detail["max_bytes"] = settings.body_photo_max_bytes
+        elif error.code == "unsupported_format":
+            detail["allowed_formats"] = ["JPEG", "PNG", "WebP"]
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail={"code": error.code},
+            detail=detail,
         ) from None
     except BodyPhotoSessionStateError:
         raise HTTPException(

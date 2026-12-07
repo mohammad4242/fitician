@@ -1096,3 +1096,46 @@ def test_unmapped_food_with_direct_ai_macros_is_complete_and_confirms(
     names = {e.display_name for e in entries}
     assert "جوجه کباب" in names
     assert "برنج زعفرانی" in names
+
+
+def test_food_photo_oversize_and_pixel_limit_expose_distinct_codes_and_meta(
+    client: TestClient,
+    db: Session,
+    test_settings: Settings,
+) -> None:
+    _register(client, db)
+    db.add(
+        AITaskConfig(
+            task_type=AITaskType.FOOD_PHOTO_ESTIMATION,
+            provider=AIProviderName.OPENROUTER,
+            enabled=True,
+            primary_model_id="test/vision",
+        )
+    )
+    db.flush()
+
+    previous_max_bytes = test_settings.food_photo_max_bytes
+    previous_max_pixels = test_settings.food_photo_max_pixels
+    try:
+        test_settings.food_photo_max_bytes = 50
+        oversize = client.post(
+            "/api/v1/nutrition/tracking/photo-estimates",
+            headers={**ORIGIN, "X-Fitician-Food-Photo-Consent": "true"},
+            files={"file": ("meal.png", _image(), "image/png")},
+        )
+        assert oversize.status_code == 422
+        assert oversize.json()["detail"]["code"] == "FOOD_PHOTO_TOO_LARGE"
+        assert oversize.json()["detail"]["meta"]["max_bytes"] == 50
+
+        test_settings.food_photo_max_bytes = 8 * 1024 * 1024
+        test_settings.food_photo_max_pixels = 500
+        too_many_pixels = client.post(
+            "/api/v1/nutrition/tracking/photo-estimates",
+            headers={**ORIGIN, "X-Fitician-Food-Photo-Consent": "true"},
+            files={"file": ("meal.png", _image(), "image/png")},
+        )
+        assert too_many_pixels.status_code == 422
+        assert too_many_pixels.json()["detail"]["code"] == "image_too_large"
+    finally:
+        test_settings.food_photo_max_bytes = previous_max_bytes
+        test_settings.food_photo_max_pixels = previous_max_pixels
