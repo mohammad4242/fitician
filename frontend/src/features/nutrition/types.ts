@@ -30,6 +30,7 @@ export type SafetyProfileInput = {
   complex_medication_food_interaction: boolean;
   physician_dietary_restrictions: string | null;
   other_relevant_condition: string | null;
+  expected_revision?: number | null;
 };
 
 export type SafetyDecision = {
@@ -42,6 +43,12 @@ export type SafetyDecision = {
   message: string;
   created_at: string;
   profile_summary?: ReviewProfileSummary | null;
+};
+
+export type SafetyProfileResponse = Omit<SafetyProfileInput, "expected_revision"> & {
+  revision: number;
+  updated_at: string;
+  decision: SafetyDecision;
 };
 
 export type SafetyEvaluation = Omit<SafetyDecision, "id" | "created_at">;

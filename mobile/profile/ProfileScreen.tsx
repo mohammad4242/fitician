@@ -13,7 +13,7 @@ import { useRouter } from "expo-router";
 
 import { ApiError, FITICIAN_WEEKDAY_LABELS_FA, formatTehranDateTime } from "@fitician/core";
 import fa from "@fitician/core/i18n/fa";
-import type { NutritionProfile } from "@fitician/core/nutrition";
+import type { NutritionProfile, SafetyProfileResponse } from "@fitician/core/nutrition";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
 import {
   equipmentForHomeTrainingSetup,
@@ -57,6 +57,8 @@ import { profileValidationMessage } from "../onboarding/onboardingModel";
 import { createProfileApi } from "./profileApi";
 import { createNutritionCatalogueApi, type NutritionCatalogueApi } from "../nutrition/nutritionCatalogueApi";
 import { CatalogueTargetPicker } from "../nutrition/CatalogueTargetPicker";
+import { NutritionAllergiesCard } from "./NutritionAllergiesCard";
+import { NutritionSafetyCard, type MobileSafetyLoadState } from "./NutritionSafetyCard";
 import { ProfilePhotoControl } from "./ProfilePhotoControl";
 import { AccountPrivacyLinks } from "../accountDeletion/AccountPrivacyLinks";
 import {
@@ -219,6 +221,7 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
   const [loaded, setLoaded] = useState<LoadedProfile | null>(null);
   const [values, setValues] = useState<ProfileFormValues | null>(null);
   const [nutritionForms, setNutritionForms] = useState<NutritionEditForms | null>(null);
+  const [safetyLoadState, setSafetyLoadState] = useState<MobileSafetyLoadState>({ status: "loading" });
   const [section, setSection] = useState<ProfileSection>(initialSection ?? "personal");
   const [fieldErrors, setFieldErrors] = useState<ProfileFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
@@ -229,12 +232,25 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
   const personalEditorY = useRef<number | null>(null);
   const revealAfterLayout = useRef(false);
 
+  const reloadSafetyProfile = useCallback(async () => {
+    setSafetyLoadState({ status: "loading" });
+    try {
+      const profile = typeof api.getSafetyProfile === "function"
+        ? await api.getSafetyProfile()
+        : null;
+      setSafetyLoadState(profile === null ? { status: "not_recorded" } : { status: "ready", profile });
+    } catch (loadError: unknown) {
+      setSafetyLoadState({ status: "error", error: loadError });
+    }
+  }, [api]);
+
   useEffect(() => {
     let active = true;
     setLoading(true);
     setLoaded(null);
     setValues(null);
     setNutritionForms(null);
+    setSafetyLoadState(mode === "training" ? { status: "not_recorded" } : { status: "loading" });
     setError(null);
     setSaveMessage(null);
     setSection(initialSection ?? "personal");
@@ -246,11 +262,18 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
       };
     }
 
+    const safetyPromise = mode !== "training" && typeof api.getSafetyProfile === "function"
+      ? api.getSafetyProfile()
+        .then((safety) => ({ ok: true as const, safety }))
+        .catch((safetyError: unknown) => ({ ok: false as const, error: safetyError }))
+      : Promise.resolve({ ok: true as const, safety: null as SafetyProfileResponse | null });
+
     void Promise.all([
       api.getProfile(),
       api.getSharedProfile(),
       api.getNutritionProfile(),
-    ]).then(([profile, shared, nutrition]) => {
+      safetyPromise,
+    ]).then(([profile, shared, nutrition, safetyResult]) => {
       if (!active) return;
       const resolvedShared = profile === null
         ? shared
@@ -263,6 +286,15 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
         ? profileFormValuesForSharedProfileInput(resolvedShared)
         : profileFormValuesForProfile(profile));
       setNutritionForms(nutrition === null ? null : nutritionFormsForProfile(nutrition));
+      if (safetyResult.ok) {
+        setSafetyLoadState(
+          safetyResult.safety === null
+            ? { status: "not_recorded" }
+            : { status: "ready", profile: safetyResult.safety },
+        );
+      } else {
+        setSafetyLoadState({ status: "error", error: safetyResult.error });
+      }
     }).catch((loadError: unknown) => {
       if (active) setError(profileErrorMessage(loadError));
     }).finally(() => {
@@ -272,14 +304,19 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
     return () => {
       active = false;
     };
-  }, [api, auth.user?.id, mode]);
+  }, [api, auth.user?.id, initialSection, mode]);
 
   const sections = useMemo<ProfileSection[]>(() => {
     if (loaded === null) return ["personal"];
-    if (loaded.profile === null && loaded.nutrition !== null) return ["personal", "nutrition"];
-    if (loaded.profile !== null && loaded.nutrition !== null) return ["personal", "training", "nutrition"];
+    const hasNutritionSection = loaded.mode !== "training" && (
+      loaded.nutrition !== null
+      || safetyLoadState.status === "ready"
+      || safetyLoadState.status === "error"
+    );
+    if (loaded.profile === null && hasNutritionSection) return ["personal", "nutrition"];
+    if (loaded.profile !== null && hasNutritionSection) return ["personal", "training", "nutrition"];
     return loaded.profile === null ? ["personal"] : ["personal", "training"];
-  }, [loaded]);
+  }, [loaded, safetyLoadState.status]);
 
   useEffect(() => {
     if (initialSection && sections.includes(initialSection)) {
@@ -497,20 +534,52 @@ export function ProfileScreen({ initialSection }: { readonly initialSection?: Pr
       {section === "training" ? (
         <TrainingSection errors={fieldErrors} values={values} onChange={updateValue} />
       ) : null}
-      {section === "nutrition" && nutritionForms !== null ? (
-        <NutritionSection
-          basics={nutritionForms.basics}
-          errors={fieldErrors}
-          preferences={nutritionForms.preferences}
-          searchOptions={catalogueApi.getOptions}
-          onBasicsChange={updateNutritionBasics}
-          onPreferencesChange={updateNutritionPreference}
-        />
+      {section === "nutrition" ? (
+        <View style={styles.formGroups}>
+          {nutritionForms !== null ? (
+            <NutritionSection
+              basics={nutritionForms.basics}
+              errors={fieldErrors}
+              preferences={nutritionForms.preferences}
+              searchOptions={catalogueApi.getOptions}
+              onBasicsChange={updateNutritionBasics}
+              onPreferencesChange={updateNutritionPreference}
+            />
+          ) : null}
+          {loaded.nutrition !== null ? (
+            <NutritionAllergiesCard
+              nutrition={loaded.nutrition}
+              searchOptions={catalogueApi.getOptions}
+              onSaveProfile={api.saveNutritionProfile}
+              onSaved={(updated) => {
+                setLoaded((current) => (current === null ? current : { ...current, nutrition: updated }));
+                setNutritionForms(nutritionFormsForProfile(updated));
+                void refreshProfileStatus().catch(() => undefined);
+              }}
+            />
+          ) : null}
+          {loaded.mode !== "training" ? (
+            <NutritionSafetyCard
+              loadState={safetyLoadState}
+              onGetSafetyProfile={() => (
+                typeof api.getSafetyProfile === "function" ? api.getSafetyProfile() : Promise.resolve(null)
+              )}
+              onReload={reloadSafetyProfile}
+              onSaveSafety={api.saveSafetyProfile}
+              onSaved={(updatedProfile) => {
+                setSafetyLoadState({ status: "ready", profile: updatedProfile });
+                void refreshProfileStatus().catch(() => undefined);
+              }}
+            />
+          ) : null}
+        </View>
       ) : null}
 
       <AccountPrivacyLinks />
       <View style={styles.actions}>
-        <Button disabled={busy} label="ذخیره تغییرات" loading={busy} onPress={() => void saveCurrentSection()} />
+        {section !== "nutrition" || nutritionForms !== null ? (
+          <Button disabled={busy} label="ذخیره تغییرات" loading={busy} onPress={() => void saveCurrentSection()} />
+        ) : null}
         <Button disabled={busy} label={section === "personal" ? "بستن" : "بازگشت"} onPress={goBackOrClose(goBack, section, router)} variant="secondary" />
       </View>
     </Screen>
@@ -929,20 +998,6 @@ function NutritionSection({
         options={dietaryOptions}
         selected={basics.dietary_pattern}
         onSelect={(value) => onBasicsChange("dietary_pattern", value)}
-      />
-      <CatalogueTargetPicker
-        includeDetails
-        label="حساسیت‌های غذایی"
-        onChange={(value) => onBasicsChange("allergies", value)}
-        searchOptions={searchOptions}
-        value={basics.allergies}
-      />
-      <CatalogueTargetPicker
-        includeDetails
-        label="عدم‌تحمل‌های غذایی"
-        onChange={(value) => onBasicsChange("intolerances", value)}
-        searchOptions={searchOptions}
-        value={basics.intolerances}
       />
       <ChoiceField
         error={errors.meals_per_day}

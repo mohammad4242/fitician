@@ -27841,6 +27841,18 @@
             "title": "Emergency Or Danger Symptoms",
             "type": "boolean"
           },
+          "expected_revision": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Revision"
+          },
           "medications": {
             "items": {
               "$ref": "#/components/schemas/MedicationInput"
@@ -27887,6 +27899,105 @@
           "emergency_or_danger_symptoms"
         ],
         "title": "SafetyProfileInput",
+        "type": "object"
+      },
+      "SafetyProfileResponse": {
+        "properties": {
+          "breastfeeding": {
+            "title": "Breastfeeding",
+            "type": "boolean"
+          },
+          "complex_medication_food_interaction": {
+            "default": false,
+            "title": "Complex Medication Food Interaction",
+            "type": "boolean"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/MedicalConditionInput"
+            },
+            "maxItems": 30,
+            "title": "Conditions",
+            "type": "array"
+          },
+          "dangerous_food_reaction_history": {
+            "title": "Dangerous Food Reaction History",
+            "type": "boolean"
+          },
+          "decision": {
+            "$ref": "#/components/schemas/SafetyDecisionResponse"
+          },
+          "eating_disorder_active_symptoms": {
+            "title": "Eating Disorder Active Symptoms",
+            "type": "boolean"
+          },
+          "eating_disorder_diagnosed": {
+            "title": "Eating Disorder Diagnosed",
+            "type": "boolean"
+          },
+          "emergency_or_danger_symptoms": {
+            "title": "Emergency Or Danger Symptoms",
+            "type": "boolean"
+          },
+          "medications": {
+            "items": {
+              "$ref": "#/components/schemas/MedicationInput"
+            },
+            "maxItems": 30,
+            "title": "Medications",
+            "type": "array"
+          },
+          "other_relevant_condition": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Other Relevant Condition"
+          },
+          "physician_dietary_restrictions": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physician Dietary Restrictions"
+          },
+          "pregnant": {
+            "title": "Pregnant",
+            "type": "boolean"
+          },
+          "revision": {
+            "minimum": 1.0,
+            "title": "Revision",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dangerous_food_reaction_history",
+          "pregnant",
+          "breastfeeding",
+          "eating_disorder_diagnosed",
+          "eating_disorder_active_symptoms",
+          "emergency_or_danger_symptoms",
+          "revision",
+          "updated_at",
+          "decision"
+        ],
+        "title": "SafetyProfileResponse",
         "type": "object"
       },
       "SentryHealthResponse": {
@@ -49732,6 +49843,32 @@
           }
         },
         "summary": "Preview Safety",
+        "tags": [
+          "nutrition"
+        ]
+      }
+    },
+    "/api/v1/nutrition/safety/profile": {
+      "get": {
+        "operationId": "read_safety_profile_api_v1_nutrition_safety_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SafetyProfileResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Safety Profile",
         "tags": [
           "nutrition"
         ]

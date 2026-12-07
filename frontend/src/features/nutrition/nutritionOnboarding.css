@@ -668,3 +668,117 @@
     transition: none;
   }
 }
+
+.nutrition-profile-sections {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.nutrition-section-intro {
+  margin: 0;
+  color: var(--fitician-muted);
+  font-size: 0.9rem;
+  line-height: 1.75;
+}
+
+.nutrition-section-state,
+.nutrition-section-note {
+  margin: 0;
+  color: var(--fitician-muted);
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+
+.nutrition-safety-status-card {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.95rem 1rem;
+  border-radius: 1rem;
+  border: 1px solid var(--fitician-line);
+  background: var(--fitician-surface);
+  color: var(--fitician-ink);
+  line-height: 1.7;
+}
+
+.nutrition-safety-status-card--success {
+  border-color: var(--fitician-accent-border);
+  background: var(--fitician-accent-surface);
+}
+
+.nutrition-safety-status-card--warning {
+  border-color: var(--fitician-warning-border);
+  background: var(--fitician-warning-surface);
+}
+
+.nutrition-safety-status-card--danger {
+  border-color: var(--fitician-danger-border);
+  background: var(--fitician-danger-surface);
+}
+
+.nutrition-safety-status-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.nutrition-safety-status-card__meta {
+  color: var(--fitician-muted);
+  font-size: 0.78rem;
+}
+
+.nutrition-safety-status-card p {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.nutrition-safety-status-card__plan-note {
+  color: var(--fitician-muted);
+  font-weight: 600;
+}
+
+.nutrition-safety-subsection {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.nutrition-safety-subsection__title {
+  color: var(--fitician-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.nutrition-safety-meta-list {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.6rem 0.85rem;
+  list-style: none;
+  border-radius: 0.75rem;
+  border: 1px solid var(--fitician-line);
+  background: var(--fitician-surface);
+  color: var(--fitician-muted);
+  font-size: 0.82rem;
+  line-height: 1.55;
+}
+
+.nutrition-safety-meta-list strong {
+  color: var(--fitician-ink);
+}
+
+.nutrition-safety-confirmation {
+  padding: 0.75rem 0.9rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--fitician-line-strong);
+  background: var(--fitician-surface);
+  color: var(--fitician-ink);
+  line-height: 1.65;
+}
+
+.nutrition-safety-error-state,
+.nutrition-safety-empty-state {
+  display: grid;
+  gap: 0.75rem;
+  justify-items: start;
+}

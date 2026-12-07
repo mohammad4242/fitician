@@ -6,7 +6,12 @@ import {
   validateStep,
   type ProfileValidationErrors,
 } from "@fitician/core/profile-validation";
-import type { NutritionProfile, NutritionProfileInput } from "@fitician/core/nutrition";
+import type {
+  NutritionCatalogueConstraint,
+  NutritionProfile,
+  NutritionProfileInput,
+} from "@fitician/core/nutrition";
+import { catalogueConstraintInputFromConstraint } from "@fitician/core/nutrition";
 import type {
   Profile,
   ProfileFormValues,
@@ -134,9 +139,15 @@ export function profilePatchForSection(
   ) as ProfilePatch;
 }
 
+export type NutritionAllergiesFormValues = {
+  allergies: NutritionCatalogueConstraint[];
+  intolerances: NutritionCatalogueConstraint[];
+};
+
 export type NutritionEditForms = {
   readonly basics: NutritionBasicsFormValues;
   readonly preferences: NutritionPreferencesFormValues;
+  readonly allergiesAndIntolerances: NutritionAllergiesFormValues;
 };
 
 export function nutritionFormsForProfile(profile: NutritionProfile): NutritionEditForms {
@@ -163,19 +174,31 @@ export function nutritionFormsForProfile(profile: NutritionProfile): NutritionEd
   preferences.work_shift_context = profile.work_shift_context ?? "";
   preferences.daily_check_in_enabled = profile.daily_check_in_enabled;
   preferences.preferred_check_in_time = profile.preferred_check_in_time?.slice(0, 5) ?? "21:00";
-  return { basics, preferences };
+
+  const allergiesAndIntolerances: NutritionAllergiesFormValues = {
+    allergies: profile.allergy_catalogue_items ?? [],
+    intolerances: profile.intolerance_catalogue_items ?? [],
+  };
+  return { basics, preferences, allergiesAndIntolerances };
 }
 
 export function nutritionInputForEdit(
   profile: NutritionProfile,
   basics: NutritionBasicsFormValues,
   preferences: NutritionPreferencesFormValues,
+  allergiesAndIntolerances?: NutritionAllergiesFormValues,
 ): NutritionProfileInput {
   const edited = nutritionInputFromForms(basics, preferences);
+  const allergyItems = (
+    allergiesAndIntolerances?.allergies ?? profile.allergy_catalogue_items ?? []
+  ).map(catalogueConstraintInputFromConstraint);
+  const intoleranceItems = (
+    allergiesAndIntolerances?.intolerances ?? profile.intolerance_catalogue_items ?? []
+  ).map(catalogueConstraintInputFromConstraint);
   return {
     accepts_batch_cooking: profile.accepts_batch_cooking,
     accepts_leftovers: profile.accepts_leftovers,
-    allergy_catalogue_items: edited.allergy_catalogue_items ?? [],
+    allergy_catalogue_items: allergyItems,
     allergies: [],
     budget_style: edited.budget_style,
     cooking_equipment: profile.cooking_equipment,
@@ -190,7 +213,7 @@ export function nutritionInputForEdit(
     favourite_foods: [],
     foods_available_at_home: profile.foods_available_at_home,
     individual_monthly_food_budget_irr: edited.individual_monthly_food_budget_irr,
-    intolerance_catalogue_items: edited.intolerance_catalogue_items ?? [],
+    intolerance_catalogue_items: intoleranceItems,
     intolerances: [],
     main_meal_count_bucket: edited.main_meal_count_bucket,
     maximum_cooking_time_minutes: profile.maximum_cooking_time_minutes,

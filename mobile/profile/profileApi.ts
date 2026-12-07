@@ -1,5 +1,11 @@
 import { ApiError, type TransportRequest } from "@fitician/core";
-import type { NutritionProfile, NutritionProfileInput } from "@fitician/core/nutrition";
+import type {
+  NutritionProfile,
+  NutritionProfileInput,
+  SafetyDecision,
+  SafetyProfileInput,
+  SafetyProfileResponse,
+} from "@fitician/core/nutrition";
 import type {
   Profile,
   ProfilePatch,
@@ -13,8 +19,10 @@ export type AuthenticatedProfileRequest = <TResponse>(request: TransportRequest)
 export interface ProfileApi {
   getNutritionProfile(): Promise<NutritionProfile | null>;
   getProfile(): Promise<Profile | null>;
+  getSafetyProfile(): Promise<SafetyProfileResponse | null>;
   getSharedProfile(): Promise<SharedProfile | null>;
   saveNutritionProfile(input: NutritionProfileInput): Promise<NutritionProfile>;
+  saveSafetyProfile(input: SafetyProfileInput): Promise<SafetyDecision>;
   saveSharedProfile(input: SharedProfileInput): Promise<SharedProfile>;
   updateProfile(patch: ProfilePatch): Promise<Profile>;
   updateTimezone(timezone: string): Promise<TimezoneResponse>;
@@ -43,11 +51,17 @@ export function createProfileApi(request: AuthenticatedProfileRequest): ProfileA
   return {
     getNutritionProfile: () => optional<NutritionProfile>(request, `${nutritionPath}/profile`),
     getProfile: () => optional<Profile>(request, profilePath),
+    getSafetyProfile: () => optional<SafetyProfileResponse>(request, `${nutritionPath}/safety/profile`),
     getSharedProfile: () => optional<SharedProfile>(request, `${profilePath}/shared`),
     saveNutritionProfile: (input) => request<NutritionProfile>({
       body: jsonBody(input),
       method: "PUT",
       path: `${nutritionPath}/profile`,
+    }),
+    saveSafetyProfile: (input) => request<SafetyDecision>({
+      body: jsonBody(input),
+      method: "PUT",
+      path: `${nutritionPath}/safety`,
     }),
     saveSharedProfile: (input) => request<SharedProfile>({
       body: jsonBody(input),

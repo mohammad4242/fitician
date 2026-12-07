@@ -7,6 +7,7 @@ import type {
   SafetyDecision,
   SafetyEvaluation,
   SafetyProfileInput,
+  SafetyProfileResponse,
   StructuredExercise,
   StructuredExerciseInput,
   WeeklyPlan,
@@ -281,6 +282,15 @@ export function saveSafetyProfile(input: SafetyProfileInput): Promise<SafetyDeci
 export async function getSafetyDecision(): Promise<SafetyDecision | null> {
   try {
     return await request<SafetyDecision>(`${nutritionPath}/safety`);
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
+export async function getSafetyProfile(): Promise<SafetyProfileResponse | null> {
+  try {
+    return await request<SafetyProfileResponse>(`${nutritionPath}/safety/profile`);
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;

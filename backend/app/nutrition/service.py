@@ -27,6 +27,7 @@ from app.nutrition.exceptions import (
     NutritionOnboardingBlockedError,
     NutritionProfileNotFoundError,
     SafetyDecisionNotFoundError,
+    SafetyRevisionConflictError,
     SafetyScreenRequiredError,
     SharedProfileRequiredError,
 )
@@ -48,6 +49,8 @@ from app.nutrition.models import (
 from app.nutrition.safety import SafetyAnswers, evaluate_safety
 from app.nutrition.schemas import (
     FoodConstraintInput,
+    MedicalConditionInput,
+    MedicationInput,
     NutritionCatalogueConstraintInput,
     NutritionCatalogueConstraintResponse,
     NutritionCatalogueTargetInput,
@@ -58,6 +61,7 @@ from app.nutrition.schemas import (
     SafetyDecisionResponse,
     SafetyEvaluationResponse,
     SafetyProfileInput,
+    SafetyProfileResponse,
 )
 from app.profile.enums import ProductMode
 from app.profile.models import UserProfile
@@ -161,7 +165,18 @@ def save_safety_profile(
     existing_medications = db.scalars(
         select(NutritionMedication).where(NutritionMedication.user_id == user_id)
     ).all()
-    current = current_medical_safety_decision(db, user_id)
+    current = db.scalar(
+        select(NutritionSafetyDecision)
+        .where(NutritionSafetyDecision.user_id == user_id)
+        .options(selectinload(NutritionSafetyDecision.reasons))
+        .order_by(NutritionSafetyDecision.revision.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    current_revision = current.revision if current is not None else 0
+    if payload.expected_revision is not None and payload.expected_revision != current_revision:
+        db.rollback()
+        raise SafetyRevisionConflictError
     if (
         current is not None
         and current.medical_condition_policy_version == evaluation.policy_version
@@ -245,6 +260,44 @@ def current_safety_decision(db: Session, user_id: UUID) -> NutritionSafetyDecisi
     if decision is None:
         raise SafetyDecisionNotFoundError
     return decision
+
+
+def get_safety_profile(db: Session, user_id: UUID) -> SafetyProfileResponse:
+    medical = db.get(NutritionMedicalProfile, user_id)
+    decision = current_medical_safety_decision(db, user_id)
+    if medical is None or decision is None:
+        raise SafetyDecisionNotFoundError
+    conditions = db.scalars(
+        select(NutritionMedicalCondition)
+        .where(NutritionMedicalCondition.user_id == user_id)
+        .order_by(NutritionMedicalCondition.code)
+    ).all()
+    medications = db.scalars(
+        select(NutritionMedication)
+        .where(NutritionMedication.user_id == user_id)
+        .order_by(NutritionMedication.id)
+    ).all()
+    return SafetyProfileResponse(
+        revision=decision.revision,
+        updated_at=medical.updated_at,
+        conditions=[
+            MedicalConditionInput(code=item.code, details=item.details) for item in conditions
+        ],
+        medications=[
+            MedicationInput(name=item.name, dosage=item.dosage, notes=item.notes)
+            for item in medications
+        ],
+        dangerous_food_reaction_history=medical.dangerous_food_reaction_history,
+        pregnant=medical.pregnant,
+        breastfeeding=medical.breastfeeding,
+        eating_disorder_diagnosed=medical.eating_disorder_diagnosed,
+        eating_disorder_active_symptoms=medical.eating_disorder_active_symptoms,
+        emergency_or_danger_symptoms=medical.emergency_or_danger_symptoms,
+        complex_medication_food_interaction=medical.complex_medication_food_interaction,
+        physician_dietary_restrictions=medical.physician_dietary_restrictions,
+        other_relevant_condition=medical.other_relevant_condition,
+        decision=safety_response(decision),
+    )
 
 
 def _same_medical_context(

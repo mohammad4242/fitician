@@ -29,6 +29,7 @@ export type SafetyProfileInput = {
   complex_medication_food_interaction: boolean;
   physician_dietary_restrictions: string | null;
   other_relevant_condition: string | null;
+  expected_revision?: number | null;
 };
 
 export type SafetyDecision = {
@@ -40,6 +41,12 @@ export type SafetyDecision = {
   can_continue_onboarding: boolean;
   message: string;
   created_at: string;
+};
+
+export type SafetyProfileResponse = Omit<SafetyProfileInput, "expected_revision"> & {
+  revision: number;
+  updated_at: string;
+  decision: SafetyDecision;
 };
 
 export type SafetyEvaluation = Omit<SafetyDecision, "id" | "created_at">;
@@ -623,3 +630,25 @@ export type {
   NutritionProfileTargetSection,
   SharedNutritionGenerationFeedbackInput,
 } from "./nutrition-generation-feedback.js";
+
+export {
+  NUTRITION_MEDICAL_CONDITION_OPTIONS,
+  NUTRITION_SAFETY_FLAG_OPTIONS,
+  NUTRITION_SAFETY_OUTCOME_COPY,
+  buildAllergyIntoleranceUpdateInput,
+  catalogueConstraintInputFromConstraint,
+  catalogueTargetInputFromTarget,
+  emptySafetyEditorState,
+  emptySafetyFlagsState,
+  normalizeMedicationKey,
+  safetyEditorStateFromProfile,
+  safetyInputFromEditorState,
+  splitSafetyMedicationNames,
+} from "./nutrition-safety-profile.js";
+export type {
+  SafetyFlagKey,
+  SafetyFlagsState,
+  SafetyMedicationMeta,
+  SafetyOutcomeCopy,
+  SafetyProfileEditorState,
+} from "./nutrition-safety-profile.js";

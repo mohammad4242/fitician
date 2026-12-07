@@ -75,7 +75,7 @@ class MedicationInput(BaseModel):
     )
 
 
-class SafetyProfileInput(BaseModel):
+class SafetyProfileFields(BaseModel):
     conditions: list[MedicalConditionInput] = Field(default_factory=list, max_length=30)
     medications: list[MedicationInput] = Field(default_factory=list, max_length=30)
     dangerous_food_reaction_history: bool
@@ -100,6 +100,10 @@ class SafetyProfileInput(BaseModel):
         return values
 
 
+class SafetyProfileInput(SafetyProfileFields):
+    expected_revision: int | None = Field(default=None, ge=0)
+
+
 class SafetyDecisionResponse(BaseModel):
     id: UUID
     outcome: SafetyOutcome
@@ -109,6 +113,12 @@ class SafetyDecisionResponse(BaseModel):
     can_continue_onboarding: bool
     message: str
     created_at: datetime
+
+
+class SafetyProfileResponse(SafetyProfileFields):
+    revision: int = Field(ge=1)
+    updated_at: datetime
+    decision: SafetyDecisionResponse
 
 
 class SafetyEvaluationResponse(BaseModel):

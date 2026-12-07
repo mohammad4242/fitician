@@ -174,6 +174,36 @@ async function mockProfileSession(page: Page) {
       },
     });
   });
+  await page.route("**/api/v1/nutrition/safety/profile", async (route) => {
+    await route.fulfill({
+      status: 200,
+      json: {
+        revision: 1,
+        updated_at: "2026-08-05T12:00:00Z",
+        conditions: [],
+        medications: [],
+        dangerous_food_reaction_history: false,
+        pregnant: false,
+        breastfeeding: false,
+        eating_disorder_diagnosed: false,
+        eating_disorder_active_symptoms: false,
+        emergency_or_danger_symptoms: false,
+        complex_medication_food_interaction: false,
+        physician_dietary_restrictions: null,
+        other_relevant_condition: null,
+        decision: {
+          id: "safety-dec-1",
+          outcome: "standard_automatic",
+          policy_version: "medical-condition-v1",
+          reason_codes: [],
+          requires_physician_review: false,
+          can_continue_onboarding: true,
+          message: "عالی، می‌توانیم اطلاعات تغذیه‌ات را کامل کنیم.",
+          created_at: "2026-08-05T12:00:00Z",
+        },
+      },
+    });
+  });
   await page.route("**/api/v1/nutrition/catalogue-options**", (route) => route.fulfill({
     status: 200,
     json: {
@@ -290,10 +320,14 @@ for (const theme of ["light", "dark"] as const) {
     await pickerInput.press("Escape");
 
     await page.getByRole("button", { name: "ذخیره", exact: true }).click();
-    const nutritionSaved = page.locator(".profile-save-message--success");
+    const nutritionSaved = page.locator(".nutrition-details-form .profile-save-message--success");
     await expect(nutritionSaved).toBeVisible();
     await expect(nutritionSaved).toContainText("همه‌چی ثبت شد.");
     expect(await measureContrast(nutritionSaved)).toBeGreaterThanOrEqual(4.5);
+
+    const safetyCard = page.locator(".nutrition-safety-status-card");
+    await expect(safetyCard).toBeVisible();
+    expect(await measureContrast(safetyCard)).toBeGreaterThanOrEqual(4.5);
 
     await nutritionSaved.scrollIntoViewIfNeeded();
     await mkdir("artifacts/contrast-check", { recursive: true });

@@ -149,6 +149,10 @@ _MESSAGES = {
     "FOOD_PRICE_RESEARCH_FAILED": "قیمت‌یابی خودکار انجام نشد. دوباره تلاش کنید.",
     "SAFETY_DECISION_NOT_FOUND": "ارزیابی ایمنی هنوز ثبت نشده است.",
     "SAFETY_SCREEN_REQUIRED": "پیش از ادامه، ارزیابی ایمنی را کامل کنید.",
+    "NUTRITION_SAFETY_REVISION_CONFLICT": (
+        "اطلاعات ایمنی و پزشکی در پنجره یا دستگاه دیگری تغییر کرده است. "
+        "ابتدا صفحه را بازخوانی کنید."
+    ),
     "NUTRITION_ESTIMATE_BLOCKED": "با اطلاعات فعلی، برآورد تغذیه‌ای قابل انجام نیست.",
     "BODY_PHOTO_INVALID": "این عکس برای تحلیل بدن قابل استفاده نیست.",
     "BODY_PHOTO_SESSION_NOT_FOUND": "نشست عکس بدن پیدا نشد.",

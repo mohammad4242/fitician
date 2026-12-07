@@ -812,6 +812,13 @@ export const ERROR_CATALOG: Readonly<Record<string, ErrorCatalogEntry>> = {
     text("ارزیابی ایمنی لازم است", "Safety assessment required"),
     text("پیش از ادامه، ارزیابی ایمنی را کامل کنید.", "Complete the safety assessment before continuing."),
   ),
+  NUTRITION_SAFETY_REVISION_CONFLICT: entry(
+    text("اطلاعات ایمنی به‌روزرسانی شده است", "Safety answers changed elsewhere"),
+    text(
+      "اطلاعات ایمنی و پزشکی در پنجره یا دستگاه دیگری تغییر کرده است. ابتدا صفحه را بازخوانی کنید.",
+      "Your safety and medical information was updated elsewhere. Reload the current details before saving.",
+    ),
+  ),
   NUTRITION_ESTIMATE_BLOCKED: entry(
     text("برآورد تغذیه‌ای ممکن نیست", "Nutrition estimate unavailable"),
     text("با اطلاعات فعلی، برآورد تغذیه‌ای قابل انجام نیست.", "A nutrition estimate cannot be created from the current information."),
