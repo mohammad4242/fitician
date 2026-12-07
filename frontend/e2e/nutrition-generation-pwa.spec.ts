@@ -325,6 +325,11 @@ test("iOS PWA WebKit flow covers first build double-tap, 201 empty, budget vs pr
 
   // Real initial plan creation via "تلاش دوباره"
   await page.getByRole("button", { name: "تلاش دوباره" }).click();
+  const planSection = page.locator("details.weekly-plan__section").first();
+  await expect(planSection).toBeVisible();
+  if (!(await planSection.evaluate((el) => (el as HTMLDetailsElement).open))) {
+    await planSection.locator("> summary").click();
+  }
   await expect(page.getByText("LU01 — جوجه کباب + برنج")).toBeVisible();
 
   // Rebuild hits 409 NUTRITION_GENERATION_INPUTS_CHANGED
