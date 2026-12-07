@@ -4186,6 +4186,23 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nutrition/safety/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Safety Profile */
+        get: operations["read_safety_profile_api_v1_nutrition_safety_profile_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nutrition/structured-exercise": {
         parameters: {
             query?: never;
@@ -14687,6 +14704,8 @@ export type components = {
             eating_disorder_diagnosed: boolean;
             /** Emergency Or Danger Symptoms */
             emergency_or_danger_symptoms: boolean;
+            /** Expected Revision */
+            expected_revision?: number | null;
             /** Medications */
             medications?: components["schemas"]["MedicationInput"][];
             /** Other Relevant Condition */
@@ -14695,6 +14714,42 @@ export type components = {
             physician_dietary_restrictions?: string | null;
             /** Pregnant */
             pregnant: boolean;
+        };
+        /** SafetyProfileResponse */
+        SafetyProfileResponse: {
+            /** Breastfeeding */
+            breastfeeding: boolean;
+            /**
+             * Complex Medication Food Interaction
+             * @default false
+             */
+            complex_medication_food_interaction: boolean;
+            /** Conditions */
+            conditions?: components["schemas"]["MedicalConditionInput"][];
+            /** Dangerous Food Reaction History */
+            dangerous_food_reaction_history: boolean;
+            decision: components["schemas"]["SafetyDecisionResponse"];
+            /** Eating Disorder Active Symptoms */
+            eating_disorder_active_symptoms: boolean;
+            /** Eating Disorder Diagnosed */
+            eating_disorder_diagnosed: boolean;
+            /** Emergency Or Danger Symptoms */
+            emergency_or_danger_symptoms: boolean;
+            /** Medications */
+            medications?: components["schemas"]["MedicationInput"][];
+            /** Other Relevant Condition */
+            other_relevant_condition?: string | null;
+            /** Physician Dietary Restrictions */
+            physician_dietary_restrictions?: string | null;
+            /** Pregnant */
+            pregnant: boolean;
+            /** Revision */
+            revision: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** SafeWorkoutDay */
         SafeWorkoutDay: {
@@ -25757,6 +25812,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_safety_profile_api_v1_nutrition_safety_profile_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SafetyProfileResponse"];
                 };
             };
         };

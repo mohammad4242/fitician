@@ -3,7 +3,12 @@ import { ScrollView } from "react-native";
 import { beforeEach, expect, jest, test } from "@jest/globals";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
-import type { NutritionProfile } from "@fitician/core/nutrition";
+import { ApiError } from "@fitician/core";
+import type {
+  NutritionProfile,
+  SafetyDecision,
+  SafetyProfileResponse,
+} from "@fitician/core/nutrition";
 import type { Profile, SharedProfile } from "@fitician/core/profile";
 import { isoDateToJalaliParts } from "@fitician/core/iran-calendar";
 import { getProfileBirthDateBounds } from "@fitician/core/profile-validation";
@@ -18,12 +23,18 @@ jest.mock("../ui/navigation/RouteGuards", () => ({
   useRefreshMobileProfileStatus: jest.fn(),
 }));
 jest.mock("./profileApi", () => ({ createProfileApi: jest.fn() }));
+jest.mock("../nutrition/nutritionCatalogueApi", () => ({
+  createNutritionCatalogueApi: jest.fn(() => ({
+    getOptions: jest.fn<() => Promise<{ items: unknown[] }>>().mockResolvedValue({ items: [] }),
+  })),
+}));
 jest.mock("./ProfilePhotoControl", () => ({ ProfilePhotoControl: () => null }));
 jest.mock("../accountDeletion/AccountPrivacyLinks", () => ({ AccountPrivacyLinks: () => null }));
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { useRouter } from "expo-router";
 import { useMobileRouteSnapshot, useRefreshMobileProfileStatus } from "../ui/navigation/RouteGuards";
+import { createNutritionCatalogueApi } from "../nutrition/nutritionCatalogueApi";
 import { createProfileApi } from "./profileApi";
 import { ProfileScreen } from "./ProfileScreen";
 
@@ -115,6 +126,32 @@ const nutrition = {
   work_shift_context: null,
 } as NutritionProfile;
 
+const savedSafetyProfile: SafetyProfileResponse = {
+  revision: 2,
+  updated_at: "2026-09-01T10:00:00Z",
+  conditions: [{ code: "lipid_disorder", details: "پایش دوره‌ای" }],
+  medications: [{ name: "آتورواستاتین", dosage: "۲۰ میلی‌گرم", notes: "شب‌ها" }],
+  dangerous_food_reaction_history: true,
+  pregnant: false,
+  breastfeeding: false,
+  eating_disorder_diagnosed: false,
+  eating_disorder_active_symptoms: false,
+  emergency_or_danger_symptoms: false,
+  complex_medication_food_interaction: false,
+  physician_dietary_restrictions: "کاهش نمک",
+  other_relevant_condition: "سابقه قدیمی",
+  decision: {
+    id: "safety-dec-2",
+    outcome: "physician_manual_plan_required",
+    policy_version: "medical-condition-v1",
+    reason_codes: ["dangerous_food_reaction_history"],
+    requires_physician_review: true,
+    can_continue_onboarding: false,
+    message: "برای حفظ ایمنی، برنامه غذایی باید توسط پزشک فیتیشن تنظیم شود.",
+    created_at: "2026-09-01T10:00:00Z",
+  },
+};
+
 function resolved<T>(value: T) {
   return jest.fn<() => Promise<T>>().mockResolvedValue(value);
 }
@@ -147,8 +184,10 @@ beforeEach(() => {
   mockCreateProfileApi.mockReturnValue({
     getNutritionProfile: resolved(nutrition),
     getProfile: resolved(profile),
+    getSafetyProfile: resolved(null),
     getSharedProfile: resolved(shared),
     saveNutritionProfile: resolved(nutrition),
+    saveSafetyProfile: resolved(savedSafetyProfile.decision),
     saveSharedProfile: resolved(shared),
     updateProfile: resolved(profile),
   } as never);
@@ -282,8 +321,10 @@ test("keeps progress limited to sections available for the loaded mode", async (
   mockCreateProfileApi.mockReturnValue({
     getNutritionProfile: resolved(null),
     getProfile: resolved(profile),
+    getSafetyProfile: resolved(null),
     getSharedProfile: resolved(shared),
     saveNutritionProfile: resolved(nutrition),
+    saveSafetyProfile: resolved(savedSafetyProfile.decision),
     saveSharedProfile: resolved(shared),
     updateProfile: resolved(profile),
   } as never);
@@ -413,4 +454,150 @@ test("saves personal edits through the existing updateProfile API", async () => 
     readonly updateProfile: jest.Mock;
   };
   await waitFor(() => expect(api.updateProfile).toHaveBeenCalledWith({ display_name: "سارا جدید" }));
+});
+
+test("separates allergies/intolerances from preferences and saves them independently on native", async () => {
+  const allergyItem = {
+    target_type: "food" as const,
+    target_id: "food-peanut",
+    name_fa: "بادام زمینی",
+    name_en: "Peanut",
+    category: "nuts",
+    image_url: null,
+    details: "شدید",
+  };
+  const intoleranceOption = {
+    target_type: "food" as const,
+    target_id: "food-milk",
+    name_fa: "شیر",
+    name_en: "Milk",
+    category: "dairy",
+    image_url: null,
+  };
+  const legacyNutrition = {
+    ...nutrition,
+    individual_monthly_food_budget_irr: 15_000_000,
+    favourite_catalogue_items: [
+      { target_type: "food" as const, target_id: "food-rice", name_fa: "برنج", name_en: "Rice", category: "grain", image_url: null },
+    ],
+    allergy_catalogue_items: [allergyItem],
+    intolerance_catalogue_items: [],
+  } as NutritionProfile;
+  const saveNutritionProfile = jest.fn<() => Promise<NutritionProfile>>().mockResolvedValue({
+    ...legacyNutrition,
+    intolerance_catalogue_items: [{ ...intoleranceOption, details: null }],
+  });
+  const saveSafetyProfile = jest.fn<() => Promise<SafetyDecision>>();
+  jest.mocked(createNutritionCatalogueApi).mockReturnValue({
+    getOptions: jest.fn<() => Promise<{ items: typeof intoleranceOption[] }>>().mockResolvedValue({
+      items: [intoleranceOption],
+    }),
+  } as never);
+  mockCreateProfileApi.mockReturnValue({
+    getNutritionProfile: resolved(legacyNutrition),
+    getProfile: resolved(profile),
+    getSafetyProfile: resolved(savedSafetyProfile),
+    getSharedProfile: resolved(shared),
+    saveNutritionProfile,
+    saveSafetyProfile,
+    saveSharedProfile: resolved(shared),
+    updateProfile: resolved(profile),
+  } as never);
+
+  renderProfile();
+  await screen.findByRole("header", { name: "پروفایل ورزشی" });
+  fireEvent.press(screen.getByRole("radio", { name: "تغذیه‌ای" }));
+
+  expect(await screen.findByRole("header", { name: "حساسیت و عدم‌تحمل غذایی" })).toBeTruthy();
+  expect(screen.getByText("بادام زمینی: شدید")).toBeTruthy();
+
+  fireEvent.press(screen.getByLabelText("عدم‌تحمل غذایی / غذاهایی که با بدنت سازگار نیست افزودن"));
+  fireEvent.press(await screen.findByRole("button", { name: /شیر/ }));
+  for (const closeBtn of screen.getAllByRole("button", { name: "بستن" })) {
+    fireEvent.press(closeBtn);
+  }
+  fireEvent.press(screen.getByRole("button", { name: "ذخیره حساسیت و عدم‌تحمل" }));
+
+  await waitFor(() => expect(saveNutritionProfile).toHaveBeenCalledTimes(1));
+  expect(saveNutritionProfile).toHaveBeenCalledWith(expect.objectContaining({
+    individual_monthly_food_budget_irr: 15_000_000,
+    favourite_catalogue_items: [{ target_type: "food", target_id: "food-rice" }],
+    allergy_catalogue_items: [{ target_type: "food", target_id: "food-peanut", details: "شدید" }],
+    intolerance_catalogue_items: [{ target_type: "food", target_id: "food-milk", details: null }],
+  }));
+  expect(saveSafetyProfile).not.toHaveBeenCalled();
+  expect(await screen.findByText("حساسیت‌ها و موارد عدم‌تحمل غذایی ذخیره شد.")).toBeTruthy();
+});
+
+test("loads real safety answers on native, requires confirmation, preserves details, and handles 409/errors", async () => {
+  const reassessed: SafetyProfileResponse = {
+    ...savedSafetyProfile,
+    revision: 3,
+    dangerous_food_reaction_history: false,
+    decision: {
+      ...savedSafetyProfile.decision,
+      id: "safety-dec-3",
+      outcome: "automatic_draft_requires_physician_review",
+      can_continue_onboarding: true,
+      message: "برنامه اولیه آماده می‌شود اما برای فعال‌شدن به بررسی پزشک فیتیشن نیاز دارد.",
+    },
+  };
+  const getSafetyProfile = jest.fn<() => Promise<SafetyProfileResponse | null>>()
+    .mockRejectedValueOnce(new ApiError(500, "Server error"))
+    .mockResolvedValueOnce(savedSafetyProfile)
+    .mockResolvedValueOnce(reassessed);
+  const saveSafetyProfile = jest.fn<() => Promise<SafetyDecision>>()
+    .mockRejectedValueOnce(new ApiError(409, "Conflict", null, "NUTRITION_SAFETY_REVISION_CONFLICT"))
+    .mockResolvedValueOnce(reassessed.decision);
+
+  mockCreateProfileApi.mockReturnValue({
+    getNutritionProfile: resolved(nutrition),
+    getProfile: resolved(profile),
+    getSafetyProfile,
+    getSharedProfile: resolved(shared),
+    saveNutritionProfile: resolved(nutrition),
+    saveSafetyProfile,
+    saveSharedProfile: resolved(shared),
+    updateProfile: resolved(profile),
+  } as never);
+
+  renderProfile();
+  await screen.findByRole("header", { name: "پروفایل ورزشی" });
+  fireEvent.press(screen.getByRole("radio", { name: "تغذیه‌ای" }));
+
+  // Failed safety read must NOT show a default saveable form
+  expect(await screen.findByRole("button", { name: "بارگذاری مجدد اطلاعات ایمنی" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" })).toBeNull();
+
+  // Reloading loads real saved answers
+  fireEvent.press(screen.getByRole("button", { name: "بارگذاری مجدد اطلاعات ایمنی" }));
+  expect(await screen.findByText("نیاز به تنظیم دستی پزشک")).toBeTruthy();
+  expect(screen.getByDisplayValue("آتورواستاتین")).toBeTruthy();
+  expect(screen.getByDisplayValue("کاهش نمک")).toBeTruthy();
+  expect(screen.getByText("اختلال چربی خون: پایش دوره‌ای")).toBeTruthy();
+
+  const saveBtn = screen.getByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" });
+  expect(saveBtn.props.accessibilityState?.disabled).toBe(true);
+
+  fireEvent(screen.getByLabelText("سابقهٔ واکنش شدید یا خطرناک به غذا"), "valueChange", false);
+  fireEvent.press(screen.getByRole("checkbox", { name: /تأیید می‌کنم اطلاعات ایمنی و پزشکی بالا دقیق است/ }));
+  fireEvent.press(saveBtn);
+
+  // First save hits 409 conflict
+  expect(await screen.findByRole("button", { name: "بارگذاری مجدد اطلاعات فعلی" })).toBeTruthy();
+
+  // Second save succeeds and updates outcome without equating save with standard_automatic
+  fireEvent.press(screen.getByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" }));
+  await waitFor(() => expect(saveSafetyProfile).toHaveBeenCalledTimes(2));
+  expect(saveSafetyProfile).toHaveBeenLastCalledWith(expect.objectContaining({
+    expected_revision: 2,
+    dangerous_food_reaction_history: false,
+    conditions: [{ code: "lipid_disorder", details: "پایش دوره‌ای" }],
+    medications: [{ name: "آتورواستاتین", dosage: "۲۰ میلی‌گرم", notes: "شب‌ها" }],
+    physician_dietary_restrictions: "کاهش نمک",
+    other_relevant_condition: "سابقه قدیمی",
+  }));
+  expect(await screen.findByText("پاسخ‌های ایمنی و پزشکی ذخیره و دوباره ارزیابی شد.")).toBeTruthy();
+  expect(screen.getByText("پیش‌نویس خودکار با بررسی پزشک")).toBeTruthy();
+  expect(screen.queryByText("ساخت خودکار برنامه مجاز است")).toBeNull();
 });

@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError } from "@fitician/core";
 import * as profileApi from "../profile/api";
 import * as nutritionApi from "./api";
-import type { NutritionProfile, SafetyDecision } from "./types";
+import type { NutritionProfile, SafetyDecision, SafetyProfileResponse } from "./types";
 import type { SharedProfile } from "../profile/types";
 import i18n from "../../i18n";
 
@@ -15,7 +15,9 @@ vi.mock("../profile/api", () => ({
 }));
 vi.mock("./api", () => ({
   getSafetyDecision: vi.fn(),
+  getSafetyProfile: vi.fn(),
   getNutritionProfile: vi.fn(),
+  getNutritionCatalogueOptions: vi.fn(),
   getStructuredExercise: vi.fn(),
   saveSafetyProfile: vi.fn(),
   saveNutritionProfile: vi.fn(),
@@ -91,8 +93,12 @@ async function renderExistingNutrition(
 beforeEach(async () => {
   await i18n.changeLanguage("fa");
   vi.clearAllMocks();
+  vi.mocked(nutritionApi.getSafetyProfile).mockReset();
+  vi.mocked(nutritionApi.saveSafetyProfile).mockReset();
   vi.mocked(profileApi.getSharedProfile).mockResolvedValue(null);
   vi.mocked(nutritionApi.getSafetyDecision).mockResolvedValue(null);
+  vi.mocked(nutritionApi.getSafetyProfile).mockResolvedValue(null);
+  vi.mocked(nutritionApi.getNutritionCatalogueOptions).mockResolvedValue({ items: [] });
   vi.mocked(nutritionApi.getNutritionProfile).mockResolvedValue(null);
   vi.mocked(nutritionApi.getStructuredExercise).mockResolvedValue(null);
   vi.mocked(profileApi.saveSharedProfile).mockResolvedValue({
@@ -593,4 +599,172 @@ it("does not render an inert back action on authenticated shared-profile onboard
     await screen.findByRole("heading", { name: "چی صدات کنم؟" }),
   ).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "برگشت" })).not.toBeInTheDocument();
+});
+
+const savedLegacySafetyProfile: SafetyProfileResponse = {
+  revision: 2,
+  updated_at: "2026-10-01T10:00:00Z",
+  conditions: [{ code: "lipid_disorder", details: "پایش شش‌ماهه" }],
+  medications: [{ name: "آتورواستاتین", dosage: "۲۰ میلی‌گرم", notes: "شب‌ها" }],
+  dangerous_food_reaction_history: true,
+  pregnant: false,
+  breastfeeding: false,
+  eating_disorder_diagnosed: false,
+  eating_disorder_active_symptoms: false,
+  emergency_or_danger_symptoms: false,
+  complex_medication_food_interaction: false,
+  physician_dietary_restrictions: "کاهش نمک",
+  other_relevant_condition: "سابقه قدیمی",
+  decision: {
+    id: "decision-2",
+    outcome: "physician_manual_plan_required",
+    policy_version: "medical-condition-v1",
+    reason_codes: ["dangerous_food_reaction_history"],
+    requires_physician_review: true,
+    can_continue_onboarding: false,
+    message: "برای حفظ ایمنی، برنامه غذایی باید توسط پزشک فیتیشن تنظیم شود.",
+    created_at: "2026-10-01T10:00:00Z",
+  },
+};
+
+it("separates food allergies/intolerances from preferences and edits them independently", async () => {
+  const user = userEvent.setup();
+  const initialProfile = makeNutritionProfile({
+    individual_monthly_food_budget_irr: 15_000_000,
+    favourite_catalogue_items: [
+      { target_type: "food", target_id: "food-rice", name_fa: "برنج", name_en: "Rice", category: "grains", image_url: null },
+    ],
+    allergy_catalogue_items: [
+      { target_type: "food", target_id: "food-peanut", name_fa: "بادام زمینی", name_en: "Peanut", category: "nuts", image_url: null, details: "شدید" },
+    ],
+    intolerance_catalogue_items: [],
+  });
+  vi.mocked(nutritionApi.getNutritionCatalogueOptions).mockResolvedValue({
+    items: [
+      { target_type: "food", target_id: "food-milk", name_fa: "شیر", name_en: "Milk", category: "dairy", image_url: null },
+    ],
+  });
+  vi.mocked(nutritionApi.saveNutritionProfile).mockResolvedValue({
+    ...initialProfile,
+    allergy_catalogue_items: initialProfile.allergy_catalogue_items,
+    intolerance_catalogue_items: [
+      { target_type: "food", target_id: "food-milk", name_fa: "شیر", name_en: "Milk", category: "dairy", image_url: null, details: null },
+    ],
+  });
+  vi.mocked(nutritionApi.getSafetyProfile).mockResolvedValue(savedLegacySafetyProfile);
+
+  await renderExistingNutrition("fat_loss", initialProfile);
+
+  const preferencesGroup = screen.getByRole("group", { name: "سلیقه غذایی" });
+  expect(within(preferencesGroup).queryByLabelText(/حساسیت/)).not.toBeInTheDocument();
+  expect(within(preferencesGroup).queryByLabelText(/عدم‌تحمل/)).not.toBeInTheDocument();
+
+  const allergiesSection = screen.getByRole("form", { name: "حساسیت و عدم‌تحمل غذایی" });
+  expect(within(allergiesSection).getAllByText("بادام زمینی").length).toBeGreaterThanOrEqual(1);
+  expect(within(allergiesSection).getByText("شدید")).toBeInTheDocument();
+
+  await user.click(within(allergiesSection).getByLabelText(/عدم‌تحمل غذایی/));
+  await user.click(await within(allergiesSection).findByRole("button", { name: /شیر/ }));
+  await user.click(within(allergiesSection).getByRole("button", { name: "ذخیره حساسیت و عدم‌تحمل" }));
+
+  await waitFor(() => expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledOnce());
+  expect(nutritionApi.saveNutritionProfile).toHaveBeenCalledWith(expect.objectContaining({
+    individual_monthly_food_budget_irr: 15_000_000,
+    favourite_catalogue_items: [{ target_type: "food", target_id: "food-rice" }],
+    allergy_catalogue_items: [{ target_type: "food", target_id: "food-peanut", details: "شدید" }],
+    intolerance_catalogue_items: [{ target_type: "food", target_id: "food-milk", details: null }],
+  }));
+  expect(nutritionApi.saveSafetyProfile).not.toHaveBeenCalled();
+  expect(await within(allergiesSection).findByText("حساسیت‌ها و موارد عدم‌تحمل غذایی ذخیره شد.")).toBeInTheDocument();
+});
+
+it("loads real safety answers, requires confirmation, preserves details, and distinguishes save from outcome", async () => {
+  const user = userEvent.setup();
+  const reassessed: SafetyProfileResponse = {
+    ...savedLegacySafetyProfile,
+    revision: 3,
+    dangerous_food_reaction_history: false,
+    decision: {
+      id: "decision-3",
+      outcome: "automatic_draft_requires_physician_review",
+      policy_version: "medical-condition-v1",
+      reason_codes: ["lipid_disorder"],
+      requires_physician_review: true,
+      can_continue_onboarding: true,
+      message: "برنامه اولیه آماده می‌شود اما برای فعال‌شدن به بررسی پزشک فیتیشن نیاز دارد.",
+      created_at: "2026-10-02T10:00:00Z",
+    },
+  };
+  vi.mocked(nutritionApi.getSafetyProfile)
+    .mockResolvedValueOnce(savedLegacySafetyProfile)
+    .mockResolvedValueOnce(reassessed);
+  vi.mocked(nutritionApi.saveSafetyProfile).mockResolvedValue(reassessed.decision);
+
+  await renderExistingNutrition();
+
+  const safetyForm = screen.getByRole("form", { name: "اطلاعات ایمنی و پزشکی" });
+  expect(within(safetyForm).getByLabelText("سابقهٔ واکنش شدید یا خطرناک به غذا")).toBeChecked();
+  expect(within(safetyForm).getByLabelText("اختلال چربی خون")).toBeChecked();
+  expect(within(safetyForm).getByDisplayValue("آتورواستاتین")).toBeInTheDocument();
+  expect(within(safetyForm).getByDisplayValue("کاهش نمک")).toBeInTheDocument();
+  expect(within(safetyForm).getByDisplayValue("سابقه قدیمی")).toBeInTheDocument();
+  expect(within(safetyForm).getByText("نیاز به تنظیم دستی پزشک")).toBeInTheDocument();
+
+  const saveBtn = within(safetyForm).getByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" });
+  expect(saveBtn).toBeDisabled();
+
+  await user.click(within(safetyForm).getByLabelText("سابقهٔ واکنش شدید یا خطرناک به غذا"));
+  await user.click(within(safetyForm).getByLabelText(/تأیید می‌کنم اطلاعات ایمنی و پزشکی بالا دقیق است/));
+  expect(saveBtn).toBeEnabled();
+  await user.click(saveBtn);
+
+  await waitFor(() => expect(nutritionApi.saveSafetyProfile).toHaveBeenCalledOnce());
+  expect(nutritionApi.saveSafetyProfile).toHaveBeenCalledWith(expect.objectContaining({
+    expected_revision: 2,
+    dangerous_food_reaction_history: false,
+    conditions: [{ code: "lipid_disorder", details: "پایش شش‌ماهه" }],
+    medications: [{ name: "آتورواستاتین", dosage: "۲۰ میلی‌گرم", notes: "شب‌ها" }],
+    physician_dietary_restrictions: "کاهش نمک",
+    other_relevant_condition: "سابقه قدیمی",
+  }));
+  expect(await within(safetyForm).findByText("پاسخ‌های ایمنی و پزشکی ذخیره و دوباره ارزیابی شد.")).toBeInTheDocument();
+  expect(within(safetyForm).getByText("پیش‌نویس خودکار با بررسی پزشک")).toBeInTheDocument();
+  expect(within(safetyForm).queryByText("ساخت خودکار برنامه مجاز است")).not.toBeInTheDocument();
+});
+
+it("blocks saving a default empty safety form when reading fails and handles 409 revision conflicts", async () => {
+  const user = userEvent.setup();
+  vi.mocked(nutritionApi.getSafetyProfile).mockRejectedValueOnce(new ApiError(500, "boom", null, "INTERNAL_SERVER_ERROR"));
+
+  await renderExistingNutrition();
+
+  const safetyForm = screen.getByRole("form", { name: "اطلاعات ایمنی و پزشکی" });
+  expect(within(safetyForm).queryByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" })).not.toBeInTheDocument();
+  expect(within(safetyForm).getByRole("button", { name: "بارگذاری مجدد اطلاعات ایمنی" })).toBeInTheDocument();
+
+  vi.mocked(nutritionApi.getSafetyProfile).mockResolvedValueOnce(savedLegacySafetyProfile);
+  await user.click(within(safetyForm).getByRole("button", { name: "بارگذاری مجدد اطلاعات ایمنی" }));
+  expect(await within(safetyForm).findByDisplayValue("آتورواستاتین")).toBeInTheDocument();
+
+  vi.mocked(nutritionApi.saveSafetyProfile).mockRejectedValueOnce(
+    new ApiError(409, "conflict", null, "NUTRITION_SAFETY_REVISION_CONFLICT"),
+  );
+  await user.click(within(safetyForm).getByLabelText(/تأیید می‌کنم اطلاعات ایمنی و پزشکی بالا دقیق است/));
+  await user.click(within(safetyForm).getByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" }));
+
+  expect(await within(safetyForm).findByRole("button", { name: "بارگذاری مجدد اطلاعات فعلی" })).toBeInTheDocument();
+});
+
+it("distinguishes unrecorded safety state and lets the user explicitly initialize it", async () => {
+  const user = userEvent.setup();
+  vi.mocked(nutritionApi.getSafetyProfile).mockResolvedValueOnce(null);
+
+  await renderExistingNutrition();
+
+  const safetyForm = screen.getByRole("form", { name: "اطلاعات ایمنی و پزشکی" });
+  expect(within(safetyForm).getByText("هنوز ارزیابی ایمنی و پزشکی ثبت نشده است.")).toBeInTheDocument();
+  expect(within(safetyForm).queryByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" })).not.toBeInTheDocument();
+
+  await user.click(within(safetyForm).getByRole("button", { name: "ثبت اطلاعات ایمنی و پزشکی" }));
+  expect(within(safetyForm).getByRole("button", { name: "ذخیره و ارزیابی مجدد اطلاعات ایمنی" })).toBeDisabled();
 });

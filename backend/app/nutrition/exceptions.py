@@ -21,6 +21,10 @@ class SafetyDecisionNotFoundError(Exception):
     pass
 
 
+class SafetyRevisionConflictError(Exception):
+    pass
+
+
 class NutritionOnboardingBlockedError(Exception):
     pass
 

@@ -59,6 +59,7 @@ it("uses the member nutrition profile, safety, exercise, and estimate endpoints"
 
   await api.evaluateSafety(safety);
   await api.getSafety();
+  await api.getSafetyProfile();
   await api.saveSafety(safety);
   await api.getNutritionProfile();
   await api.saveNutritionProfile(nutritionProfile);
@@ -75,6 +76,7 @@ it("uses the member nutrition profile, safety, exercise, and estimate endpoints"
       path: "/api/v1/nutrition/safety/evaluate",
     },
     { method: "GET", path: "/api/v1/nutrition/safety" },
+    { method: "GET", path: "/api/v1/nutrition/safety/profile" },
     {
       body: safety,
       method: "PUT",
@@ -104,6 +106,7 @@ it("treats only missing optional nutrition resources as absent", async () => {
 
   await expect(api.getNutritionProfile()).resolves.toBeNull();
   await expect(api.getSafety()).resolves.toBeNull();
+  await expect(api.getSafetyProfile()).resolves.toBeNull();
   await expect(api.getStructuredExercise()).resolves.toBeNull();
   await expect(api.getCurrentEstimate()).resolves.toBeNull();
   await expect(api.getReviewRequirement()).resolves.toBeNull();
@@ -114,4 +117,5 @@ it("preserves non-404 nutrition failures", async () => {
   const api = createNutritionApi(request);
 
   await expect(api.getSafety()).rejects.toMatchObject({ status: 503 });
+  await expect(api.getSafetyProfile()).rejects.toMatchObject({ status: 503 });
 });

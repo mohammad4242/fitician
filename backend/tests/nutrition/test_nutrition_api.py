@@ -755,3 +755,140 @@ def test_target_weight_rate_user_override_flow(client: TestClient) -> None:
     assert est_data["input_snapshot"]["weight_rate_mode"] == "user_override"
     assert est_data["input_snapshot"]["requested_weight_change_kg_per_week"] == "1.8"
     assert est_data["input_snapshot"]["applied_weight_change_kg_per_week"] == "0.4"
+
+
+def test_safety_profile_read_requires_authentication_and_returns_404_when_unset(
+    client: TestClient,
+) -> None:
+    unauthenticated = client.get("/api/v1/nutrition/safety/profile")
+    assert unauthenticated.status_code == 401
+
+    register(client, "safety-unset@example.com")
+    select_nutrition_mode(client)
+    client.put("/api/v1/profile/shared", headers=ORIGIN, json=shared_payload())
+
+    unset = client.get("/api/v1/nutrition/safety/profile")
+    assert unset.status_code == 404
+    assert unset.json()["detail"]["code"] == "SAFETY_DECISION_NOT_FOUND"
+
+
+def test_safety_profile_read_returns_saved_answers_and_isolates_accounts(
+    client: TestClient,
+) -> None:
+    register(client, "safety-owner@example.com")
+    select_nutrition_mode(client)
+    assert (
+        client.put("/api/v1/profile/shared", headers=ORIGIN, json=shared_payload()).status_code
+        == 200
+    )
+    payload = {
+        **standard_safety_payload(),
+        "dangerous_food_reaction_history": True,
+        "complex_medication_food_interaction": True,
+        "conditions": [{"code": "lipid_disorder", "details": "نیاز به پایش دوره‌ای"}],
+        "medications": [{"name": "آتورواستاتین", "dosage": "۲۰ میلی‌گرم", "notes": "شب‌ها"}],
+        "physician_dietary_restrictions": "محدودیت سدیم",
+        "other_relevant_condition": "سابقه خانوادگی",
+    }
+    saved = client.put("/api/v1/nutrition/safety", headers=ORIGIN, json=payload)
+    assert saved.status_code == 200
+
+    profile_res = client.get("/api/v1/nutrition/safety/profile")
+    assert profile_res.status_code == 200
+    assert profile_res.headers.get("cache-control") == "no-store"
+    data = profile_res.json()
+    assert data["revision"] == 1
+    assert data["dangerous_food_reaction_history"] is True
+    assert data["complex_medication_food_interaction"] is True
+    assert data["conditions"] == [{"code": "lipid_disorder", "details": "نیاز به پایش دوره‌ای"}]
+    assert data["medications"] == [
+        {"name": "آتورواستاتین", "dosage": "۲۰ میلی‌گرم", "notes": "شب‌ها"}
+    ]
+    assert data["physician_dietary_restrictions"] == "محدودیت سدیم"
+    assert data["other_relevant_condition"] == "سابقه خانوادگی"
+    assert data["decision"]["outcome"] == "unsupported_or_hard_blocked"
+
+    # Existing GET /safety contract and /profile/shared stay free of medical answers
+    safety_only = client.get("/api/v1/nutrition/safety")
+    assert safety_only.status_code == 200
+    assert set(safety_only.json().keys()) == {
+        "id",
+        "outcome",
+        "policy_version",
+        "reason_codes",
+        "requires_physician_review",
+        "can_continue_onboarding",
+        "message",
+        "created_at",
+    }
+    shared_res = client.get("/api/v1/profile/shared")
+    assert shared_res.status_code == 200
+    assert "conditions" not in shared_res.json()
+    assert "medications" not in shared_res.json()
+
+    # Different account cannot read owner's medical answers
+    register(client, "safety-other@example.com")
+    select_nutrition_mode(client)
+    other_res = client.get("/api/v1/nutrition/safety/profile")
+    assert other_res.status_code == 404
+
+
+def test_safety_save_rejects_stale_expected_revision_with_409_and_reassesses_on_current_revision(
+    client: TestClient,
+) -> None:
+    register(client, "safety-concurrency@example.com")
+    select_nutrition_mode(client)
+    assert (
+        client.put("/api/v1/profile/shared", headers=ORIGIN, json=shared_payload()).status_code
+        == 200
+    )
+
+    first = client.put(
+        "/api/v1/nutrition/safety",
+        headers=ORIGIN,
+        json={**standard_safety_payload(), "expected_revision": 0},
+    )
+    assert first.status_code == 200
+    assert first.json()["outcome"] == "standard_automatic"
+
+    # Concurrent first-save attempt with stale expected_revision=0 fails
+    stale_zero = client.put(
+        "/api/v1/nutrition/safety",
+        headers=ORIGIN,
+        json={**standard_safety_payload(), "pregnant": True, "expected_revision": 0},
+    )
+    assert stale_zero.status_code == 409
+    assert stale_zero.json()["detail"]["code"] == "NUTRITION_SAFETY_REVISION_CONFLICT"
+
+    # Current revision=1 succeeds and reassesses
+    second = client.put(
+        "/api/v1/nutrition/safety",
+        headers=ORIGIN,
+        json={
+            **standard_safety_payload(),
+            "conditions": [{"code": "controlled_hypertension", "details": "ثبت قدیمی"}],
+            "expected_revision": 1,
+        },
+    )
+    assert second.status_code == 200
+    assert second.json()["outcome"] == "automatic_draft_requires_physician_review"
+
+    # Stale tab still at revision=1 cannot overwrite revision=2
+    stale_tab = client.put(
+        "/api/v1/nutrition/safety",
+        headers=ORIGIN,
+        json={
+            **standard_safety_payload(),
+            "dangerous_food_reaction_history": False,
+            "expected_revision": 1,
+        },
+    )
+    assert stale_tab.status_code == 409
+    assert stale_tab.json()["detail"]["code"] == "NUTRITION_SAFETY_REVISION_CONFLICT"
+
+    current_profile = client.get("/api/v1/nutrition/safety/profile")
+    assert current_profile.status_code == 200
+    assert current_profile.json()["revision"] == 2
+    assert current_profile.json()["conditions"] == [
+        {"code": "controlled_hypertension", "details": "ثبت قدیمی"}
+    ]

@@ -12,6 +12,7 @@ from fastapi import (
     HTTPException,
     Query,
     Request,
+    Response,
     status,
 )
 from fastapi.responses import StreamingResponse
@@ -98,6 +99,7 @@ from app.nutrition.exceptions import (
     NutritionTargetInfeasibleDomainError,
     PlanSelectionInvalidError,
     SafetyDecisionNotFoundError,
+    SafetyRevisionConflictError,
     SafetyScreenRequiredError,
     SharedProfileRequiredError,
     StructuredExerciseRequiredError,
@@ -281,6 +283,7 @@ from app.nutrition.schemas import (
     SafetyDecisionResponse,
     SafetyEvaluationResponse,
     SafetyProfileInput,
+    SafetyProfileResponse,
     SharedCatalogueMealPageResponse,
     ShoppingListResponse,
     SingleFoodPriceResearchQuoteResponse,
@@ -307,6 +310,7 @@ from app.nutrition.service import (
     current_safety_decision,
     evaluate_safety_profile,
     get_nutrition_profile,
+    get_safety_profile,
     nutrition_profile_response,
     physician_review_requirement,
     safety_response,
@@ -1551,13 +1555,22 @@ def update_safety(
     payload: SafetyProfileInput,
     db: DatabaseSession,
     user: CurrentUser,
+    response: Response,
 ) -> SafetyDecisionResponse:
     try:
-        return safety_response(save_safety_profile(db, user.id, payload))
+        result = safety_response(save_safety_profile(db, user.id, payload))
     except SharedProfileRequiredError:
         raise _domain_error(
             "SHARED_PROFILE_REQUIRED", "ابتدا اطلاعات پایه پروفایل را کامل کنید."
         ) from None
+    except SafetyRevisionConflictError:
+        raise _domain_error(
+            "NUTRITION_SAFETY_REVISION_CONFLICT",
+            "اطلاعات ایمنی و پزشکی در پنجره یا دستگاه دیگری تغییر کرده است. "
+            "ابتدا صفحه را بازخوانی کنید.",
+        ) from None
+    response.headers["Cache-Control"] = "no-store"
+    return result
 
 
 @router.get("/safety", response_model=SafetyDecisionResponse)
@@ -1569,6 +1582,23 @@ def read_safety(db: DatabaseSession, user: CurrentUser) -> SafetyDecisionRespons
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "SAFETY_DECISION_NOT_FOUND", "message": "ارزیابی ایمنی ثبت نشده است."},
         ) from None
+
+
+@router.get("/safety/profile", response_model=SafetyProfileResponse)
+def read_safety_profile(
+    db: DatabaseSession,
+    user: CurrentUser,
+    response: Response,
+) -> SafetyProfileResponse:
+    try:
+        profile = get_safety_profile(db, user.id)
+    except SafetyDecisionNotFoundError:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": "SAFETY_DECISION_NOT_FOUND", "message": "ارزیابی ایمنی ثبت نشده است."},
+        ) from None
+    response.headers["Cache-Control"] = "no-store"
+    return profile
 
 
 @router.put(

@@ -16,6 +16,7 @@ import {
   getFoodPhotoEstimate,
   getMealCatalogue,
   getSafetyDecision,
+  getSafetyProfile,
   getStructuredExercise,
   listFoodPhotoEstimates,
   saveNutritionProfile,
@@ -112,6 +113,37 @@ it("uses the dedicated safety and nutrition endpoints", async () => {
   expect(fetch).toHaveBeenNthCalledWith(7, "/api/v1/nutrition/estimates/current", expect.objectContaining({ credentials: "include" }));
   expect(fetch).toHaveBeenNthCalledWith(8, "/api/v1/nutrition/plans", expect.objectContaining({ method: "POST" }));
   expect(fetch).toHaveBeenNthCalledWith(9, "/api/v1/nutrition/plans/latest", expect.objectContaining({ credentials: "include" }));
+});
+
+it("reads saved safety answers with no-store cache and treats only 404 as unrecorded", async () => {
+  const savedProfile = {
+    revision: 2,
+    updated_at: "2026-12-01T10:00:00Z",
+    ...safetyInput,
+    decision: {
+      id: "1",
+      outcome: "standard_automatic",
+      policy_version: "medical-condition-v1",
+      reason_codes: [],
+      requires_physician_review: false,
+      can_continue_onboarding: true,
+      message: "عالی",
+      created_at: "2026-12-01T10:00:00Z",
+    },
+  };
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(Response.json(savedProfile))
+    .mockResolvedValueOnce(Response.json({ detail: { code: "SAFETY_DECISION_NOT_FOUND" } }, { status: 404 }))
+    .mockResolvedValueOnce(Response.json({ detail: { code: "INTERNAL_SERVER_ERROR" } }, { status: 500 }));
+
+  await expect(getSafetyProfile()).resolves.toEqual(savedProfile);
+  expect(fetch).toHaveBeenNthCalledWith(
+    1,
+    "/api/v1/nutrition/safety/profile",
+    expect.objectContaining({ credentials: "include", method: "GET" }),
+  );
+  await expect(getSafetyProfile()).resolves.toBeNull();
+  await expect(getSafetyProfile()).rejects.toMatchObject({ status: 500 });
 });
 
 it("uploads a catalogue food image as multipart form data", async () => {

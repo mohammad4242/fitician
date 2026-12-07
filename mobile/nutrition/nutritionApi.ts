@@ -4,6 +4,7 @@ import type { components } from "@fitician/core";
 export type NutritionProfile = components["schemas"]["NutritionProfileResponse"];
 export type NutritionProfileInput = components["schemas"]["NutritionProfileInput"];
 export type SafetyProfileInput = components["schemas"]["SafetyProfileInput"];
+export type SafetyProfileResponse = components["schemas"]["SafetyProfileResponse"];
 export type SafetyDecision = components["schemas"]["SafetyDecisionResponse"];
 export type SafetyEvaluation = components["schemas"]["SafetyEvaluationResponse"];
 export type StructuredExercise = components["schemas"]["StructuredExerciseResponse"];
@@ -22,6 +23,7 @@ export interface NutritionApi {
   getNutritionProfile(): Promise<NutritionProfile | null>;
   getReviewRequirement(): Promise<PhysicianReviewRequirement | null>;
   getSafety(): Promise<SafetyDecision | null>;
+  getSafetyProfile(): Promise<SafetyProfileResponse | null>;
   getStructuredExercise(): Promise<StructuredExercise | null>;
   saveNutritionProfile(input: NutritionProfileInput): Promise<NutritionProfile>;
   saveSafety(input: SafetyProfileInput): Promise<SafetyDecision>;
@@ -67,6 +69,7 @@ export function createNutritionApi(request: AuthenticatedNutritionRequest): Nutr
       `${nutritionPath}/review-requirement`,
     ),
     getSafety: () => optional<SafetyDecision>(request, `${nutritionPath}/safety`),
+    getSafetyProfile: () => optional<SafetyProfileResponse>(request, `${nutritionPath}/safety/profile`),
     getStructuredExercise: () => optional<StructuredExercise>(
       request,
       `${nutritionPath}/structured-exercise`,

@@ -1,7 +1,12 @@
-import { type FormEvent, type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { FITICIAN_WEEKDAY_LABELS_FA } from "@fitician/core";
+import {
+  normalizeMedicationKey,
+  splitSafetyMedicationNames,
+  type SafetyMedicationMeta,
+} from "@fitician/core/nutrition";
 import { AppIcon, type IconName } from "../../shared/AppIcon";
 import { OnboardingBackAction } from "../publicOnboarding/OnboardingHeader";
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
@@ -24,8 +29,14 @@ import type {
   SafetyDecision,
   SafetyEvaluation,
   SafetyProfileInput,
+  SafetyProfileResponse,
 } from "./types";
 import { CatalogueTargetMultiSelect } from "./CatalogueTargetMultiSelect";
+import { NutritionAllergiesSection } from "./NutritionAllergiesSection";
+import {
+  NutritionSafetyProfileSection,
+  type SafetyProfileLoadState,
+} from "./NutritionSafetyProfileSection";
 import type { OnboardingDraft, PreAccountNutritionBasics } from "../publicOnboarding/onboardingDraft";
 import { GuidedSharedProfileQuestions } from "../publicOnboarding/GuidedSharedProfileQuestions";
 import { GuidedTrainingQuestions } from "../publicOnboarding/GuidedTrainingQuestions";
@@ -196,8 +207,18 @@ export function NutritionOnboardingFlow({
   const [busy, setBusy] = useState(false);
   const [requestError, setRequestError] = useState<unknown>(null);
   const [detailsSaved, setDetailsSaved] = useState(false);
+  const [baselineNutrition, setBaselineNutrition] = useState<NutritionProfile | null>(null);
+  const [safetyLoadState, setSafetyLoadState] = useState<SafetyProfileLoadState>(
+    editExisting ? { status: "loading" } : { status: "not_recorded" },
+  );
+  const [safetyExpectedRevision, setSafetyExpectedRevision] = useState<number | null>(null);
   const [decision, setDecision] = useState<SafetyDecision | SafetyEvaluation | null>(null);
   const [conditions, setConditions] = useState<MedicalConditionCode[]>(() => initialDraft?.safety?.conditions.map((item) => item.code) ?? []);
+  const [conditionDetails, setConditionDetails] = useState<Partial<Record<MedicalConditionCode, string | null>>>(() => {
+    const map: Partial<Record<MedicalConditionCode, string | null>> = {};
+    for (const item of initialDraft?.safety?.conditions ?? []) map[item.code] = item.details;
+    return map;
+  });
   const [safetyFlags, setSafetyFlags] = useState({
     dangerous_food_reaction_history: initialDraft?.safety?.dangerous_food_reaction_history ?? false,
     pregnant: initialDraft?.safety?.pregnant ?? false,
@@ -208,6 +229,13 @@ export function NutritionOnboardingFlow({
     complex_medication_food_interaction: initialDraft?.safety?.complex_medication_food_interaction ?? false,
   });
   const [medications, setMedications] = useState(() => initialDraft?.safety?.medications.map((item) => item.name).join(", ") ?? "");
+  const [medicationMetadata, setMedicationMetadata] = useState<Record<string, SafetyMedicationMeta>>(() => {
+    const map: Record<string, SafetyMedicationMeta> = {};
+    for (const item of initialDraft?.safety?.medications ?? []) {
+      map[normalizeMedicationKey(item.name)] = { dosage: item.dosage, notes: item.notes };
+    }
+    return map;
+  });
   const [physicianRestrictions, setPhysicianRestrictions] = useState(() => initialDraft?.safety?.physician_dietary_restrictions ?? "");
   const [otherCondition, setOtherCondition] = useState(() => initialDraft?.safety?.other_relevant_condition ?? "");
   const [dailyActivityLevel, setDailyActivityLevel] = useState<NutritionProfileInput["daily_activity_level"]>(() => initialNutritionBasics?.daily_activity_level ?? "moderate");
@@ -241,15 +269,71 @@ export function NutritionOnboardingFlow({
   const isWeightGain = values.fitness_goal === "gain_weight" || values.fitness_goal === "build_muscle";
   const isWeightChangeGoal = isWeightLoss || isWeightGain;
 
+  const applyLoadedSafetyProfile = useCallback((loaded: SafetyProfileResponse | null) => {
+    if (
+      loaded == null
+      || !Array.isArray(loaded.conditions)
+      || !Array.isArray(loaded.medications)
+      || loaded.decision == null
+    ) {
+      setSafetyLoadState({ status: "not_recorded" });
+      setSafetyExpectedRevision(0);
+      return;
+    }
+    setSafetyLoadState({ status: "ready", profile: loaded });
+    setSafetyExpectedRevision(loaded.revision);
+    setDecision(loaded.decision);
+    setConditions(loaded.conditions.map((item) => item.code));
+    const nextCondDetails: Partial<Record<MedicalConditionCode, string | null>> = {};
+    for (const item of loaded.conditions) nextCondDetails[item.code] = item.details;
+    setConditionDetails(nextCondDetails);
+    setSafetyFlags({
+      dangerous_food_reaction_history: loaded.dangerous_food_reaction_history,
+      pregnant: loaded.pregnant,
+      breastfeeding: loaded.breastfeeding,
+      eating_disorder_diagnosed: loaded.eating_disorder_diagnosed,
+      eating_disorder_active_symptoms: loaded.eating_disorder_active_symptoms,
+      emergency_or_danger_symptoms: loaded.emergency_or_danger_symptoms,
+      complex_medication_food_interaction: loaded.complex_medication_food_interaction,
+    });
+    setMedications(loaded.medications.map((item) => item.name).join("، "));
+    const nextMedMeta: Record<string, SafetyMedicationMeta> = {};
+    for (const item of loaded.medications) {
+      nextMedMeta[normalizeMedicationKey(item.name)] = { dosage: item.dosage, notes: item.notes };
+    }
+    setMedicationMetadata(nextMedMeta);
+    setPhysicianRestrictions(loaded.physician_dietary_restrictions ?? "");
+    setOtherCondition(loaded.other_relevant_condition ?? "");
+  }, []);
+
+  const reloadSafetyProfile = useCallback(async () => {
+    setSafetyLoadState({ status: "loading" });
+    try {
+      const loaded = typeof nutritionApi.getSafetyProfile === "function"
+        ? await nutritionApi.getSafetyProfile()
+        : null;
+      applyLoadedSafetyProfile(loaded ?? null);
+    } catch (cause) {
+      setSafetyLoadState({ status: "error", error: cause });
+    }
+  }, [applyLoadedSafetyProfile]);
+
   useEffect(() => {
     if (draftMode) return;
     let active = true;
+    const safetyProfilePromise = editExisting && typeof nutritionApi.getSafetyProfile === "function"
+      ? nutritionApi.getSafetyProfile()
+        .then((profile) => ({ ok: true as const, profile }))
+        .catch((error: unknown) => ({ ok: false as const, error }))
+      : Promise.resolve({ ok: true as const, profile: null as SafetyProfileResponse | null });
+
     void Promise.all([
       profileApi.getSharedProfile(),
       nutritionApi.getSafetyDecision(),
       nutritionApi.getNutritionProfile(),
       nutritionApi.getStructuredExercise(),
-    ]).then(([shared, savedDecision, nutrition, savedExercise]) => {
+      safetyProfilePromise,
+    ]).then(([shared, savedDecision, nutrition, savedExercise, safetyResult]) => {
       if (!active) return;
       if (savedExercise !== null) {
         setStructuredExercise(savedExercise.trains ? {
@@ -271,14 +355,22 @@ export function NutritionOnboardingFlow({
           fitness_goal: shared.fitness_goal,
         }));
       }
+      if (editExisting) {
+        if (safetyResult.ok) {
+          applyLoadedSafetyProfile(safetyResult.profile ?? null);
+        } else {
+          setSafetyLoadState({ status: "error", error: safetyResult.error });
+        }
+      }
       if (nutrition !== null) {
         setDecision(savedDecision);
+        setBaselineNutrition(nutrition);
         if (!editExisting) {
           setStep("complete");
           return;
         }
         populateExistingNutrition(nutrition);
-        setStep(initialStep ?? "budget");
+        setStep("budget");
         return;
       }
       setDecision(savedDecision);
@@ -298,7 +390,7 @@ export function NutritionOnboardingFlow({
       }
     });
     return () => { active = false; };
-  }, [draftMode, editExisting, initialStep, onComplete, productMode, trainingProfileExists]);
+  }, [applyLoadedSafetyProfile, draftMode, editExisting, initialStep, onComplete, productMode, trainingProfileExists]);
 
   function populateExistingNutrition(nutrition: NutritionProfile) {
     setDailyActivityLevel(nutrition.daily_activity_level);
@@ -368,11 +460,17 @@ export function NutritionOnboardingFlow({
 
   function safetyInput(): SafetyProfileInput {
     return {
-      conditions: conditions.map((code) => ({ code, details: null })),
-      medications: splitNames(medications).map((name) => ({ name, dosage: null, notes: null })),
+      conditions: conditions.map((code) => ({ code, details: conditionDetails[code] ?? null })),
+      medications: splitSafetyMedicationNames(medications).map((name) => {
+        const meta = medicationMetadata[normalizeMedicationKey(name)];
+        return { name, dosage: meta?.dosage ?? null, notes: meta?.notes ?? null };
+      }),
       ...safetyFlags,
       physician_dietary_restrictions: physicianRestrictions.trim() || null,
       other_relevant_condition: otherCondition.trim() || null,
+      ...(editExisting && safetyExpectedRevision !== null
+        ? { expected_revision: safetyExpectedRevision }
+        : {}),
     };
   }
 
@@ -423,6 +521,12 @@ export function NutritionOnboardingFlow({
     const effectiveRate = isWeightChangeGoal
       ? Number(targetWeightChangeRate || (isWeightLoss ? "0.5" : "0.3"))
       : null;
+    const allergiesForPayload = editExisting && baselineNutrition !== null
+      ? (baselineNutrition.allergy_catalogue_items ?? []).map(constraintInput)
+      : foods.allergies.map(constraintInput);
+    const intolerancesForPayload = editExisting && baselineNutrition !== null
+      ? (baselineNutrition.intolerance_catalogue_items ?? []).map(constraintInput)
+      : foods.intolerances.map(constraintInput);
     return {
       daily_activity_level: dailyActivityLevel,
       target_weight_change_kg_per_week: effectiveRate,
@@ -436,19 +540,26 @@ export function NutritionOnboardingFlow({
       preferred_plan_start_day: startDay,
       favourite_catalogue_items: foods.favourites.map(targetInput),
       disliked_catalogue_items: foods.disliked.map(targetInput),
-      allergy_catalogue_items: foods.allergies.map(constraintInput),
-      intolerance_catalogue_items: foods.intolerances.map(constraintInput),
+      allergy_catalogue_items: allergiesForPayload,
+      intolerance_catalogue_items: intolerancesForPayload,
       favourite_foods: [],
       disliked_foods: [],
       allergies: [],
       intolerances: [],
+      ...(editExisting && baselineNutrition !== null
+        ? {
+            foods_available_at_home: baselineNutrition.foods_available_at_home,
+            never_suggest_foods: baselineNutrition.never_suggest_foods,
+            refused_foods: baselineNutrition.refused_foods,
+          }
+        : {}),
       dietary_pattern: foods.dietaryPattern,
       religious_cultural_exclusions: splitNames(foods.cultural),
       work_shift_context: foods.workContext.trim() || null,
       daily_check_in_enabled: foods.checkIn,
       preferred_check_in_time: foods.checkIn ? `${foods.checkInTime}:00` : null,
     };
-  }, [budget, budgetStyle, dailyActivityLevel, foods, isWeightChangeGoal, isWeightLoss, mealCount, snackCount, startDay, targetWeightChangeRate, weightRateMode]);
+  }, [baselineNutrition, budget, budgetStyle, dailyActivityLevel, editExisting, foods, isWeightChangeGoal, isWeightLoss, mealCount, snackCount, startDay, targetWeightChangeRate, weightRateMode]);
 
   function finish(event: FormEvent) {
     event.preventDefault();
@@ -526,6 +637,9 @@ export function NutritionOnboardingFlow({
       <PostAccountNutritionDetails
         language={language}
         busy={busy}
+        baselineNutrition={baselineNutrition}
+        safetyLoadState={safetyLoadState}
+        focusSafety={initialStep === "safety"}
         dailyActivityLevel={dailyActivityLevel}
         budget={budget}
         budgetStyle={budgetStyle}
@@ -547,13 +661,28 @@ export function NutritionOnboardingFlow({
         onTargetWeightChangeRate={setTargetWeightChangeRate}
         onWeightRateMode={setWeightRateMode}
         onFoods={setFoods}
+        onBaselineNutritionUpdated={(updated) => {
+          setBaselineNutrition(updated);
+          setFoods((current) => ({
+            ...current,
+            allergies: updated.allergy_catalogue_items ?? [],
+            intolerances: updated.intolerance_catalogue_items ?? [],
+          }));
+        }}
+        onReloadSafety={reloadSafetyProfile}
+        onSafetyProfileSaved={(updatedProfile) => {
+          applyLoadedSafetyProfile(updatedProfile);
+        }}
         onBack={onBack}
         onSave={() => {
           setBusy(true);
           setRequestError(null);
           setDetailsSaved(false);
           void nutritionApi.saveNutritionProfile(nutritionInput)
-            .then(() => {
+            .then((updated) => {
+              if (updated && typeof updated === "object" && "user_id" in updated) {
+                setBaselineNutrition(updated);
+              }
               if (productMode === "nutrition" && structuredExercise !== undefined) {
                 return nutritionApi.saveStructuredExercise(structuredExercise);
               }
@@ -584,25 +713,35 @@ export function NutritionOnboardingFlow({
         <GuidedSharedProfileQuestions values={values} onChange={(field, value) => updateProfileValue(field, value)} onBack={onExit} onComplete={saveShared} />
       )}
       {step === "safety" && (
-        <SafetyForm
-          language={language}
-          busy={busy}
-          conditions={conditions}
-          flags={safetyFlags}
-          medications={medications}
-          physicianRestrictions={physicianRestrictions}
-          otherCondition={otherCondition}
-          foods={foods}
-          onFoods={setFoods}
-          onConditions={setConditions}
-          onFlags={setSafetyFlags}
-          onMedications={setMedications}
-          onPhysicianRestrictions={setPhysicianRestrictions}
-          onOtherCondition={setOtherCondition}
-          onComplete={saveSafety}
-          onBack={() => setStep("personal")}
-          startAfterMedical={!draftMode && initialDraft?.safety !== undefined}
-        />
+        editExisting && safetyLoadState.status === "error" ? (
+          <NutritionSafetyProfileSection
+            language={language}
+            loadState={safetyLoadState}
+            onReload={reloadSafetyProfile}
+            onSaved={(updatedProfile) => applyLoadedSafetyProfile(updatedProfile)}
+            focusOnMount
+          />
+        ) : (
+          <SafetyForm
+            language={language}
+            busy={busy}
+            conditions={conditions}
+            flags={safetyFlags}
+            medications={medications}
+            physicianRestrictions={physicianRestrictions}
+            otherCondition={otherCondition}
+            foods={foods}
+            onFoods={setFoods}
+            onConditions={setConditions}
+            onFlags={setSafetyFlags}
+            onMedications={setMedications}
+            onPhysicianRestrictions={setPhysicianRestrictions}
+            onOtherCondition={setOtherCondition}
+            onComplete={saveSafety}
+            onBack={() => setStep("personal")}
+            startAfterMedical={!draftMode && initialDraft?.safety !== undefined}
+          />
+        )
       )}
       {step === "pre_account" && <PreAccountNutritionQuestions
           busy={busy} conditions={conditions} foods={foods} budget={budget} dailyActivityLevel={dailyActivityLevel}
@@ -885,6 +1024,9 @@ function WeightRateSettingBox(props: {
 function PostAccountNutritionDetails(props: {
   language: "fa" | "en";
   busy: boolean;
+  baselineNutrition: NutritionProfile | null;
+  safetyLoadState: SafetyProfileLoadState;
+  focusSafety?: boolean;
   dailyActivityLevel: NutritionProfileInput["daily_activity_level"];
   budget: string;
   budgetStyle: NutritionProfileInput["budget_style"];
@@ -906,6 +1048,9 @@ function PostAccountNutritionDetails(props: {
   onTargetWeightChangeRate: (value: string) => void;
   onWeightRateMode: (value: "safe" | "user_override") => void;
   onFoods: (value: FoodsState) => void;
+  onBaselineNutritionUpdated: (updated: NutritionProfile) => void;
+  onReloadSafety: () => Promise<void>;
+  onSafetyProfileSaved: (profile: SafetyProfileResponse) => void;
   onBack?: () => void;
   onSave: () => void;
 }) {
@@ -918,7 +1063,7 @@ function PostAccountNutritionDetails(props: {
   const rateOptions = createWeightRateOptions(l);
 
   return (
-    <section className="nutrition-step profile-details-page" dir={props.language === "fa" ? "rtl" : "ltr"}>
+    <section className="nutrition-step profile-details-page nutrition-profile-sections" dir={props.language === "fa" ? "rtl" : "ltr"}>
       <p className="eyebrow eyebrow--accent">{l("پروفایل", "Profile")}</p>
       <h2 className="fitician-display">{l("اطلاعات تغذیه", "Nutrition information")}</h2>
       <form className="profile-form nutrition-details-form" onSubmit={(event) => { event.preventDefault(); props.onSave(); }}>
@@ -973,22 +1118,6 @@ function PostAccountNutritionDetails(props: {
             language={props.language}
             disabled={props.busy}
           />
-          <CatalogueTargetMultiSelect
-            label={l("حساسیت‌های غذایی (اختیاری)", "Food allergies (optional)")}
-            value={props.foods.allergies}
-            onChange={(allergies) => props.onFoods({ ...props.foods, allergies })}
-            language={props.language}
-            includeDetails
-            disabled={props.busy}
-          />
-          <CatalogueTargetMultiSelect
-            label={l("غذاهایی که بدنت باهاشون سازگار نیست (اختیاری)", "Food intolerances (optional)")}
-            value={props.foods.intolerances}
-            onChange={(intolerances) => props.onFoods({ ...props.foods, intolerances })}
-            language={props.language}
-            includeDetails
-            disabled={props.busy}
-          />
           <TextArea icon="document" label={l("محدودیت غذایی مذهبی یا فرهنگی (اختیاری)", "Religious or cultural exclusions (optional)")} value={props.foods.cultural} onChange={(cultural) => props.onFoods({ ...props.foods, cultural })} />
         </fieldset>
         <AppErrorNotice
@@ -1004,6 +1133,22 @@ function PostAccountNutritionDetails(props: {
           <button className="primary-button" type="submit" disabled={props.busy}>{props.busy ? l("داریم جواب‌هات رو ذخیره می‌کنیم...", "Saving…") : l("ذخیره", "Save information")}</button>
         </div>
       </form>
+
+      {props.baselineNutrition !== null && (
+        <NutritionAllergiesSection
+          language={props.language}
+          baselineNutrition={props.baselineNutrition}
+          onSaved={props.onBaselineNutritionUpdated}
+        />
+      )}
+
+      <NutritionSafetyProfileSection
+        language={props.language}
+        loadState={props.safetyLoadState}
+        onReload={props.onReloadSafety}
+        onSaved={props.onSafetyProfileSaved}
+        focusOnMount={props.focusSafety}
+      />
     </section>
   );
 }
