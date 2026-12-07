@@ -1196,3 +1196,61 @@ it("refreshes the tracking date when the page returns after midnight", async () 
     await waitFor(() => expect(api.getDailyTracking).toHaveBeenCalledWith("2026-09-30"));
   } finally { vi.useRealTimers(); }
 });
+
+it("handles web food-photo unsuitable files, offline preservation, uncertain polling, 503, and unknown errors in Persian", async () => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup({ applyAccept: false });
+  const onlineSpy = vi.spyOn(window.navigator, "onLine", "get");
+  onlineSpy.mockReturnValue(true);
+
+  try {
+    render(<MemoryRouter><NutritionTrackingPage /></MemoryRouter>);
+    await user.click(await screen.findByRole("button", { name: /عکس وعده/i }));
+    await user.click(screen.getByRole("checkbox", { name: /با پردازش عکس توسط سرویس ثالث موافقم/i }));
+    const fileInput = screen.getByLabelText("انتخاب عکس غذا");
+    await waitFor(() => expect(fileInput).toBeEnabled());
+
+    // 1. Unsupported format
+    await user.upload(fileInput, new File(["gif"], "meal.gif", { type: "image/gif" }));
+    expect(await screen.findByText(/فرمت این عکس پشتیبانی نمی‌شه/)).toBeInTheDocument();
+
+    // 2. Offline before send preserves selected file without calling API
+    onlineSpy.mockReturnValue(false);
+    await user.upload(fileInput, new File(["img"], "meal.jpg", { type: "image/jpeg" }));
+    expect(await screen.findByText("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.")).toBeInTheDocument();
+    expect(api.estimateFoodPhoto).not.toHaveBeenCalled();
+
+    // 3. Back online: server 503 -> unknown error -> uncertain queued poll check (GET only)
+    onlineSpy.mockReturnValue(true);
+    vi.mocked(api.estimateFoodPhoto)
+      .mockRejectedValueOnce(new ApiError(503, "internal", null, "FOOD_PHOTO_PROVIDER_UNAVAILABLE"))
+      .mockRejectedValueOnce(new Error("leaked /var/private/secret path"))
+      .mockResolvedValueOnce({
+        id: "est-uncertain",
+        status: "queued",
+        items: [],
+        overall_confidence: null,
+        needs_user_confirmation: true,
+        macro_totals: { calories: 0, protein_g: 0, carbohydrate_g: 0, fat_g: 0 },
+        macro_totals_complete: false,
+      });
+
+    await user.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+    expect(await screen.findByText("فعلاً نمی‌تونم به سرویس تحلیل وصل شم 🛠️ یه کم دیگه دوباره امتحان کن.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+    expect(await screen.findByText("این بار نتونستم عکس رو تحلیل کنم 🥲 دوباره امتحان کن.")).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("/var/private/secret");
+
+    vi.mocked(api.getFoodPhotoEstimate).mockRejectedValueOnce(new DOMException("Timeout", "TimeoutError"));
+    await user.click(screen.getByRole("button", { name: "تلاش دوباره" }));
+    await waitFor(() => expect(api.estimateFoodPhoto).toHaveBeenCalledTimes(3));
+    expect(await screen.findByRole("status")).toHaveTextContent("تحلیل عکس در صف قرار گرفت");
+
+    await waitFor(() => expect(screen.getByText("هنوز نتیجهٔ تحلیل رو نگرفتم ⏳")).toBeInTheDocument(), { timeout: 4_000 });
+    expect(api.estimateFoodPhoto).toHaveBeenCalledTimes(3);
+  } finally {
+    onlineSpy.mockRestore();
+    await i18n.changeLanguage("en");
+  }
+});

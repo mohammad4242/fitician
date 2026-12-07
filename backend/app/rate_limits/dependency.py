@@ -21,7 +21,10 @@ def rate_limit_http_exception(error: Exception) -> HTTPException:
     if isinstance(error, DistributedRateLimitExceeded):
         return HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail={"code": "RATE_LIMIT_EXCEEDED"},
+            detail={
+                "code": "RATE_LIMIT_EXCEEDED",
+                "retry_after_seconds": error.retry_after_seconds,
+            },
             headers={"Retry-After": str(error.retry_after_seconds)},
         )
     return HTTPException(

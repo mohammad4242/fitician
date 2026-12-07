@@ -1,12 +1,19 @@
 import { completePlanOperation, pendingPlanOperation } from "../billing/planUpgrade";
 import { PlanPickerProvider, usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
-import { type ReactNode, useEffect, useRef, useMemo, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useRef, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { ApiError, ERROR_CATALOG, formatIsoDate, formatPersianDateWithWeekday, resolveAppError } from "@fitician/core";
+import { formatIsoDate, formatPersianDateWithWeekday } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
-import { dailyCalorieProgress, memberNutritionPlan } from "@fitician/core/nutrition";
+import {
+  dailyCalorieProgress,
+  hasGeneratedPlan,
+  memberNutritionPlan,
+  resolveSharedNutritionGenerationFeedback,
+  type NutritionGenerationAction,
+  type NutritionGenerationFeedback,
+} from "@fitician/core/nutrition";
 import type { ProgramTimelineToday, TimelineNutrition } from "@fitician/core/program-timeline";
 
 import { AppIcon } from "../../shared/AppIcon";
@@ -22,11 +29,14 @@ import type {
   NutritionEstimate,
   NutritionTarget,
   PlanComparison,
+  SafetyDecision,
   WeeklyPlan,
   WeeklyPlanGeneration,
 } from "./types";
 import { useSynchronizedProgress } from "./useSynchronizedProgress";
 import { irrToRoundedToman } from "./money";
+import { NutritionGenerationCard, type NutritionGenerationCardStatus } from "./NutritionGenerationCard";
+import { NutritionGenerationNotice } from "./NutritionGenerationNotice";
 import { WeeklyNutritionPlan } from "./WeeklyNutritionPlan";
 import { getProgramTimelineToday } from "../programTimeline/api";
 import "./nutritionEstimate.css";
@@ -40,6 +50,7 @@ export function NutritionEstimatePage() {
 
 function NutritionEstimatePageContent() {
   const { i18n } = useTranslation();
+  const navigate = useNavigate();
   const openPicker = usePlanPicker();
   const returned = usePlanReturn("nutrition");
   const resumedOperation = useRef<string | null>(null);
@@ -50,6 +61,7 @@ function NutritionEstimatePageContent() {
   const isAdmin = useAuthIsAdmin();
   const hasFullAccess = isAdmin || hasEntitlement("nutrition.plan.generate");
   const canManagePlan = isAdmin || hasEntitlement("nutrition.plan.manage");
+  const entitlementStateReady = isAdmin || !entitlementsLoading;
   const [state, setState] = useState<ViewState>("loading");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [calculationError, setCalculationError] = useState<unknown>(null);
@@ -57,6 +69,10 @@ function NutritionEstimatePageContent() {
   const [generationRequestError, setGenerationRequestError] = useState<unknown>(null);
   const [estimate, setEstimate] = useState<NutritionEstimate | null>(null);
   const [plan, setPlan] = useState<WeeklyPlan | null>(null);
+  const [safetyDecision, setSafetyDecision] = useState<SafetyDecision | null | undefined>(undefined);
+  const [safetyGuideOpen, setSafetyGuideOpen] = useState(false);
+  const [entitlementPrecheck, setEntitlementPrecheck] = useState<{ operationId?: string; planId: string | null } | null>(null);
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
   const canGeneratePlan = hasFullAccess || plan === null;
   const [effectivePlan, setEffectivePlan] = useState<WeeklyPlan | null>(null);
   const visiblePlan = useMemo(() => plan && memberNutritionPlan(plan, hasFullAccess), [plan, hasFullAccess]);
@@ -71,12 +87,34 @@ function NutritionEstimatePageContent() {
   const [planOutcome, setPlanOutcome] = useState<WeeklyPlanGeneration | null>(null);
   const [calculating, setCalculating] = useState(false);
   const [generatingPlan, setGeneratingPlan] = useState(false);
+  const [generationStage, setGenerationStage] = useState<"idle" | NutritionGenerationCardStatus>("idle");
+  const generationLockRef = useRef(false);
+  const generationNoticeRef = useRef<HTMLElement | null>(null);
+  const shouldScrollNoticeRef = useRef(false);
   const [startingPlan, setStartingPlan] = useState(false);
   const [startError, setStartError] = useState<unknown>(null);
   const [timeline, setTimeline] = useState<ProgramTimelineToday | null>(null);
   const [deviceTimezone] = useState(() => resolvedIanaTimeZone());
   const [feedbackMessage, setFeedbackMessage] = useState<string | null>(null);
   const l = (fa: string, en: string) => language === "en" ? en : fa;
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasFullAccess) {
+      setEntitlementPrecheck(null);
+    }
+  }, [hasFullAccess]);
 
   useEffect(() => {
     let active = true;
@@ -87,13 +125,17 @@ function NutritionEstimatePageContent() {
       nutritionApi.getDailyTracking(localIsoDate()).catch(() => null),
       returnPlanId === null ? nutritionApi.getLatestPlanBundle().catch(() => null) : Promise.resolve(null),
       getProgramTimelineToday(deviceTimezone).catch(() => null),
+      Promise.resolve(nutritionApi.getSafetyDecision?.()).catch(() => undefined),
     ])
-      .then(([result, latestPlan, activePlan, dailyTracking, latestBundle, currentTimeline]) => {
+      .then(([result, latestPlan, activePlan, dailyTracking, latestBundle, currentTimeline, savedSafety]) => {
         if (!active) return;
         setEstimate(result);
         setEffectivePlan(activePlan);
         setTracking(dailyTracking);
         setTimeline(currentTimeline ?? null);
+        if (savedSafety !== undefined) {
+          setSafetyDecision(savedSafety);
+        }
 
         if (
           latestBundle &&
@@ -220,53 +262,45 @@ function NutritionEstimatePageContent() {
     if (returned.scrollY > 0) window.scrollTo(0, returned.scrollY);
   }, [plan?.id, returned]);
 
-  function generatePlan(operationId = pendingPlanOperation(returned)) {
-    if (generatingPlan || entitlementsLoading) return;
-    if (plan && !hasFullAccess) {
-      openPicker({ product: "nutrition", planId: plan.id, reason: "generation", operationId });
-      return;
-    }
-    if (!canGeneratePlan) return;
-    setGeneratingPlan(true);
-    setPlanOutcome(null);
+  function applySuccessfulGeneration(result: WeeklyPlanGeneration, resolvedPlan: WeeklyPlan, operationId?: string) {
+    setGenerationStage("success");
+    setPlanOutcome(result);
     setGenerationRequestError(null);
-    setFeedbackMessage(null);
-    const newVersion = operationId !== undefined || plan !== null;
-    void nutritionApi.createWeeklyNutritionPlan(newVersion, operationId)
-      .then(async (result) => {
-        setPlanOutcome(result);
-        const resolvedPlan = result.budget_plan ?? result.plan ?? null;
-        if (result.outcome === "success" && resolvedPlan !== null) {
-          completePlanOperation(returned, operationId);
-          setBundleId(result.bundle_id ?? null);
-          const isTwoPlan = Boolean(result.comparison?.show_ideal_plan && result.ideal_plan);
-          const resolvedRole = (result.selected_plan_role as "budget" | "ideal" | null) ?? (isTwoPlan ? null : "budget");
-          setSelectedPlanRole(resolvedRole);
-          setBudgetPlan(result.budget_plan ?? result.plan ?? null);
-          setIdealPlan(result.ideal_plan ?? null);
-          setPlan(result.plan ?? resolvedPlan);
-          if ((result.plan ?? resolvedPlan).lifecycle_status === "active") setEffectivePlan(result.plan ?? resolvedPlan);
-          setComparison(result.comparison ?? null);
-          setFeedbackMessage(l("برنامه با اطلاعات جدیدت ساخته شد.", "Plan rebuilt with your latest details."));
-          void nutritionApi.getCurrentNutritionEstimate()
-            .then((updatedEstimate) => {
-              if (updatedEstimate !== null) {
-                setEstimate(updatedEstimate);
-              }
-            })
-            .catch(() => {});
-          await refreshTimeline();
+    setEntitlementPrecheck(null);
+    shouldScrollNoticeRef.current = false;
+    completePlanOperation(returned, operationId);
+    setBundleId(result.bundle_id ?? null);
+    const isTwoPlan = Boolean(result.comparison?.show_ideal_plan && result.ideal_plan);
+    const resolvedRole = (result.selected_plan_role as "budget" | "ideal" | null) ?? (isTwoPlan ? null : "budget");
+    setSelectedPlanRole(resolvedRole);
+    setBudgetPlan(result.budget_plan ?? result.plan ?? null);
+    setIdealPlan(result.ideal_plan ?? null);
+    setPlan(result.plan ?? resolvedPlan);
+    if ((result.plan ?? resolvedPlan).lifecycle_status === "active") setEffectivePlan(result.plan ?? resolvedPlan);
+    setComparison(result.comparison ?? null);
+    setFeedbackMessage(l("برنامه با اطلاعات جدیدت ساخته شد.", "Plan rebuilt with your latest details."));
+    void nutritionApi.getCurrentNutritionEstimate()
+      .then((updatedEstimate) => {
+        if (updatedEstimate !== null) {
+          setEstimate(updatedEstimate);
         }
       })
-      .catch((cause: unknown) => {
-        if (cause instanceof ApiError && cause.code === "ENTITLEMENT_REQUIRED" && cause.meta?.entitlement === "nutrition.plan.generate") {
-          void nutritionApi.getLatestWeeklyNutritionPlan().catch(() => null).then((latest) => {
-            openPicker({ product: "nutrition", planId: latest?.id ?? null, reason: "generation", operationId });
-          });
+      .catch(() => {});
+  }
+
+  function executeGenerationRequest(newVersion: boolean, operationId?: string) {
+    void Promise.resolve(nutritionApi.createWeeklyNutritionPlan(newVersion, operationId))
+      .then(async (result) => {
+        const resolvedPlan = [result?.budget_plan, result?.plan, result?.ideal_plan].find(hasValidWeeklyPlan) ?? null;
+        if (result?.outcome === "success" && hasGeneratedPlan(result) && resolvedPlan !== null) {
+          applySuccessfulGeneration(result, resolvedPlan, operationId);
+          await refreshTimeline();
           return;
         }
-        setGenerationRequestError(cause);
-        setPlanOutcome({
+        setGenerationStage("idle");
+        shouldScrollNoticeRef.current = true;
+        setGenerationRequestError(null);
+        setPlanOutcome(result ?? {
           generation_id: "",
           outcome: "failed",
           reason_codes: ["REQUEST_FAILED"],
@@ -274,8 +308,195 @@ function NutritionEstimatePageContent() {
           plan: null,
         });
       })
-      .finally(() => setGeneratingPlan(false));
+      .catch((cause: unknown) => {
+        setGenerationStage("idle");
+        shouldScrollNoticeRef.current = true;
+        setPlanOutcome(null);
+        setGenerationRequestError(cause);
+      })
+      .finally(() => {
+        generationLockRef.current = false;
+        setGeneratingPlan(false);
+        setGenerationStage("idle");
+      });
   }
+
+  function scrollNoticeIntoView() {
+    const el = generationNoticeRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    const reduced = typeof window !== "undefined"
+      && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+  }
+
+  function generatePlan(operationId = pendingPlanOperation(returned)) {
+    if (generationLockRef.current || generatingPlan || entitlementsLoading) return;
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setIsOffline(true);
+      setGenerationRequestError(null);
+      setPlanOutcome(null);
+      shouldScrollNoticeRef.current = true;
+      scrollNoticeIntoView();
+      return;
+    }
+    if (
+      safetyDecision === null
+      || safetyDecision?.outcome === "physician_manual_plan_required"
+      || (safetyDecision != null && !safetyDecision.can_continue_onboarding)
+    ) {
+      setGenerationRequestError(null);
+      setPlanOutcome(null);
+      shouldScrollNoticeRef.current = true;
+      scrollNoticeIntoView();
+      return;
+    }
+    if (plan && !hasFullAccess) {
+      setGenerationRequestError(null);
+      setPlanOutcome(null);
+      setEntitlementPrecheck({ operationId, planId: plan.id });
+      shouldScrollNoticeRef.current = true;
+      return;
+    }
+    if (!canGeneratePlan && plan === null) return;
+    setEntitlementPrecheck(null);
+    shouldScrollNoticeRef.current = false;
+    generationLockRef.current = true;
+    setGeneratingPlan(true);
+    setGenerationStage("generating");
+    setPlanOutcome(null);
+    setGenerationRequestError(null);
+    setFeedbackMessage(null);
+    const newVersion = operationId !== undefined || plan !== null;
+    executeGenerationRequest(newVersion, operationId);
+  }
+
+  async function rebuildWithFreshInputs() {
+    if (generationLockRef.current || generatingPlan || entitlementsLoading) return;
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setIsOffline(true);
+      shouldScrollNoticeRef.current = true;
+      scrollNoticeIntoView();
+      return;
+    }
+    if (plan && !hasFullAccess) {
+      setGenerationRequestError(null);
+      setPlanOutcome(null);
+      setEntitlementPrecheck({ planId: plan.id });
+      shouldScrollNoticeRef.current = true;
+      return;
+    }
+    setEntitlementPrecheck(null);
+    shouldScrollNoticeRef.current = false;
+    generationLockRef.current = true;
+    setGeneratingPlan(true);
+    setGenerationStage("generating");
+    setPlanOutcome(null);
+    setGenerationRequestError(null);
+    setFeedbackMessage(null);
+    try {
+      const [freshSafety, freshEstimate, , latestPlan, activePlanResult, latestBundle] = await Promise.all([
+        Promise.resolve(nutritionApi.getSafetyDecision?.()).catch(() => undefined),
+        nutritionApi.getCurrentNutritionEstimate().catch(() => null),
+        Promise.resolve(nutritionApi.getNutritionProfile?.()).catch(() => undefined),
+        nutritionApi.getLatestWeeklyNutritionPlan().catch(() => null),
+        Promise.resolve(nutritionApi.getActiveWeeklyNutritionPlan()).catch(() => null),
+        nutritionApi.getLatestPlanBundle().catch(() => null),
+      ]);
+      if (freshEstimate !== null) {
+        setEstimate(freshEstimate);
+      }
+      if (activePlanResult !== undefined) {
+        setEffectivePlan(activePlanResult ?? null);
+      }
+      if (latestBundle?.bundle_id && latestBundle.comparison?.show_ideal_plan && latestBundle.ideal_plan && latestBundle.budget_plan) {
+        setBundleId(latestBundle.bundle_id);
+        setBudgetPlan(latestBundle.budget_plan);
+        setIdealPlan(latestBundle.ideal_plan);
+        setComparison(latestBundle.comparison);
+      }
+      if (freshSafety !== undefined) {
+        setSafetyDecision(freshSafety);
+        if (
+          freshSafety === null
+          || freshSafety.outcome === "physician_manual_plan_required"
+          || !freshSafety.can_continue_onboarding
+        ) {
+          generationLockRef.current = false;
+          setGeneratingPlan(false);
+          setGenerationStage("idle");
+          shouldScrollNoticeRef.current = true;
+          return;
+        }
+      }
+      const hasExistingPlan = (latestPlan ?? plan) !== null;
+      executeGenerationRequest(hasExistingPlan);
+    } catch (cause) {
+      generationLockRef.current = false;
+      setGeneratingPlan(false);
+      setGenerationStage("idle");
+      shouldScrollNoticeRef.current = true;
+      setGenerationRequestError(cause);
+    }
+  }
+
+  function handleGenerationAction(action: NutritionGenerationAction) {
+    if (generationLockRef.current || generatingPlan) return;
+    switch (action.kind) {
+      case "budget":
+        navigate("/profile?section=nutrition");
+        return;
+      case "complete_info":
+        navigate(`/profile?section=${action.targetSection ?? "nutrition"}`);
+        return;
+      case "complete_safety":
+        navigate("/profile?section=nutrition&step=safety");
+        return;
+      case "safety_guide":
+        setSafetyGuideOpen(true);
+        return;
+      case "view_plans":
+        openPicker({
+          product: "nutrition",
+          planId: entitlementPrecheck?.planId ?? plan?.id ?? null,
+          reason: "generation",
+          operationId: entitlementPrecheck?.operationId,
+        });
+        return;
+      case "rebuild_fresh":
+        void rebuildWithFreshInputs();
+        return;
+      case "retry":
+        generatePlan();
+        return;
+    }
+  }
+
+  const resolvedFeedback = useMemo(
+    () => resolveSharedNutritionGenerationFeedback({
+      entitlementRequiredPrecheck: Boolean(entitlementPrecheck && plan !== null && !hasFullAccess),
+      entitlementStateReady,
+      error: generationRequestError,
+      hasFullAccess,
+      isOffline,
+      locale: language,
+      result: planOutcome,
+      safety: safetyDecision,
+    }),
+    [entitlementPrecheck, entitlementStateReady, generationRequestError, hasFullAccess, isOffline, language, plan, planOutcome, safetyDecision],
+  );
+  const generationFeedback = resolvedFeedback?.kind === "success" && resolvedFeedback.variant === "success"
+    ? null
+    : resolvedFeedback;
+
+  useEffect(() => {
+    if (shouldScrollNoticeRef.current && generationFeedback !== null) {
+      shouldScrollNoticeRef.current = false;
+      scrollNoticeIntoView();
+    }
+  }, [generationFeedback]);
 
   return (
     <main className="nutrition-estimate-page fitician-page" dir={language === "fa" ? "rtl" : "ltr"}>
@@ -299,13 +520,15 @@ function NutritionEstimatePageContent() {
             comparison={hasFullAccess ? comparison : null}
             feedbackMessage={feedbackMessage}
             generating={generatingPlan}
+            generationFeedback={generationFeedback}
+            generationNoticeRef={generationNoticeRef}
+            generationStage={generationStage}
             idealPlan={hasFullAccess ? idealPlan : null}
             isSelectingPlan={isSelectingPlan}
             language={language}
             onGenerate={() => generatePlan()}
+            onGenerationAction={handleGenerationAction}
             onSelectPlan={handleSelectPlan}
-            outcome={planOutcome}
-            generationRequestError={generationRequestError}
             selectionError={selectionError}
             plan={visiblePlan}
             timeline={timeline?.nutrition ?? null}
@@ -313,7 +536,6 @@ function NutritionEstimatePageContent() {
             onStart={startNutritionPlan}
             startError={startError}
             starting={startingPlan}
-            canGeneratePlan={canGeneratePlan}
             canManagePlan={canManagePlan}
             entitlementsLoading={entitlementsLoading}
             selectedPlanRole={selectedPlanRole}
@@ -325,6 +547,17 @@ function NutritionEstimatePageContent() {
           <DoctorSupervision language={language} plan={visiblePlan} />
         </EstimateContent>
       )}
+      {safetyGuideOpen && (
+        <NutritionSafetyGuideModal
+          language={language}
+          safety={safetyDecision ?? null}
+          onClose={() => setSafetyGuideOpen(false)}
+          onOpenSafety={() => {
+            setSafetyGuideOpen(false);
+            navigate("/profile?section=nutrition&step=safety");
+          }}
+        />
+      )}
     </main>
   );
 }
@@ -335,21 +568,22 @@ function PlanArea({
   comparison,
   feedbackMessage,
   generating,
+  generationFeedback,
+  generationNoticeRef,
+  generationStage,
   idealPlan,
   isSelectingPlan,
   language,
   onGenerate,
+  onGenerationAction,
   onSelectPlan,
-  outcome,
   plan,
   timeline,
   localDate,
   onStart,
   startError,
-  generationRequestError,
   selectionError,
   starting,
-  canGeneratePlan,
   canManagePlan,
   entitlementsLoading,
   selectedPlanRole = null,
@@ -363,21 +597,22 @@ function PlanArea({
   comparison: PlanComparison | null;
   feedbackMessage?: string | null;
   generating: boolean;
+  generationFeedback: NutritionGenerationFeedback | null;
+  generationNoticeRef: RefObject<HTMLElement | null>;
+  generationStage: "idle" | NutritionGenerationCardStatus;
   idealPlan: WeeklyPlan | null;
   isSelectingPlan?: boolean;
   language: "fa" | "en";
   onGenerate: () => void;
+  onGenerationAction: (action: NutritionGenerationAction) => void;
   onSelectPlan?: (role: "budget" | "ideal") => void;
-  outcome: WeeklyPlanGeneration | null;
   plan: WeeklyPlan | null;
   timeline: TimelineNutrition | null;
   localDate: string;
   onStart: (startDate: string) => void;
   startError: unknown;
-  generationRequestError: unknown;
   selectionError: unknown;
   starting: boolean;
-  canGeneratePlan: boolean;
   canManagePlan: boolean;
   entitlementsLoading: boolean;
   selectedPlanRole?: "budget" | "ideal" | null;
@@ -387,9 +622,6 @@ function PlanArea({
   refreshTimeline?: () => Promise<void>;
 }) {
   const l = (fa: string, en: string) => language === "en" ? en : fa;
-  const number = new Intl.NumberFormat(language === "en" ? "en-US" : "fa-IR", {
-    maximumFractionDigits: 1,
-  });
 
   if (plan !== null) {
     const isTwoPlan = comparison?.show_ideal_plan && idealPlan !== null;
@@ -494,60 +726,57 @@ function PlanArea({
             title={plan.plan_role === "ideal" ? l("برنامه ایده‌آل", "Ideal Plan") : (comparison ? l("برنامه پیشنهادی با بودجه تو", "Recommended Plan with Your Budget") : undefined)}
           />
         )}
-        {plan.is_preview && <button className="secondary-button" disabled={generating || entitlementsLoading} onClick={onGenerate} type="button">
-          {l("به‌روزرسانی برنامه غذایی", "Update nutrition plan")}
-        </button>}
-        {!plan.is_preview && <PlanRegenerateAction
-          feedbackMessage={feedbackMessage}
-          generating={generating}
-          canGeneratePlan={canGeneratePlan}
-          canManagePlan={canManagePlan}
-          entitlementsLoading={entitlementsLoading}
-          language={language}
-          onGenerate={onGenerate}
-            outcome={outcome}
-            generationRequestError={generationRequestError}
-        />}
+        {plan.is_preview && (
+          <div className="weekly-plan-preview-regenerate">
+            {generationStage !== "idle" && <NutritionGenerationCard language={language} status={generationStage} />}
+            {generationFeedback !== null && (
+              <NutritionGenerationNotice
+                feedback={generationFeedback}
+                language={language}
+                actionDisabled={generating || entitlementsLoading}
+                onAction={onGenerationAction}
+                noticeRef={generationNoticeRef}
+              />
+            )}
+            <button className="secondary-button" disabled={generating || entitlementsLoading} onClick={onGenerate} type="button">
+              {generating ? l("در حال ساخت برنامه…", "Building plan…") : l("به‌روزرسانی برنامه غذایی", "Update nutrition plan")}
+            </button>
+          </div>
+        )}
+        {!plan.is_preview && (
+          <PlanRegenerateAction
+            feedbackMessage={feedbackMessage}
+            generating={generating}
+            generationFeedback={generationFeedback}
+            generationNoticeRef={generationNoticeRef}
+            generationStage={generationStage}
+            entitlementsLoading={entitlementsLoading}
+            language={language}
+            onGenerate={onGenerate}
+            onGenerationAction={onGenerationAction}
+          />
+        )}
       </div>
     );
   }
 
-  const generation = outcome === null
-    ? null
-    : generationMessage(outcome.outcome, outcome.reason_codes, language);
   return (
     <section className="weekly-plan-empty" aria-label={l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")}>
       <header className="weekly-plan-empty__heading">
         <p className="eyebrow eyebrow--accent">{l("برنامه هفتگی اختصاصی", "Personal weekly plan")}</p>
         <h2>{l("برنامه غذایی تو", "Your nutrition plan")}</h2>
       </header>
-      {generation !== null && generationRequestError === null && <p className="weekly-plan-empty__message" role="status">{generation.message}</p>}
-      {generation !== null && generationRequestError === null && generation.reasons.length > 0 && (
-        <ul>
-          {generation.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-        </ul>
+      {generationStage !== "idle" && <NutritionGenerationCard language={language} status={generationStage} />}
+      {generationFeedback !== null && (
+        <NutritionGenerationNotice
+          feedback={generationFeedback}
+          language={language}
+          actionDisabled={generating || entitlementsLoading}
+          onAction={onGenerationAction}
+          noticeRef={generationNoticeRef}
+        />
       )}
-      {outcome?.comparison?.minimum_feasible_monthly_cost_irr != null && (
-        <div className="weekly-plan-budget-infeasible-details">
-          <p>
-            {l("بودجه شما: ", "Your budget: ")}
-            <strong>{formatTomanOrMillion(outcome.comparison.user_monthly_budget_irr, language, number)}</strong>
-          </p>
-          <p>
-            {l("حداقل هزینه تخمینی برنامه قابل‌اجرا: حدود ", "Estimated minimum feasible plan cost: approximately ")}
-            <strong>{formatTomanOrMillion(outcome.comparison.minimum_feasible_monthly_cost_irr, language, number)}</strong>
-          </p>
-        </div>
-      )}
-      {!entitlementsLoading && !canGeneratePlan && <p className="weekly-plan-empty__message" role="status">{l("برای ساخت برنامه جدید، دسترسی تولید برنامه تغذیه لازم است.", "Nutrition plan generation access is required to build a new plan.")}</p>}
-      <AppErrorNotice
-        audience="member"
-        context="nutrition"
-        error={generationRequestError}
-        locale={language}
-        onRetry={onGenerate}
-      />
-      <button aria-label={generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")} className="primary-button" disabled={generating || entitlementsLoading || !canGeneratePlan} onClick={onGenerate} type="button">
+      <button aria-label={generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه تغذیه هفتگی", "Build weekly nutrition plan")} className="primary-button" disabled={generating || entitlementsLoading} onClick={onGenerate} type="button">
         {generating ? l("در حال ساخت برنامه…", "Building plan…") : l("ساخت برنامه غذایی", "Build weekly nutrition plan")}
       </button>
     </section>
@@ -602,31 +831,27 @@ function NutritionPlanStartCard({
 }
 
 function PlanRegenerateAction({
-  canGeneratePlan,
-  canManagePlan,
   entitlementsLoading,
   feedbackMessage,
   generating,
+  generationFeedback,
+  generationNoticeRef,
+  generationStage,
   language,
   onGenerate,
-  outcome,
-  generationRequestError,
+  onGenerationAction,
 }: {
-  canGeneratePlan: boolean;
-  canManagePlan: boolean;
   entitlementsLoading: boolean;
   feedbackMessage?: string | null;
   generating: boolean;
+  generationFeedback: NutritionGenerationFeedback | null;
+  generationNoticeRef: RefObject<HTMLElement | null>;
+  generationStage: "idle" | NutritionGenerationCardStatus;
   language: "fa" | "en";
   onGenerate: () => void;
-  outcome: WeeklyPlanGeneration | null;
-  generationRequestError: unknown;
+  onGenerationAction: (action: NutritionGenerationAction) => void;
 }) {
   const l = (fa: string, en: string) => (language === "en" ? en : fa);
-  const isFailed = outcome !== null && outcome.outcome !== "success";
-  const failureInfo = isFailed
-    ? generationMessage(outcome.outcome, outcome.reason_codes, language)
-    : null;
 
   return (
     <section
@@ -653,7 +878,7 @@ function PlanRegenerateAction({
         </div>
         <button
           className={`nutrition-plan-regenerate__button ${generating ? "is-loading" : ""}`}
-          disabled={generating || entitlementsLoading || !canGeneratePlan || !canManagePlan}
+          disabled={generating || entitlementsLoading}
           onClick={onGenerate}
           type="button"
           aria-busy={generating}
@@ -670,11 +895,7 @@ function PlanRegenerateAction({
         </button>
       </div>
 
-      {!entitlementsLoading && (!canGeneratePlan || !canManagePlan) && (
-        <p className="nutrition-plan-regenerate__feedback" role="status">
-          {l("برای ساخت نسخه جدید، دسترسی تولید و مدیریت برنامه لازم است.", "Plan generation and management access are required to create a new revision.")}
-        </p>
-      )}
+      {generationStage !== "idle" && <NutritionGenerationCard language={language} status={generationStage} />}
 
       {feedbackMessage && (
         <p className="nutrition-plan-regenerate__feedback" role="status">
@@ -682,35 +903,84 @@ function PlanRegenerateAction({
         </p>
       )}
 
-      {isFailed && generationRequestError === null && (
-        <div className="nutrition-plan-regenerate__error" role="alert">
-          <p className="nutrition-plan-regenerate__error-notice">
-            {l(
-              "این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.",
-              "Could not complete new plan; your current plan remains unchanged.",
-            )}
-          </p>
-          {failureInfo?.message && (
-            <p className="nutrition-plan-regenerate__error-message">{failureInfo.message}</p>
+      {generationFeedback !== null && (
+        <div className="nutrition-plan-regenerate__notice-wrap">
+          {generationFeedback.kind !== "success" && (
+            <p className="nutrition-plan-regenerate__feedback" role="status">
+              {l(
+                "این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.",
+                "Could not complete new plan; your current plan remains unchanged.",
+              )}
+            </p>
           )}
-          {failureInfo && failureInfo.reasons.length > 0 && (
-            <ul className="nutrition-plan-regenerate__reasons">
-              {failureInfo.reasons.map((reason) => (
-                <li key={reason}>{reason}</li>
-              ))}
-            </ul>
-          )}
+          <NutritionGenerationNotice
+            feedback={generationFeedback}
+            language={language}
+            actionDisabled={generating || entitlementsLoading}
+            onAction={onGenerationAction}
+            noticeRef={generationNoticeRef}
+          />
         </div>
       )}
-      <AppErrorNotice
-        audience="member"
-        context="nutrition"
-        error={generationRequestError}
-        locale={language}
-        onRetry={onGenerate}
-      />
     </section>
   );
+}
+
+function NutritionSafetyGuideModal({
+  language,
+  safety,
+  onClose,
+  onOpenSafety,
+}: {
+  language: "fa" | "en";
+  safety: SafetyDecision | null;
+  onClose: () => void;
+  onOpenSafety: () => void;
+}) {
+  const l = (fa: string, en: string) => (language === "en" ? en : fa);
+  return (
+    <div className="weekly-plan__modal-backdrop" role="presentation">
+      <div
+        className="weekly-plan__modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nutrition-safety-guide-title"
+      >
+        <button
+          type="button"
+          className="weekly-plan__modal-close"
+          onClick={onClose}
+          aria-label={l("بستن", "Close")}
+        >
+          ✕
+        </button>
+        <h3 id="nutrition-safety-guide-title">{l("راهنمای ایمنی تغذیه", "Nutrition safety guide")}</h3>
+        <p>
+          {safety?.message
+            || l(
+              "با شرایط ثبت‌شده، ساخت خودکار برنامهٔ غذایی ایمن نیست. اگر اطلاعات ایمنی تغییر کرده، اول ارزیابی ایمنی را به‌روز کن.",
+              "Automatic nutrition plan generation is not safe for your recorded conditions. Update your safety evaluation if your situation has changed.",
+            )}
+        </p>
+        <ul className="nutrition-safety-guide-list">
+          <li>{l("وضعیت بیماری‌ها، داروها یا حساسیت‌های ثبت‌شده را در ارزیابی ایمنی بررسی کن.", "Review recorded conditions, medications, and allergies in the safety evaluation.")}</li>
+          <li>{l("در صورت نیاز به بررسی تخصصی، از مسیر بررسی پزشک یا پشتیبانی راهنمایی بگیر.", "For clinical review requirements, follow physician supervision guidance.")}</li>
+        </ul>
+        <div className="weekly-plan__modal-actions">
+          <button type="button" onClick={onOpenSafety}>
+            {l("بررسی ارزیابی ایمنی", "Review safety evaluation")}
+          </button>
+          <button type="button" onClick={onClose}>
+            {l("بستن", "Close")}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function hasValidWeeklyPlan(value: WeeklyPlan | null | undefined): value is WeeklyPlan {
+  return value != null && typeof value.id === "string" && value.id.length > 0;
 }
 
 function formatTomanOrMillion(
@@ -1466,44 +1736,6 @@ function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: We
       </details>
     </section>
   );
-}
-
-const generationOutcomeCodes: Record<WeeklyPlanGeneration["outcome"], string> = {
-  success: "NUTRITION_PLAN_GENERATED",
-  failed: "NUTRITION_PLAN_GENERATION_FAILED",
-  safety_blocked: "NUTRITION_PLAN_SAFETY_BLOCKED",
-  infeasible: "NUTRITION_PLAN_INFEASIBLE",
-  target_infeasible: "NUTRITION_TARGET_INFEASIBLE",
-  live_price_unavailable: "NUTRITION_PRICE_COVERAGE_UNAVAILABLE",
-};
-
-function nutritionGenerationMessage(code: string, language: "fa" | "en"): string {
-  const catalogCode = code in ERROR_CATALOG ? code : "NUTRITION_GENERATION_CONSTRAINT_UNMET";
-  return resolveAppError(
-    new ApiError(422, "", null, catalogCode),
-    { audience: "member", context: "nutrition", locale: language },
-  ).message;
-}
-
-function generationMessage(
-  outcome: WeeklyPlanGeneration["outcome"],
-  reasonCodes: string[],
-  language: "fa" | "en",
-) {
-  const reasons = [...new Set(reasonCodes.filter((code) => code.trim() !== ""))]
-    .map((code) => nutritionGenerationMessage(code, language))
-    .filter((message, index, allMessages) => allMessages.indexOf(message) === index);
-
-  if (reasons.length === 0) {
-    return { message: nutritionGenerationMessage(generationOutcomeCodes[outcome], language), reasons: [] };
-  }
-  if (reasons.length === 1) return { message: reasons[0], reasons: [] };
-  return {
-    message: language === "en"
-      ? "Several constraints prevented the plan from being generated:"
-      : "چند محدودیت همزمان مانع ساخت برنامه شدند:",
-    reasons,
-  };
 }
 
 function EstimateContent({ children, effectivePlan, estimate, hasFullAccess, language, onRefresh, plan, timeline, tracking }: { children: ReactNode; effectivePlan: WeeklyPlan | null; estimate: NutritionEstimate; hasFullAccess: boolean; language: "fa" | "en"; onRefresh: () => void; plan: WeeklyPlan | null; timeline: ProgramTimelineToday | null; tracking: DailyTrackingSummary | null }) {

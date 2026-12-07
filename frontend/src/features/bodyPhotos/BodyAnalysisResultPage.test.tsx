@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
@@ -462,4 +462,29 @@ it("offers editing only for the rejected photo view", async () => {
 
   expect(edit).toHaveAttribute("href", "/body-progress/new?sessionId=session-2&view=side");
   expect(screen.queryByRole("link", { name: /edit front photo/i })).not.toBeInTheDocument();
+});
+
+it("checks status on uncertain polling failure without creating a duplicate analysis", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    await i18n.changeLanguage("fa");
+    api.getBodyPhotoAnalysis
+      .mockResolvedValueOnce({ ...analysis, status: "analyzing", normalized_result: null })
+      .mockRejectedValueOnce(new DOMException("Timed out", "TimeoutError"))
+      .mockResolvedValueOnce(analysis);
+    renderPage();
+
+    await waitFor(() => expect(api.getBodyPhotoAnalysis).toHaveBeenCalledTimes(1));
+    await vi.advanceTimersByTimeAsync(3_000);
+
+    expect(await screen.findByText("هنوز نتیجهٔ تحلیل رو نگرفتم ⏳")).toBeInTheDocument();
+    expect(api.retryBodyPhotoAnalysis).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "بررسی وضعیت تحلیل" }));
+    await waitFor(() => expect(api.getBodyPhotoAnalysis).toHaveBeenCalledTimes(3));
+    expect(api.retryBodyPhotoAnalysis).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+    await i18n.changeLanguage("en");
+  }
 });

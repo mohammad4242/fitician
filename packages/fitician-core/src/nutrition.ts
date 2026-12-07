@@ -578,3 +578,48 @@ export type NutritionProfile = Omit<
   created_at: string;
   updated_at: string;
 };
+
+import {
+  NUTRITION_GENERATION_COMPLETE_COPY,
+  NUTRITION_GENERATION_FOOTNOTE_COPY,
+  NUTRITION_GENERATION_STAGE_COPY,
+  formatGenerationPercent,
+  generationRingColor,
+  generationStageMessageForKind,
+  generationStepDelayMs,
+  type GenerationStageCopy,
+} from "./generation-progress.js";
+
+export type NutritionGenerationStageCopy = GenerationStageCopy;
+export {
+  NUTRITION_GENERATION_COMPLETE_COPY,
+  NUTRITION_GENERATION_FOOTNOTE_COPY,
+  NUTRITION_GENERATION_STAGE_COPY,
+  formatGenerationPercent as formatNutritionGenerationPercent,
+  generationRingColor as nutritionGenerationRingColor,
+  generationStepDelayMs as nutritionGenerationStepDelayMs,
+};
+
+export function nutritionGenerationStageMessage(percent: number, language: "fa" | "en" = "fa"): string {
+  return generationStageMessageForKind("nutrition", percent, language);
+}
+
+export {
+  formatMonthlyTomanFromIrr,
+  hasGeneratedPlan,
+  hasPlanId,
+  isGenerationTimeoutError,
+  resolveSharedNutritionGenerationFeedback,
+  safeTrackingId,
+} from "./nutrition-generation-feedback.js";
+export type {
+  NutritionGenerationAction,
+  NutritionGenerationActionKind,
+  NutritionGenerationFeedback,
+  NutritionGenerationFeedbackKind,
+  NutritionGenerationPlanShape,
+  NutritionGenerationResultShape,
+  NutritionGenerationSafetyShape,
+  NutritionProfileTargetSection,
+  SharedNutritionGenerationFeedbackInput,
+} from "./nutrition-generation-feedback.js";

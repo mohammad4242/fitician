@@ -113,19 +113,34 @@ function technicalValue(value: string | number | null): string {
 }
 
 export interface EmptyStateProps {
+  readonly actionDisabled?: boolean;
   readonly actionLabel?: string;
+  readonly actionLoading?: boolean;
   readonly children?: ReactNode;
   readonly onAction?: () => void;
   readonly title: string;
 }
 
-export function EmptyState({ actionLabel, children, onAction, title }: EmptyStateProps) {
+export function EmptyState({
+  actionDisabled = false,
+  actionLabel,
+  actionLoading = false,
+  children,
+  onAction,
+  title,
+}: EmptyStateProps) {
   return (
     <View style={[styles.emptyState, RTL_LAYOUT]}>
       <Text style={styles.noticeTitle}>{title}</Text>
       {typeof children === "string" ? <Text style={styles.emptyMessage}>{children}</Text> : children}
       {actionLabel && onAction ? (
-        <Button label={actionLabel} onPress={onAction} variant="secondary" />
+        <Button
+          disabled={actionDisabled}
+          label={actionLabel}
+          loading={actionLoading}
+          onPress={onAction}
+          variant="secondary"
+        />
       ) : null}
     </View>
   );

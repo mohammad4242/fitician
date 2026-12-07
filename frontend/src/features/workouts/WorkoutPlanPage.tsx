@@ -1,17 +1,24 @@
 import { completePlanOperation, pendingPlanOperation } from "../billing/planUpgrade";
 import { useAuthIsAdmin } from "../auth/AuthContext";
-import { memberWorkoutPlan, workoutWeek } from "@fitician/core/workouts";
+import {
+  memberWorkoutPlan,
+  resolveSharedWorkoutGenerationFeedback,
+  workoutWeek,
+  type WorkoutGenerationAction,
+  type WorkoutGenerationResultShape,
+} from "@fitician/core/workouts";
 import { PlanPickerProvider, usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
 import { ConversationPanel } from "../communication/ConversationPanel";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { ApiError, resolveAppError, workoutExecutionGuidance, cardioGuidance, formatIsoDate, formatPersianDateWithWeekday, formatTehranDateTimeForLocale } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
 
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
 import { AppIcon, type IconName } from "../../shared/AppIcon";
+import { GenerationProgressCard, type GenerationProgressCardStatus } from "../../shared/GenerationProgressCard";
 import { PersianDatePicker } from "../../shared/PersianDatePicker";
 import { useEntitlements } from "../entitlements/EntitlementContext";
 import { getProfile, updateProfile } from "../profile/api";
@@ -34,6 +41,7 @@ import {
   skipWorkoutSession,
   startWorkoutCycle,
 } from "./api";
+import { WorkoutGenerationNotice } from "./WorkoutGenerationNotice";
 import { WeeklyCheckInCard } from "./WeeklyCheckInCard";
 import { EndCycleFeedbackCard } from "./EndCycleFeedbackCard";
 import { formatPrescriptionTarget } from "./prescriptionFormatter";
@@ -53,16 +61,12 @@ import type {
 } from "./types";
 import "./workoutPlan.css";
 
+type GenerationFailureState =
+  | { readonly kind: "success"; readonly operationId: string | undefined; readonly result: Awaited<ReturnType<typeof generateWorkoutPlan>> }
+  | { readonly kind: "error"; readonly operationId: string | undefined; readonly error: unknown };
+
 type PlanState = "loading" | "empty" | "ready" | "error";
 type WorkoutPlanSummaryStatus = "active" | "pending" | "inactive";
-type GenerationError =
-  | "cooldown"
-  | "entitlement"
-  | "failed"
-  | "bodyweight_level"
-  | "bodyweight_days"
-  | "bodyweight_pull_up_bar"
-  | "bodyweight_exercise";
 
 type DeleteVersionError = { versionId: string; cause: unknown };
 type TimelineAction = "start" | "complete" | "skip" | "reschedule";
@@ -83,20 +87,6 @@ type MemberPlans = {
   memberReview: WorkoutReviewMemberDetail | null;
   memberReviewError: unknown | null;
 };
-
-const bodyweightGenerationErrors: Record<string, GenerationError> = {
-  BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED: "bodyweight_level",
-  BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED: "bodyweight_days",
-  BODYWEIGHT_PULL_UP_BAR_REQUIRED: "bodyweight_pull_up_bar",
-  BODYWEIGHT_TEMPLATE_EXERCISE_UNAVAILABLE: "bodyweight_exercise",
-};
-
-function classifyGenerationError(error: unknown): GenerationError {
-  if (!(error instanceof ApiError)) return "failed";
-  if (error.status === 429 || error.code === "WORKOUT_GENERATION_COOLDOWN") return "cooldown";
-  if (error.status === 403 || error.code === "ENTITLEMENT_REQUIRED") return "entitlement";
-  return error.code === null ? "failed" : bodyweightGenerationErrors[error.code] ?? "failed";
-}
 
 const workoutPlanStatusIcons: Record<WorkoutPlanSummaryStatus, IconName> = {
   active: "zap",
@@ -156,12 +146,19 @@ async function loadMemberPlans(): Promise<MemberPlans> {
   };
 }
 
-export function WorkoutPlanPage(props: { planDurationWeeks: number }) {
+export function WorkoutPlanPage(props: { generationStepDelayScale?: number; planDurationWeeks: number }) {
   return <PlanPickerProvider><WorkoutPlanPageContent {...props} /></PlanPickerProvider>;
 }
 
-function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: number }) {
+function WorkoutPlanPageContent({
+  generationStepDelayScale = 1,
+  planDurationWeeks,
+}: {
+  generationStepDelayScale?: number;
+  planDurationWeeks: number;
+}) {
   const { i18n, t } = useTranslation();
+  const navigate = useNavigate();
   const openPicker = usePlanPicker();
   const returned = usePlanReturn("training");
   const resumedOperation = useRef<string | null>(null);
@@ -183,10 +180,24 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
   const [state, setState] = useState<PlanState>("loading");
   const [loadError, setLoadError] = useState<unknown | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [generationStage, setGenerationStage] = useState<"idle" | GenerationProgressCardStatus>("idle");
+  const generationLockRef = useRef(false);
+  const mountedRef = useRef(true);
+  const pendingGenerationRef = useRef<GenerationFailureState | null>(null);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [reused, setReused] = useState(false);
-  const [generationError, setGenerationError] = useState<GenerationError | null>(null);
   const [generationCause, setGenerationCause] = useState<unknown | null>(null);
+  const [generationResult, setGenerationResult] = useState<WorkoutGenerationResultShape | null>(null);
   const [generationNotice, setGenerationNotice] = useState<string | null>(null);
+  const [entitlementPrecheck, setEntitlementPrecheck] = useState<{ operationId?: string } | null>(null);
+  const [isOffline, setIsOffline] = useState(() => typeof navigator !== "undefined" && navigator.onLine === false);
+  const generationNoticeRef = useRef<HTMLElement | null>(null);
+  const shouldScrollNoticeRef = useRef(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [generationMethod, setGenerationMethod] = useState<WorkoutGenerationMethod>("fitician_coach");
   const [savingGenerationMethod, setSavingGenerationMethod] = useState(false);
@@ -208,12 +219,32 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
   const isEnglish = i18n.resolvedLanguage === "en";
   const l = (fa: string, en: string) => isEnglish ? en : fa;
   useEffect(() => {
-    if (generationNotice === null) return;
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasFullAccess) {
+      setEntitlementPrecheck(null);
+    }
+  }, [hasFullAccess]);
+
+  useEffect(() => {
+    if (generationNotice === null) return undefined;
     let ignoreResult = false;
     const interval = window.setInterval(() => {
       void getAiConnectivity()
         .then((status) => {
-          if (!ignoreResult && status.network_unavailable === false) setGenerationNotice(null);
+          if (!ignoreResult && status.network_unavailable === false) {
+            setGenerationNotice(null);
+          }
         })
         .catch(() => undefined);
     }, 30_000);
@@ -391,54 +422,210 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
       .finally(() => setSavingGenerationMethod(false));
   }
 
-  function generate(operationId = pendingPlanOperation(returned)) {
-    if (entitlementsLoading || generating) return;
-    if (currentPlan?.is_preview && !hasFullAccess) {
-      openPicker({ product: "training", planId: currentPlan.id, reason: "generation", operationId });
+  function scrollNoticeIntoView() {
+    const el = generationNoticeRef.current;
+    if (!el || typeof el.scrollIntoView !== "function") return;
+    const reduced = typeof window !== "undefined"
+      && typeof window.matchMedia === "function"
+      && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+  }
+
+  async function finalizeGenerationOutcome() {
+    const outcome = pendingGenerationRef.current;
+    pendingGenerationRef.current = null;
+    generationLockRef.current = false;
+    if (!mountedRef.current) return;
+    setGenerating(false);
+    setGenerationStage("idle");
+    if (outcome === null) return;
+
+    if (outcome.kind === "success") {
+      const { operationId, result } = outcome;
+      if (!result?.plan?.id) return;
+      completePlanOperation(returned, operationId);
+      setEntitlementPrecheck(null);
+      setGenerationCause(null);
+      setGenerationResult({ plan: result.plan, notice_code: null });
+      setGenerationNotice(result.notice_code === "agent_network_unavailable"
+        ? resolveAppError(new ApiError(503, "", null, result.notice_code, { retryable: true }), {
+          audience: "member",
+          context: "workout_generation",
+          locale: isEnglish ? "en" : "fa",
+        }).message
+        : null);
+      shouldScrollNoticeRef.current = false;
+      setSelectedHistoricalPlan(null);
+      if (!result.reused) setFreshPlanId(result.plan.id);
+      setActivePlan(result.plan.status === "active" ? result.plan : null);
+      setPendingPlan(result.plan.status === "pending_review" ? result.plan : null);
+      setState("ready");
+      setReused(result.reused);
+      try {
+        applyMemberPlans(await loadMemberPlans());
+      } catch (cause: unknown) {
+        // The successful generation response is already a valid foreground plan.
+        setLoadError(cause);
+      }
+      await refreshTimeline().catch((cause: unknown) => setTimelineLoadError(cause));
       return;
     }
-    setGenerating(true);
-    setReused(false);
-    setGenerationError(null);
-    setGenerationCause(null);
+
+    const { error } = outcome;
+    shouldScrollNoticeRef.current = true;
+    setGenerationResult(null);
     setGenerationNotice(null);
-    const newVersion = operationId !== undefined || currentPlan !== null;
-    void generateWorkoutPlan(newVersion, operationId)
-      .then(async (result) => {
-        completePlanOperation(returned, operationId);
-        setGenerationNotice(result.notice_code === "agent_network_unavailable"
-          ? resolveAppError(new ApiError(503, "", null, result.notice_code, { retryable: true }), {
-            audience: "member",
-            context: "workout_generation",
-            locale: isEnglish ? "en" : "fa",
-          }).message
-          : null);
-        setSelectedHistoricalPlan(null);
-        if (!result.reused) setFreshPlanId(result.plan.id);
-        setActivePlan(result.plan.status === "active" ? result.plan : null);
-        setPendingPlan(result.plan.status === "pending_review" ? result.plan : null);
-        setState("ready");
-        setReused(result.reused);
-        try {
-          applyMemberPlans(await loadMemberPlans());
-        } catch (cause: unknown) {
-          // The successful generation response is already a valid foreground plan.
-          setLoadError(cause);
-        }
-        await refreshTimeline().catch((cause: unknown) => setTimelineLoadError(cause));
-      })
-      .catch((error: unknown) => {
-        if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && !hasFullAccess) {
-          openPicker({ product: "training", planId: currentPlan?.id ?? history[0]?.id ?? null, reason: "generation", operationId });
+    setState(currentPlan === null ? "empty" : "ready");
+    setGenerationCause(error ?? new Error("Workout plan response missing plan payload."));
+  }
+
+  function dispatchGenerationRequest(newVersion: boolean, operationId?: string) {
+    void Promise.resolve(generateWorkoutPlan(newVersion, operationId))
+      .then((result) => {
+        if (!mountedRef.current) return;
+        if (!result?.plan?.id) {
+          pendingGenerationRef.current = { kind: "error", operationId, error: null };
+          setGenerationStage("error");
           return;
         }
-        const errorKind = classifyGenerationError(error);
-        setState(currentPlan === null ? "empty" : "ready");
-        setGenerationError(errorKind);
-        setGenerationCause(error);
+        pendingGenerationRef.current = { kind: "success", operationId, result };
+        setGenerationStage("success");
       })
-      .finally(() => setGenerating(false));
+      .catch((error: unknown) => {
+        if (!mountedRef.current) return;
+        pendingGenerationRef.current = { kind: "error", operationId, error };
+        setGenerationStage("error");
+      });
   }
+
+  function generate(operationId = pendingPlanOperation(returned)) {
+    if (entitlementsLoading || generating || generationLockRef.current) return;
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setIsOffline(true);
+      setGenerationCause(null);
+      setGenerationResult(null);
+      shouldScrollNoticeRef.current = true;
+      scrollNoticeIntoView();
+      return;
+    }
+    if (currentPlan && !hasFullAccess) {
+      setGenerationCause(null);
+      setGenerationResult(null);
+      setEntitlementPrecheck({ operationId });
+      shouldScrollNoticeRef.current = true;
+      return;
+    }
+    setEntitlementPrecheck(null);
+    shouldScrollNoticeRef.current = false;
+    generationLockRef.current = true;
+    pendingGenerationRef.current = null;
+    setGenerating(true);
+    setGenerationStage("generating");
+    setReused(false);
+    setGenerationCause(null);
+    setGenerationResult(null);
+    setGenerationNotice(null);
+    const newVersion = operationId !== undefined || currentPlan !== null;
+    dispatchGenerationRequest(newVersion, operationId);
+  }
+
+  async function rebuildWithFreshInputs() {
+    if (entitlementsLoading || generating || generationLockRef.current) return;
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      setIsOffline(true);
+      shouldScrollNoticeRef.current = true;
+      scrollNoticeIntoView();
+      return;
+    }
+    if (currentPlan && !hasFullAccess) {
+      setGenerationCause(null);
+      setGenerationResult(null);
+      setEntitlementPrecheck({});
+      shouldScrollNoticeRef.current = true;
+      return;
+    }
+    setEntitlementPrecheck(null);
+    shouldScrollNoticeRef.current = false;
+    generationLockRef.current = true;
+    pendingGenerationRef.current = null;
+    setGenerating(true);
+    setGenerationStage("generating");
+    setReused(false);
+    setGenerationCause(null);
+    setGenerationResult(null);
+    setGenerationNotice(null);
+    try {
+      const [freshProfile, freshPlans] = await Promise.all([
+        getProfile().catch(() => null),
+        loadMemberPlans().catch(() => null),
+      ]);
+      if (!mountedRef.current) return;
+      if (freshProfile !== null) {
+        setGenerationMethod(freshProfile.workout_generation_method ?? "fitician_coach");
+      }
+      if (freshPlans !== null) {
+        applyMemberPlans(freshPlans);
+      }
+      const nextCurrentPlan = freshPlans ? (freshPlans.activePlan ?? freshPlans.pendingPlan) : currentPlan;
+      dispatchGenerationRequest(nextCurrentPlan !== null);
+    } catch (error: unknown) {
+      generationLockRef.current = false;
+      setGenerating(false);
+      setGenerationStage("idle");
+      shouldScrollNoticeRef.current = true;
+      setGenerationCause(error);
+    }
+  }
+
+  function handleGenerationAction(action: WorkoutGenerationAction) {
+    if (generating || generationLockRef.current) return;
+    switch (action.kind) {
+      case "equipment":
+      case "session_duration":
+      case "training_days":
+      case "safety_guide":
+        navigate("/profile?section=training");
+        return;
+      case "complete_info":
+        navigate(`/profile?section=${action.targetSection ?? "training"}`);
+        return;
+      case "view_plans":
+        openPicker({
+          product: "training",
+          planId: currentPlan?.id ?? history[0]?.id ?? null,
+          reason: "generation",
+          operationId: entitlementPrecheck?.operationId,
+        });
+        return;
+      case "rebuild_fresh":
+        void rebuildWithFreshInputs();
+        return;
+      case "retry":
+        generate();
+        return;
+    }
+  }
+
+  const generationFeedback = useMemo(
+    () => resolveSharedWorkoutGenerationFeedback({
+      entitlementRequiredPrecheck: Boolean(entitlementPrecheck && currentPlan !== null && !hasFullAccess),
+      error: generationCause,
+      hasFullAccess,
+      isOffline,
+      locale: isEnglish ? "en" : "fa",
+      result: generationResult,
+    }),
+    [currentPlan, entitlementPrecheck, generationCause, generationResult, hasFullAccess, isEnglish, isOffline],
+  );
+
+  useEffect(() => {
+    if (shouldScrollNoticeRef.current && generationFeedback !== null) {
+      shouldScrollNoticeRef.current = false;
+      scrollNoticeIntoView();
+    }
+  }, [generationFeedback]);
 
   function loadVersionDetail(versionId: string) {
     if (versionDetails[versionId] !== undefined || loadingVersionId === versionId) return;
@@ -474,7 +661,6 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
     const cachedPlan = versionDetails[version.id];
     if (cachedPlan !== undefined) {
       setSelectedHistoricalPlan(cachedPlan);
-      setGenerationError(null);
       setGenerationCause(null);
       return;
     }
@@ -483,7 +669,6 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
       .then((loadedPlan) => {
         setVersionDetails((current) => ({ ...current, [version.id]: loadedPlan }));
         setSelectedHistoricalPlan(loadedPlan);
-        setGenerationError(null);
         setGenerationCause(null);
       })
       .catch((cause: unknown) => setVersionDetailErrors((current) => ({
@@ -589,10 +774,38 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
               generating={generating}
               onClick={() => generate()}
               update
-              disabled={entitlementsLoading || generationError === "cooldown"}
+              disabled={entitlementsLoading || generationFeedback?.kind === "cooldown"}
             />
           )}
         </div>
+        {state === "ready" && currentPlan !== null && !isViewingHistorical && generationStage !== "idle" && (
+          <GenerationProgressCard
+            kind="workout"
+            language={isEnglish ? "en" : "fa"}
+            onReachedComplete={() => void finalizeGenerationOutcome()}
+            status={generationStage}
+            stepDelayScale={generationStepDelayScale}
+          />
+        )}
+        {state === "ready" && currentPlan !== null && !isViewingHistorical && generationFeedback !== null && (
+          <div className="workout-plan-generation-feedback">
+            {generationFeedback.variant !== "info" && generationFeedback.variant !== "success" && (
+              <p className="workout-generating" role="status">
+                {l(
+                  "این بار برنامهٔ جدید ساخته نشد. برنامهٔ فعلی‌ات سر جاشه.",
+                  "Could not create a new plan this time; your current plan remains unchanged.",
+                )}
+              </p>
+            )}
+            <WorkoutGenerationNotice
+              feedback={generationFeedback}
+              language={isEnglish ? "en" : "fa"}
+              actionDisabled={generating || entitlementsLoading}
+              onAction={handleGenerationAction}
+              noticeRef={generationNoticeRef}
+            />
+          </div>
+        )}
         <AppErrorNotice
           audience="member"
           context="workout"
@@ -673,22 +886,34 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
         )}
         {state === "empty" && (
           <>
-            <GenerationErrorNotice
-              cause={generationCause}
-              errorKind={generationError}
-              locale={isEnglish ? "en" : "fa"}
-              onRetry={() => generate()}
-            />
             {hasPendingReview ? (
               <StatusPanel role="status" message={t("workoutPlan.loading")} />
             ) : (
               <section className="workout-empty" aria-labelledby="workout-empty-title">
                 <h2 id="workout-empty-title" className="fitician-display">{t("workoutPlan.emptyTitle")}</h2>
                 <p>{t("workoutPlan.emptyBody")}</p>
+                {generationStage !== "idle" && (
+                  <GenerationProgressCard
+                    kind="workout"
+                    language={isEnglish ? "en" : "fa"}
+                    onReachedComplete={() => void finalizeGenerationOutcome()}
+                    status={generationStage}
+                    stepDelayScale={generationStepDelayScale}
+                  />
+                )}
+                {generationFeedback !== null && (
+                  <WorkoutGenerationNotice
+                    feedback={generationFeedback}
+                    language={isEnglish ? "en" : "fa"}
+                    actionDisabled={generating || entitlementsLoading}
+                    onAction={handleGenerationAction}
+                    noticeRef={generationNoticeRef}
+                  />
+                )}
                 <GenerateButton
                   generating={generating}
                   onClick={() => generate()}
-                  disabled={entitlementsLoading || generationError === "cooldown"}
+                  disabled={entitlementsLoading || generationFeedback?.kind === "cooldown"}
                 />
               </section>
             )}
@@ -729,12 +954,6 @@ function WorkoutPlanPageContent({ planDurationWeeks }: { planDurationWeeks: numb
               {displayedPlan.is_stale && <p className="workout-stale" role="status">{t("workoutPlan.stale")}</p>}
               {displayedPlan.warnings?.includes("SESSION_DURATION_EXTENDED_TO_PRESERVE_CORE") && <p className="workout-body-analysis-warning" role="alert">{t("workoutPlan.corePreservationDurationWarning")}</p>}
               {displayedPlan.body_analysis_provenance?.provisional === true && <p className="workout-body-analysis-warning" role="alert">{t("workoutPlan.provisionalBodyAnalysisWarning")}</p>}
-              <GenerationErrorNotice
-                cause={generationCause}
-                errorKind={generationError}
-                locale={isEnglish ? "en" : "fa"}
-                onRetry={() => generate()}
-              />
             </div>
             {!isViewingHistorical && displayedPlan.status === "active" && <WeeklyCheckInCard plan={displayedPlan} />}
           </>
@@ -1574,28 +1793,6 @@ function WorkoutExecutionGuide({ plan, isEnglish }: { plan: WorkoutPlan; isEngli
 function GenerateButton({ generating, onClick, update = false, disabled = false }: { generating: boolean; onClick: () => void; update?: boolean; disabled?: boolean }) {
   const { t } = useTranslation();
   return <button className="workout-generate" type="button" disabled={generating || disabled} onClick={onClick}>{generating ? t("workoutPlan.generating") : t(update ? "workoutPlan.update" : "workoutPlan.generate")}</button>;
-}
-
-function GenerationErrorNotice({
-  cause,
-  errorKind,
-  locale,
-  onRetry,
-}: {
-  cause: unknown | null;
-  errorKind: GenerationError | null;
-  locale: "fa" | "en";
-  onRetry: () => void;
-}) {
-  return (
-    <AppErrorNotice
-      audience="member"
-      context="workout_generation"
-      error={cause}
-      locale={locale}
-      onRetry={errorKind === "failed" ? onRetry : undefined}
-    />
-  );
 }
 
 function StatusPanel({ role, message, action, onAction }: { role: "status" | "alert"; message: string; action?: string; onAction?: () => void }) {

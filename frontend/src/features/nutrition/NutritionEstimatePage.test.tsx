@@ -1,10 +1,11 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
-import { formatPersianDate, formatPersianDateWithWeekday } from "@fitician/core";
+import { ApiError, TransportError, formatPersianDate, formatPersianDateWithWeekday } from "@fitician/core";
+import { NUTRITION_GENERATION_COMPLETE_COPY, NUTRITION_GENERATION_STAGE_COPY } from "@fitician/core/nutrition";
 
 import i18n from "../../i18n";
 import * as nutritionApi from "./api";
@@ -577,87 +578,93 @@ it("uses one compact weekly nutrition plan action", async () => {
   expect(screen.queryByText(/فیتیشن هدف‌های علمی/)).not.toBeInTheDocument();
 });
 
-it("explains a strict budget failure from its reason code", async () => {
+it("explains a strict budget failure with friendly copy and a budget review action", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("infeasible", ["STRICT_BUDGET_EXCEEDED"]));
 
-  expect(await screen.findByText("هزینه برنامه‌ای که با شرایط فعلی ساخته شد از بودجه غذایی تعیین‌شده بیشتر است. بودجه را افزایش بده یا حالت بودجه را از سخت‌گیرانه به انعطاف‌پذیر تغییر بده.")).toBeInTheDocument();
+  expect(await screen.findByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی بودجه" })).toBeInTheDocument();
 });
 
-it("explains a flexible budget cap failure from its reason code", async () => {
+it("explains a flexible budget cap failure with budget review action", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("infeasible", ["FLEXIBLE_BUDGET_CAP_EXCEEDED"]));
 
-  expect(await screen.findByText("حتی با محدوده انعطاف‌پذیر بودجه، هزینه برنامه از سقف مجاز بیشتر شده است. بودجه غذایی را کمی افزایش بده.")).toBeInTheDocument();
+  expect(await screen.findByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی بودجه" })).toBeInTheDocument();
 });
 
-it("explains a micronutrient upper-limit failure without naming a nutrient", async () => {
+it("handles a micronutrient upper-limit failure without naming a nutrient or blaming budget", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("infeasible", ["NUTRIENT_UPPER_LIMIT_EXCEEDED"]));
 
-  const message = await screen.findByText("برنامه ساخته‌شده از سقف ایمن یکی از ریزمغذی‌ها عبور کرده است، بنابراین فیتیشن آن را قبول نکرد.");
-  expect(message).toBeInTheDocument();
-  expect(message).not.toHaveTextContent(/سدیم|آهن|ویتامین/);
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent("این بار نتونستم برنامه‌ات رو بسازم.");
+  expect(alert).not.toHaveTextContent(/سدیم|آهن|ویتامین/);
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
 });
 
-it("shows one price coverage message without the legacy duplicate", async () => {
+it("shows separate price coverage message with retry and no budget suggestion", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("live_price_unavailable", ["INSUFFICIENT_PRICE_COVERAGE"]));
 
-  const message = "برای تعداد کافی از مواد غذایی، قیمت معتبر در دسترس نیست و بدون قیمت قابل اعتماد امکان ساخت برنامه وجود ندارد.";
+  const message = "قیمت معتبرِ بعضی مواد غذایی رو ندارم. بعداً دوباره امتحان کن.";
   expect(await screen.findByText(message)).toBeInTheDocument();
   expect(screen.getAllByText(message)).toHaveLength(1);
-  expect(screen.queryByText(/هیچ قیمت زنده‌ای ساخته یا حدس زده نشد/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "تلاش دوباره" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
 });
 
-it("shows all distinct macro constraints when target generation has multiple reasons", async () => {
+it("handles target infeasibility without exposing internal codes or suggesting budget", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("target_infeasible", [
     "PROTEIN_MINIMUM_EXCEEDS_CALORIE_BUDGET",
     "CARBOHYDRATE_MINIMUM_EXCEEDS_CALORIE_BUDGET",
     "FAT_MINIMUM_EXCEEDS_CALORIE_BUDGET",
-    "PROTEIN_MINIMUM_EXCEEDS_CALORIE_BUDGET",
   ]));
 
-  expect(await screen.findByText("چند محدودیت همزمان مانع ساخت برنامه شدند:")).toBeInTheDocument();
-  expect(screen.getAllByRole("listitem")).toHaveLength(3);
-  expect(screen.getByText("حداقل پروتئین موردنیاز با کالری هدف فعلی قابل جمع نیست.")).toBeInTheDocument();
-  expect(screen.getByText("حداقل کربوهیدرات موردنیاز با کالری هدف فعلی قابل جمع نیست.")).toBeInTheDocument();
-  expect(screen.getByText("حداقل چربی موردنیاز با کالری هدف فعلی قابل جمع نیست.")).toBeInTheDocument();
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.queryByText(/PROTEIN_MINIMUM_EXCEEDS_CALORIE_BUDGET/)).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
 });
 
-it("explains a request failure separately from an infeasible plan", async () => {
+it("handles timeout/network drop after request without guessing failure or auto-retrying", async () => {
   await i18n.changeLanguage("fa");
   vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValueOnce(new Error("network failure"));
   const user = userEvent.setup();
   render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
   await user.click(await screen.findByRole("button", { name: /ساخت برنامه تغذیه هفتگی|Build weekly nutrition plan/ }));
 
-  expect(await screen.findByText("ارتباط با سرویس برقرار نشد. دوباره تلاش کنید.")).toBeInTheDocument();
-  expect(screen.queryByText("با محدودیت‌های فعلی برنامه ایمن و شدنی پیدا نشد.")).not.toBeInTheDocument();
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeInTheDocument();
+  expect(screen.queryByText("این بار نتونستم برنامه‌ات رو بسازم.")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(1);
 });
 
-it("uses a safe fallback for an unknown reason code", async () => {
+it("uses a safe fallback for an unknown reason code and provides copyable tracking id", async () => {
   await i18n.changeLanguage("fa");
   const unknownCode = "SOME_INTERNAL_ERROR_CODE";
   await generatePlan(generationResult("failed", [unknownCode]));
 
-  expect(await screen.findByText("ساخت برنامه با یکی از محدودیت‌های فعلی کامل نشد.")).toBeInTheDocument();
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
   expect(screen.queryByText(unknownCode)).not.toBeInTheDocument();
+  expect(screen.getByTestId("nutrition-generation-tracking-id")).toHaveTextContent("generation-failure");
 });
 
-it("keeps the outcome fallback when no reason code is returned", async () => {
+it("keeps the outcome fallback when no reason code is returned without claiming budget cause", async () => {
   await i18n.changeLanguage("fa");
   await generatePlan(generationResult("infeasible", []));
 
-  expect(await screen.findByText("با محدودیت‌های فعلی برنامه ایمن و شدنی پیدا نشد.")).toBeInTheDocument();
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
 });
 
-it("shows reason-code copy in English", async () => {
+it("shows centralized generation feedback copy in English", async () => {
   await i18n.changeLanguage("en");
   await generatePlan(generationResult("infeasible", ["STRICT_BUDGET_EXCEEDED"]));
 
-  expect(await screen.findByText("The generated plan exceeds your current strict food budget. Increase the budget or switch to flexible budget mode.")).toBeInTheDocument();
+  expect(await screen.findByText("With the budget you set, I couldn't put together a suitable plan for you.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Review budget" })).toBeInTheDocument();
 });
 
 it("keeps real tracked context while presenting the calculated calorie goal", async () => {
@@ -1058,14 +1065,12 @@ it("renders budget-insufficient message with known minimum feasible cost", async
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByText(/با بودجه فعلی، ساخت برنامه‌ای که حداقل‌های تعیین‌شده برای هدف شما را رعایت کند ممکن نشد/)).toBeInTheDocument();
-  expect(screen.getByText(/بودجه شما:/)).toBeInTheDocument();
-  expect(screen.getByText("۶ میلیون تومان")).toBeInTheDocument();
-  expect(screen.getByText(/حداقل هزینه تخمینی برنامه قابل‌اجرا: حدود/)).toBeInTheDocument();
-  expect(screen.getByText("۸٫۴ میلیون تومان")).toBeInTheDocument();
+  expect(await screen.findByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeInTheDocument();
+  expect(screen.getByText("کم‌هزینه‌ترین گزینه‌ای که پیدا کردم، حدود ۸٬۴۰۰٬۰۰۰ تومن در ماهه.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی بودجه" })).toBeInTheDocument();
 });
 
-it("renders budget-insufficient message without inventing minimum when unknown", async () => {
+it("renders ambiguous infeasible outcome without claiming budget insufficiency or inventing minimum cost", async () => {
   await i18n.changeLanguage("fa");
   vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockResolvedValue({
     generation_id: "generation-budget-infeasible-unknown",
@@ -1097,8 +1102,9 @@ it("renders budget-insufficient message without inventing minimum when unknown",
   const user = userEvent.setup();
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
 
-  expect(await screen.findByText(/با قیمت‌ها و کاتالوگ فعلی، برنامه سازگار در این بودجه پیدا نشد/)).toBeInTheDocument();
-  expect(screen.queryByText(/حداقل هزینه تخمینی برنامه قابل‌اجرا/)).not.toBeInTheDocument();
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "بررسی بودجه" })).not.toBeInTheDocument();
+  expect(screen.queryByText(/کم‌هزینه‌ترین گزینه‌ای/)).not.toBeInTheDocument();
 });
 
 it("ensures ideal reference plan displays reference badge and disables edit controls", async () => {
@@ -1401,7 +1407,9 @@ it("preserves old plan and comparison on failure, displays error, and re-enables
   await i18n.changeLanguage("fa");
   vi.mocked(nutritionApi.getLatestWeeklyNutritionPlan).mockResolvedValue(weeklyPlan);
 
-  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValue(new Error("Network disconnect"));
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValue(
+    new ApiError(500, "Internal error", null, "INTERNAL_ERROR", { requestId: "req-rebuild-500" }),
+  );
 
   render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
   const user = userEvent.setup();
@@ -1411,9 +1419,10 @@ it("preserves old plan and comparison on failure, displays error, and re-enables
 
   // Old plan still displayed
   expect(await screen.findByText("LU01 — جوجه کباب + برنج + گوجه کبابی")).toBeInTheDocument();
-  // Error message displayed
-  expect(screen.getByText("ارتباط با سرویس برقرار نشد. دوباره تلاش کنید.")).toBeInTheDocument();
-  expect(screen.queryByText("این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.")).not.toBeInTheDocument();
+  // Error message and previous-plan preservation displayed
+  expect(screen.getByText("این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.")).toBeInTheDocument();
+  expect(screen.getByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.getByTestId("nutrition-generation-tracking-id")).toHaveTextContent("req-rebuild-500");
   // Rebuild button re-enabled
   expect(rebuildBtn).toBeEnabled();
   expect(screen.getByText("ساخت مجدد برنامه")).toBeInTheDocument();
@@ -1450,4 +1459,289 @@ it("prevents double submission when clicked multiple times rapidly", async () =>
       plan: weeklyPlan,
     });
   });
+});
+
+it("shows the nutrition generation card immediately on first-plan click, turns green only on a real plan, and displays fast results without delay", async () => {
+  await i18n.changeLanguage("fa");
+  let resolvePlanPromise!: (val: WeeklyPlanGeneration) => void;
+  const pendingPromise = new Promise<WeeklyPlanGeneration>((resolve) => {
+    resolvePlanPromise = resolve;
+  });
+  let resolveTimeline!: () => void;
+  vi.mocked(programTimelineApi.getProgramTimelineToday)
+    .mockResolvedValueOnce(null as never)
+    .mockImplementationOnce(() => new Promise((resolve) => {
+      resolveTimeline = () => resolve(null as never);
+    }));
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockReturnValue(pendingPromise);
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+  const buildBtn = await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" });
+  await user.click(buildBtn);
+
+  const generatingCard = screen.getByTestId("nutrition-generation-card");
+  expect(generatingCard).toHaveClass("is-generating");
+  expect(screen.getByTestId("nutrition-generation-percent")).toHaveTextContent("۰٪");
+  expect(screen.getByText(NUTRITION_GENERATION_STAGE_COPY[0]!.fa)).toBeInTheDocument();
+  expect(screen.queryByLabelText("تأیید ساخت برنامه")).not.toBeInTheDocument();
+
+  await act(async () => {
+    resolvePlanPromise({
+      generation_id: "gen-first-success",
+      outcome: "success",
+      reason_codes: [],
+      warning_codes: [],
+      plan: weeklyPlan,
+    });
+    await Promise.resolve();
+  });
+
+  expect(screen.getByTestId("nutrition-generation-card")).toHaveClass("is-success");
+  expect(screen.getByTestId("nutrition-generation-percent")).toHaveTextContent("۱۰۰٪");
+  expect(screen.getByText(NUTRITION_GENERATION_COMPLETE_COPY.fa)).toBeInTheDocument();
+  expect(screen.getByLabelText("تأیید ساخت برنامه")).toBeInTheDocument();
+  expect(screen.getByText("LU01 — جوجه کباب + برنج + گوجه کبابی")).toBeInTheDocument();
+
+  await act(async () => {
+    resolveTimeline?.();
+    await Promise.resolve();
+  });
+
+  await waitFor(() => expect(screen.queryByTestId("nutrition-generation-card")).not.toBeInTheDocument());
+});
+
+it("stops the generation card without green checkmark on timeout or HTTP 201 without a plan", async () => {
+  await i18n.changeLanguage("fa");
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan)
+    .mockResolvedValueOnce({
+      generation_id: "gen-empty-201",
+      outcome: "success",
+      reason_codes: [],
+      warning_codes: [],
+      plan: null,
+    })
+    .mockRejectedValueOnce(new TransportError("timeout"));
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+  const buildBtn = await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" });
+  await user.click(buildBtn);
+
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.getByTestId("nutrition-generation-tracking-id")).toHaveTextContent("gen-empty-201");
+  expect(screen.queryByText("برنامه با اطلاعات جدیدت ساخته شد.")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("nutrition-generation-card")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("تأیید ساخت برنامه")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
+
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeInTheDocument();
+  expect(screen.queryByTestId("nutrition-generation-card")).not.toBeInTheDocument();
+  expect(screen.queryByLabelText("تأیید ساخت برنامه")).not.toBeInTheDocument();
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(2);
+});
+
+it("shows the 0-100% progress card during rebuild ('ساخت مجدد برنامه') as well", async () => {
+  await i18n.changeLanguage("fa");
+  vi.mocked(nutritionApi.getLatestWeeklyNutritionPlan).mockResolvedValue(weeklyPlan);
+  let resolvePlanPromise!: (val: WeeklyPlanGeneration) => void;
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockReturnValue(
+    new Promise<WeeklyPlanGeneration>((resolve) => {
+      resolvePlanPromise = resolve;
+    }),
+  );
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+
+  const rebuildBtn = await screen.findByRole("button", { name: "ساخت مجدد برنامه" });
+  await user.click(rebuildBtn);
+
+  expect(screen.getByTestId("nutrition-generation-card")).toHaveClass("is-generating");
+  expect(screen.getByTestId("nutrition-generation-percent")).toHaveTextContent("۰٪");
+
+  await act(async () => {
+    resolvePlanPromise({
+      generation_id: "gen-rebuild-card",
+      outcome: "failed",
+      reason_codes: ["STRICT_BUDGET_EXCEEDED"],
+      warning_codes: [],
+      plan: null,
+    });
+  });
+
+  expect(screen.queryByTestId("nutrition-generation-card")).not.toBeInTheDocument();
+  expect(screen.getByText("این بار برنامه جدید ساخته نشد. برنامه فعلی‌ات سر جاشه.")).toBeInTheDocument();
+  expect(screen.getByText("با بودجه‌ای که گفتی، نتونستم یه برنامهٔ مناسب برات بچینم 🥲")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی بودجه" })).toBeInTheDocument();
+});
+
+it("navigates to real web profile routes on budget and explicit missing-field actions and copies tracking id", async () => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  function RouteCapture() {
+    const location = useLocation();
+    return <p data-testid="route-capture">{`${location.pathname}${location.search}`}</p>;
+  }
+
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValueOnce(
+    new ApiError(422, "missing height", null, "PROFILE_HEIGHT_REQUIRED", { requestId: "req-height-1" }),
+  );
+
+  render(
+    <MemoryRouter initialEntries={["/nutrition-estimate"]}>
+      <Routes>
+        <Route path="/nutrition-estimate" element={<NutritionEstimatePage />} />
+        <Route path="/profile" element={<RouteCapture />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+  await user.click(await screen.findByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
+
+  expect(await screen.findByText("برای چیدن برنامه، هنوز ثبت قد در پروفایلت لازمه.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "کپی req-height-1" }));
+  expect(writeText).toHaveBeenCalledWith("req-height-1");
+  expect(await screen.findByText("کپی شد")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "تکمیل اطلاعات" }));
+  expect(await screen.findByTestId("route-capture")).toHaveTextContent("/profile?section=personal");
+});
+
+it("handles safety evaluation missing, hard block guide modal, and physician supervision without generic retry", async () => {
+  await i18n.changeLanguage("fa");
+  vi.mocked(nutritionApi.getSafetyDecision).mockResolvedValueOnce(null);
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  expect(await screen.findByText("اول ارزیابی ایمنی رو کامل کن.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "تکمیل ارزیابی" })).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "ساخت برنامه تغذیه هفتگی" }));
+  expect(nutritionApi.createWeeklyNutritionPlan).not.toHaveBeenCalled();
+
+  vi.mocked(nutritionApi.getSafetyDecision).mockResolvedValueOnce({
+    id: "safety-blocked-1",
+    outcome: "unsupported_or_hard_blocked",
+    policy_version: "nutrition-safety-v1",
+    reason_codes: ["UNSUPPORTED_OR_HARD_BLOCKED"],
+    requires_physician_review: false,
+    can_continue_onboarding: false,
+    message: "شرایط ثبت‌شده نیازمند مراقبت تخصصی است.",
+    created_at: "2026-08-08T12:00:00Z",
+  });
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  expect(await screen.findByText("با شرایط ثبت‌شده، ساخت خودکار برنامهٔ غذایی ایمن نیست.")).toBeInTheDocument();
+  await userEvent.setup().click(screen.getByRole("button", { name: "دیدن راهنمای ایمنی" }));
+  expect(await screen.findByRole("dialog", { name: "راهنمای ایمنی تغذیه" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
+});
+
+it("reloads fresh inputs before second POST after 409 NUTRITION_GENERATION_INPUTS_CHANGED and aborts if safety becomes blocked", async () => {
+  await i18n.changeLanguage("fa");
+  vi.mocked(nutritionApi.getLatestWeeklyNutritionPlan).mockResolvedValue(weeklyPlan);
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan)
+    .mockRejectedValueOnce(new ApiError(409, "inputs changed", null, "NUTRITION_GENERATION_INPUTS_CHANGED", { requestId: "req-409-1" }))
+    .mockResolvedValueOnce({
+      generation_id: "gen-fresh-2",
+      outcome: "success",
+      reason_codes: [],
+      warning_codes: [],
+      plan: weeklyPlan,
+    });
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "ساخت مجدد برنامه" }));
+
+  const notice = await screen.findByText("اطلاعات لازم برای ساخت وسط کار عوض شد. با اطلاعات جدید دوباره بساز.");
+  expect(notice).toBeInTheDocument();
+  expect(notice.textContent).not.toMatch(/پروفایلت|پروفایل/);
+
+  await user.click(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+  await waitFor(() => expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(2));
+  expect(nutritionApi.getCurrentNutritionEstimate).toHaveBeenCalledTimes(3);
+  expect(nutritionApi.getSafetyDecision).toHaveBeenCalledTimes(2);
+
+  // If fresh safety turns blocked after 409, do not send 2nd POST
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValueOnce(
+    new ApiError(409, "inputs changed", null, "NUTRITION_GENERATION_INPUTS_CHANGED", { requestId: "req-409-2" }),
+  );
+  await user.click(screen.getByRole("button", { name: "ساخت مجدد برنامه" }));
+  expect(await screen.findByRole("button", { name: "ساخت با اطلاعات جدید" })).toBeInTheDocument();
+
+  vi.mocked(nutritionApi.getSafetyDecision).mockResolvedValueOnce({
+    id: "safety-manual-1",
+    outcome: "physician_manual_plan_required",
+    policy_version: "nutrition-safety-v1",
+    reason_codes: ["PHYSICIAN_MANUAL_PLAN_REQUIRED"],
+    requires_physician_review: true,
+    can_continue_onboarding: false,
+    message: "نیازمند بررسی پزشک.",
+    created_at: "2026-08-08T12:00:00Z",
+  });
+  await user.click(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+  expect(await screen.findByText("برای شرایطت، برنامه باید با بررسی پزشک تنظیم بشه.")).toBeInTheDocument();
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(3);
+});
+
+it("shows entitlement and quota separately, without auto-opening picker on rebuild", async () => {
+  await i18n.changeLanguage("fa");
+  entitlementAccess.allowed = false;
+  vi.mocked(nutritionApi.getLatestWeeklyNutritionPlan).mockResolvedValue(weeklyPlan);
+
+  const view = render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "به‌روزرسانی برنامه غذایی" }));
+
+  expect(nutritionApi.createWeeklyNutritionPlan).not.toHaveBeenCalled();
+  expect(screen.getByText("برای ساخت نسخهٔ جدید، باید دسترسی تغذیه‌ات فعال باشه.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "دیدن پلن‌ها" })).toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  // Clicking "دیدن پلن‌ها" opens PlanPicker manually; quota exceeded stays distinct
+  await user.click(screen.getByRole("button", { name: "دیدن پلن‌ها" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+  view.unmount();
+  entitlementAccess.allowed = true;
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValueOnce(
+    new ApiError(429, "quota exceeded", null, "ENTITLEMENT_QUOTA_EXCEEDED", {
+      meta: { retry_after_seconds: 120 },
+      requestId: "req-429-1",
+    }),
+  );
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  await user.click(await screen.findByRole("button", { name: "ساخت مجدد برنامه" }));
+  expect(await screen.findByText("سهم ساخت برنامه غذایی برای این دوره پر شده.")).toBeInTheDocument();
+  expect(screen.getByText(/زمان بازنشانی سهمیه: حدود ۲ دقیقه دیگر/)).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).not.toBeInTheDocument();
+});
+
+it("blocks offline generation before send and handles iOS PWA background abort without retrying on reconnect or focus", async () => {
+  await i18n.changeLanguage("fa");
+  vi.mocked(nutritionApi.getLatestWeeklyNutritionPlan).mockResolvedValue(weeklyPlan);
+  vi.mocked(nutritionApi.createWeeklyNutritionPlan).mockRejectedValueOnce(
+    new TransportError("aborted", "req-ios-abort"),
+  );
+
+  render(<MemoryRouter><NutritionEstimatePage /></MemoryRouter>);
+  const user = userEvent.setup();
+  await user.click(await screen.findByRole("button", { name: "ساخت مجدد برنامه" }));
+
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeInTheDocument();
+  expect(screen.getByTestId("nutrition-generation-tracking-id")).toHaveTextContent("req-ios-abort");
+  expect(screen.getByText("LU01 — جوجه کباب + برنج + گوجه کبابی")).toBeInTheDocument();
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(1);
+
+  // Re-focusing / visibility return or offline toggle must NOT auto-POST
+  await act(async () => {
+    window.dispatchEvent(new Event("offline"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  expect(await screen.findByText("برای ساخت برنامه، اول به اینترنت وصل شو.")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "ساخت مجدد برنامه" }));
+  await act(async () => {
+    window.dispatchEvent(new Event("online"));
+  });
+  expect(nutritionApi.createWeeklyNutritionPlan).toHaveBeenCalledTimes(1);
 });

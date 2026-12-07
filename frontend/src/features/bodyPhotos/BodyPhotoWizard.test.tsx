@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -548,4 +548,76 @@ it("shows non-blocking soft warnings when validation passes with warnings", asyn
   expect(screen.getByText(/some joints were partly obscured, but the photo is usable/i)).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /retake front/i })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: /confirm and upload front/i })).toBeInTheDocument();
+});
+
+it("shows friendly Persian errors for unsuitable photos, offline before send preserving photo, uncertain outcome, server 503, and unknown errors", async () => {
+  await i18n.changeLanguage("fa");
+  const user = userEvent.setup();
+  async function uploadFaFront() {
+    await user.upload(await screen.findByLabelText(/بارگذاری عکس روبه‌رو/i), file);
+    await user.click(await screen.findByRole("button", { name: /use this photo/i }));
+  }
+
+  const blurryProcessor: BodyPhotoProcessor = {
+    process: vi.fn().mockRejectedValue(new BodyPhotoProcessingError("image_too_blurry")),
+  };
+  renderWizard(blurryProcessor);
+  await uploadFaFront();
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "جزئیات عکس خوب پیدا نیست 📸 با نور بهتر یه عکس واضح‌تر بفرست.",
+  );
+
+  const onlineSpy = vi.spyOn(window.navigator, "onLine", "get");
+  try {
+    onlineSpy.mockReturnValue(false);
+    cleanup();
+    const readyProcessor: BodyPhotoProcessor = {
+      process: vi.fn().mockResolvedValue(processed("front")),
+    };
+    renderWizard(readyProcessor);
+    await uploadFaFront();
+    await user.click(screen.getByRole("checkbox", { name: /حریم خصوصی/i }));
+    await user.click(screen.getByRole("button", { name: /تأیید و بارگذاری روبه‌رو/i }));
+
+    expect(api.uploadBodyPhoto).not.toHaveBeenCalled();
+    expect(await screen.findByText("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /تلاش دوباره/i })).toBeInTheDocument();
+
+    onlineSpy.mockReturnValue(true);
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+    api.uploadBodyPhoto
+      .mockRejectedValueOnce(new DOMException("Aborted", "TimeoutError"))
+      .mockRejectedValueOnce(new ApiError(503, "provider secret", null, "BODY_ANALYSIS_PROVIDER_UNAVAILABLE"))
+      .mockRejectedValueOnce(new Error("raw stack leak at line 99"))
+      .mockResolvedValueOnce({
+        id: "session-1",
+        purpose: "initial_plan",
+        state: "uploading",
+        photos: [serverPhoto("front")],
+        operational_processing_consent: null,
+        model_training_consent: null,
+        submitted_at: null,
+        created_at: "2026-08-03T10:00:00Z",
+        updated_at: "2026-08-03T10:00:00Z",
+      });
+
+    await user.click(screen.getByRole("button", { name: /تلاش دوباره/i }));
+    expect(await screen.findByText("هنوز نتیجهٔ تحلیل رو نگرفتم ⏳")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /تلاش دوباره/i }));
+    expect(await screen.findByText("فعلاً نمی‌تونم به سرویس تحلیل وصل شم 🛠️ یه کم دیگه دوباره امتحان کن.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /تلاش دوباره/i }));
+    const unknownAlert = await screen.findByText("این بار نتونستم عکس رو تحلیل کنم 🥲 دوباره امتحان کن.");
+    expect(unknownAlert).toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent("raw stack leak");
+
+    await user.click(screen.getByRole("button", { name: /تلاش دوباره/i }));
+    await waitFor(() => expect(api.uploadBodyPhoto).toHaveBeenCalledTimes(4));
+  } finally {
+    onlineSpy.mockRestore();
+    await i18n.changeLanguage("en");
+  }
 });

@@ -18,7 +18,7 @@ export function useLocalDate(): string {
       if (state === "active") refresh();
     });
     refresh();
-    return () => { clearTimeout(timer); subscription.remove(); };
+    return () => { clearTimeout(timer); subscription?.remove(); };
   }, []);
   return date;
 }

@@ -480,3 +480,29 @@ def test_admin_retry_rejects_completed_and_nonlatest_revisions(
 
     assert replacement.id != completed.id
     assert nonlatest_response.status_code == 409
+
+
+def test_retry_limit_exposes_distinct_error_code(
+    client: TestClient, db: Session
+) -> None:
+    _runtime_override(client)
+    email = f"member-retry-limit-{uuid4()}@example.com"
+    _register(client, email, db)
+    owner = db.scalar(select(User).where(User.email == email))
+    assert owner is not None
+    _, photo_session = _submitted_session(db, owner)
+    client.app.dependency_overrides[get_body_analysis_runtime] = lambda: BodyAnalysisRuntime(
+        provider=_Provider(),
+        config=_config().model_copy(update={"retry_limit": 0}),
+    )
+    analysis = BodyAnalysisService(db).queue(photo_session.id, owner.id, _config())
+    analysis.status = BodyAnalysisStatus.FAILED
+    db.commit()
+
+    response = client.post(
+        f"/api/v1/body-photo-sessions/{photo_session.id}/analysis/retry",
+        headers=ORIGIN,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "BODY_ANALYSIS_RETRY_LIMIT_REACHED"

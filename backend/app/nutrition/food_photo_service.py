@@ -51,8 +51,9 @@ logger = logging.getLogger(__name__)
 
 
 class FoodPhotoError(Exception):
-    def __init__(self, code: str) -> None:
+    def __init__(self, code: str, *, meta: dict[str, object] | None = None) -> None:
         self.code = code
+        self.meta = meta or {}
 
 
 class EstimatedPhotoItem(BaseModel):
@@ -287,7 +288,7 @@ def _normalize_image(content: bytes, max_pixels: int) -> tuple[bytes, str]:
     try:
         with Image.open(io.BytesIO(content)) as image:
             if image.width * image.height > max_pixels:
-                raise FoodPhotoError("INVALID_FOOD_PHOTO")
+                raise FoodPhotoError("image_too_large")
             image.load()
             converted = image.convert("RGB")
             output = io.BytesIO()
@@ -456,7 +457,10 @@ async def enqueue_photo(
         raise FoodPhotoError("FOOD_PHOTO_ESTIMATION_DISABLED")
     content = await file.read(settings.food_photo_max_bytes + 1)
     if len(content) > settings.food_photo_max_bytes:
-        raise FoodPhotoError("FOOD_PHOTO_TOO_LARGE")
+        raise FoodPhotoError(
+            "FOOD_PHOTO_TOO_LARGE",
+            meta={"max_bytes": settings.food_photo_max_bytes},
+        )
     normalized, mime_type = _normalize_image(content, settings.food_photo_max_pixels)
     storage = build_private_storage(settings)
     key = _store_private(settings, normalized)

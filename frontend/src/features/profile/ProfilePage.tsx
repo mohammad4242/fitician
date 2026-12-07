@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import authTrainingAccent from "../../assets/landing/auth-training-accent.jpg";
 import { formatTehranDateTimeForLocale } from "@fitician/core";
@@ -38,6 +38,12 @@ type SaveStatus = "idle" | "saved" | "unchanged";
 type ProfileSection = "personal" | "training" | "nutrition";
 
 const sections: ProfileSection[] = ["personal", "training", "nutrition"];
+function parseRequestedSection(raw: string | null): ProfileSection | null {
+  return raw === "personal" || raw === "training" || raw === "nutrition" ? raw : null;
+}
+function parseRequestedNutritionStep(raw: string | null): "safety" | "budget" | undefined {
+  return raw === "safety" || raw === "budget" ? raw : undefined;
+}
 const sectionIcons: Record<ProfileSection, IconName> = {
   personal: "profile",
   training: "dumbbell",
@@ -158,6 +164,9 @@ function ReadyProfilePage({
   const { i18n, t } = useTranslation();
   const { user, refreshCurrentUser } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedSection = parseRequestedSection(searchParams.get("section"));
+  const requestedNutritionStep = parseRequestedNutritionStep(searchParams.get("step"));
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const l = (fa: string, en: string) => language === "en" ? en : fa;
   const [baselineProfile, setBaselineProfile] = useState(initialProfile);
@@ -169,7 +178,13 @@ function ReadyProfilePage({
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [saveError, setSaveError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState<ProfileSection>("personal");
+  const [section, setSection] = useState<ProfileSection>(() => requestedSection ?? "personal");
+
+  useEffect(() => {
+    if (requestedSection !== null) {
+      setSection(requestedSection);
+    }
+  }, [requestedSection]);
   const [photoUrl, setPhotoUrl] = useState(
     initialShared.profile_photo_url ?? initialProfile?.profile_photo_url ?? user?.profile_photo_url ?? null,
   );
@@ -442,6 +457,7 @@ function ReadyProfilePage({
               <NutritionOnboardingFlow
                 productMode={productMode}
                 editExisting
+                initialStep={requestedNutritionStep}
                 trainingProfileExists={baselineProfile !== null}
                 onBack={goBack}
                 onCreateTrainingProfile={createTrainingProfile}

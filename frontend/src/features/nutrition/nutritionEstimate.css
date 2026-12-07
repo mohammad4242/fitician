@@ -463,7 +463,7 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .nutrition-admin-runs article { display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; padding: .9rem; border-radius: .8rem; background: rgb(var(--fitician-highlight-rgb) / 5%); }
 .nutrition-admin-runs small { grid-column: 1 / -1; color: var(--fitician-palette-muted, rgb(234 244 241 / 60%)); }
 /* Compact authenticated nutrition composition */
-.nutrition-estimate-page { padding-bottom: 6rem; background: var(--fitician-canvas); }
+.nutrition-estimate-page { padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px)); background: var(--fitician-canvas); }
 .nutrition-estimate-hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; padding: 1rem 0 .8rem; }
 .nutrition-estimate-hero h1 { max-width: none; margin: .15rem 0 0; font-size: clamp(1.45rem, 4vw, 2.2rem); line-height: 1.2; letter-spacing: 0; }
 .nutrition-estimate-hero > p:last-child { display: none; }
@@ -2849,3 +2849,143 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .nutrition-doctor-header-status.is-approved { color: var(--fitician-accent-ink); border-color: var(--fitician-line-strong); background: var(--fitician-surface-subtle); }
 .nutrition-doctor-header-status.is-optional { color: var(--fitician-muted); border-color: var(--fitician-line); background: var(--fitician-surface-subtle); }
 .nutrition-doctor-header-status:not(.is-pending) i { background: currentColor; box-shadow: none; }
+
+.weekly-plan-empty .nutrition-generation-wrap {
+  padding-inline: .75rem;
+}
+
+.weekly-plan-preview-regenerate {
+  display: grid;
+  gap: .65rem;
+  margin-top: .75rem;
+}
+
+.nutrition-generation-notice {
+  display: grid;
+  gap: .55rem;
+  margin-top: .65rem;
+  padding: .95rem 1rem;
+  border: 1px solid var(--fitician-line);
+  border-radius: var(--fitician-radius-md);
+  background: var(--fitician-surface-raised);
+  color: var(--fitician-ink);
+  text-align: start;
+}
+
+.nutrition-generation-notice:focus {
+  outline: 2px solid var(--fitician-accent-ink);
+  outline-offset: 2px;
+}
+
+.nutrition-generation-notice--warning,
+.nutrition-generation-notice--offline {
+  border-color: var(--fitician-warning-border);
+  background: var(--fitician-warning-surface);
+}
+
+.nutrition-generation-notice--danger {
+  border-color: var(--fitician-danger-border);
+  background: var(--fitician-danger-surface);
+}
+
+.nutrition-generation-notice--success {
+  border-color: var(--fitician-success-border);
+  background: var(--fitician-success-surface);
+}
+
+.nutrition-generation-notice__message {
+  margin: 0;
+  font-size: .92rem;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--fitician-ink);
+}
+
+.nutrition-generation-notice__detail {
+  margin: 0;
+  font-size: .84rem;
+  line-height: 1.65;
+  color: var(--fitician-muted);
+}
+
+.nutrition-generation-notice__tracking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .6rem;
+  font-size: .78rem;
+  color: var(--fitician-muted);
+}
+
+.nutrition-generation-notice__tracking code {
+  padding: .2rem .45rem;
+  border: 1px solid var(--fitician-line);
+  border-radius: .45rem;
+  background: var(--fitician-surface-subtle);
+  color: var(--fitician-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: .76rem;
+  user-select: all;
+  -webkit-user-select: all;
+  word-break: break-all;
+}
+
+.nutrition-generation-notice__copy {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: .35rem .75rem;
+  border: 1px solid var(--fitician-line-strong);
+  border-radius: .65rem;
+  background: var(--fitician-surface);
+  color: var(--fitician-accent-ink);
+  font: inherit;
+  font-size: .78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.nutrition-generation-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+  margin-top: .15rem;
+}
+
+.nutrition-generation-notice__action {
+  min-height: 2.75rem;
+  padding: .6rem 1.05rem;
+  border: 1px solid var(--fitician-line-strong);
+  border-radius: .8rem;
+  background: var(--fitician-aqua);
+  color: var(--fitician-on-accent);
+  font: inherit;
+  font-size: .86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+[data-fitician-theme="light"] .nutrition-generation-notice__action {
+  background: var(--fitician-accent-ink);
+  color: #ffffff;
+  border-color: var(--fitician-accent-ink);
+}
+
+.nutrition-generation-notice__action:disabled,
+.nutrition-generation-notice__copy:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.nutrition-safety-guide-list {
+  margin: .5rem 0 0;
+  padding-inline-start: 1.2rem;
+  color: var(--fitician-muted);
+  line-height: 1.75;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nutrition-generation-notice,
+  .nutrition-generation-card__arc {
+    transition: none;
+  }
+}

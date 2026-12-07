@@ -2,7 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Image, StyleSheet, Switch, Text, View } from "react-native";
 import { File } from "expo-file-system";
 
-import { ApiError, resolveAppError } from "@fitician/core";
+import {
+  ApiError,
+  resolveAppError,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import type {
   BodyAnalysis,
   BodyPhotoPurpose,
@@ -13,8 +19,10 @@ import type { Sex } from "@fitician/core/profile";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
+import { connectivityMonitor, type ConnectivityStatus } from "../platform/connectivity";
 import { Button, Card, Notice, PageHeading, Sheet, Skeleton } from "../ui/components";
 import { Screen } from "../ui/layout";
+import { PhotoAnalysisFeedbackNotice } from "../ui/PhotoAnalysisFeedbackNotice";
 import { fiticianTokens } from "../ui/tokens";
 import { BodyAnalysisRequirements } from "./BodyAnalysisRequirements";
 import { BodyAnalysisAccessNotice } from "./BodyAnalysisAccessNotice";
@@ -78,6 +86,7 @@ export function BodyAnalysisWizard({
 }: BodyAnalysisWizardProps) {
   const auth = useMobileAuth();
   const entitlements = useMobileEntitlements();
+  const connectivityStatus = useConnectivityStatus();
   const userId = auth.user?.id ?? null;
   const api = useMemo(
     () => createBodyPhotoApi(auth.request, auth.upload, auth.download),
@@ -93,11 +102,13 @@ export function BodyAnalysisWizard({
   const [analysis, setAnalysis] = useState<BodyAnalysis | null>(null);
   const [sex, setSex] = useState<Sex | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<PhotoAnalysisFeedback | null>(null);
   const [operationalConsent, setOperationalConsent] = useState(false);
   const [modelTrainingConsent, setModelTrainingConsent] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
   const [newSessionPending, setNewSessionPending] = useState(false);
   const capturedAssetsRef = useRef(capturedAssets);
+  const actionLockRef = useRef(false);
   const complete = session !== null && ["front", "side", "back"].every((view) => (
     capturedAssets[view as BodyPhotoView] !== undefined
     || session.photos.some((photo) => photo.view === view)
@@ -202,13 +213,29 @@ export function BodyAnalysisWizard({
   }, [draftStore, userId]);
 
   async function confirmMeasurements() {
-    if (userId === null || phase === "starting") return;
+    if (userId === null || phase === "starting" || actionLockRef.current) return;
     if (bodyAnalysisAccessState !== "allowed") {
       setPhase("access_blocked");
       return;
     }
+    const offlineNow = connectivityStatus === "offline"
+      || connectivityMonitor.getSnapshot().status === "offline";
+    if (offlineNow) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: true,
+        hasSentRequest: false,
+      }));
+      setError("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.");
+      setPhase("error");
+      return;
+    }
+    actionLockRef.current = true;
     setPhase("starting");
     setError(null);
+    setFeedback(null);
     try {
       const created = await api.createSession(purpose);
       const nextDraft = createBodyPhotoFlowDraft(purpose, created.id, created);
@@ -222,7 +249,18 @@ export function BodyAnalysisWizard({
       setPhase("capture");
     } catch (cause) {
       setError(bodyPhotoWizardErrorMessage(cause));
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: connectivityMonitor.getSnapshot().status === "offline",
+        hasSentRequest: true,
+        canPollStatus: false,
+        error: cause,
+      }));
       setPhase("error");
+    } finally {
+      actionLockRef.current = false;
     }
   }
 
@@ -251,13 +289,65 @@ export function BodyAnalysisWizard({
     onExit();
   }
 
+  async function checkSubmittedAnalysisStatus() {
+    if (session === null || actionLockRef.current) return;
+    actionLockRef.current = true;
+    setFeedback(null);
+    setError(null);
+    try {
+      const next = await api.getAnalysis(session.id);
+      if (next !== null) {
+        setAnalysis(next);
+        setPhase("submitted");
+      }
+    } catch (cause) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        hasSentRequest: true,
+        canPollStatus: true,
+        error: cause,
+      }));
+    } finally {
+      actionLockRef.current = false;
+    }
+  }
+
   async function submitAnalysis() {
-    if (session === null || !complete || !operationalConsent || phase === "submitting") return;
+    if (session === null || !complete || phase === "submitting" || actionLockRef.current) return;
+    if (!operationalConsent) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        localCode: "consent_required",
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+    const offlineNow = connectivityStatus === "offline"
+      || connectivityMonitor.getSnapshot().status === "offline";
+    if (offlineNow) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      setError("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.");
+      return;
+    }
     const pendingViews = pendingLocalBodyPhotoViews(session, Object.keys(capturedAssets).filter(isBodyPhotoView));
+    actionLockRef.current = true;
     setPhase("submitting");
     setError(null);
+    setFeedback(null);
     setUploadProgress({ activeView: null, completed: 0, total: pendingViews.length });
     let currentSession = session;
+    let submittedSession = false;
     try {
       for (const [index, view] of pendingViews.entries()) {
         const asset = capturedAssets[view];
@@ -275,6 +365,7 @@ export function BodyAnalysisWizard({
         operationalConsent,
         modelTrainingConsent,
       );
+      submittedSession = true;
       setSession(submitted);
       const started = await api.startAnalysis(submitted.id, true);
       setAnalysis(started);
@@ -282,22 +373,93 @@ export function BodyAnalysisWizard({
       setPhase("submitted");
     } catch (cause) {
       setError(bodyPhotoSubmitErrorMessage(cause));
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: connectivityMonitor.getSnapshot().status === "offline",
+        hasSentRequest: true,
+        canPollStatus: submittedSession,
+        allowedFormats: ["JPEG", "PNG", "WebP"],
+        maxFileBytes: 8 * 1024 * 1024,
+        error: cause,
+        preservePhotoAvailable: true,
+      }));
       setUploadProgress((current) => current === null ? null : { ...current, activeView: null });
       setPhase("review");
+    } finally {
+      actionLockRef.current = false;
     }
   }
 
   async function retryAnalysis() {
-    if (session === null || phase !== "submitted") return;
+    if (session === null || phase !== "submitted" || actionLockRef.current) return;
+    const offlineNow = connectivityStatus === "offline"
+      || connectivityMonitor.getSnapshot().status === "offline";
+    if (offlineNow) {
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      setError("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.");
+      return;
+    }
+    actionLockRef.current = true;
     setPhase("submitting");
     setError(null);
+    setFeedback(null);
     try {
       const next = await api.retryAnalysis(session.id, true);
       setAnalysis(next);
       setPhase("submitted");
     } catch (cause) {
       setError(bodyPhotoSubmitErrorMessage(cause));
+      setFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: connectivityMonitor.getSnapshot().status === "offline",
+        hasSentRequest: true,
+        canPollStatus: true,
+        error: cause,
+        preservePhotoAvailable: true,
+      }));
       setPhase("submitted");
+    } finally {
+      actionLockRef.current = false;
+    }
+  }
+
+  function handleWizardFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "retry":
+        if (phase === "submitted") {
+          void retryAnalysis();
+        } else if (phase === "review") {
+          void submitAnalysis();
+        } else if (phase === "error") {
+          void confirmMeasurements();
+        }
+        break;
+      case "check_status":
+        void checkSubmittedAnalysisStatus();
+        break;
+      case "choose_another_photo":
+        setError(null);
+        setFeedback(null);
+        setActiveView(action.view ?? "front");
+        setPhase("capture");
+        break;
+      case "confirm_consent":
+        setOperationalConsent(true);
+        setFeedback(null);
+        break;
+      default:
+        break;
     }
   }
 
@@ -330,10 +492,19 @@ export function BodyAnalysisWizard({
         <View style={styles.errorState}>
           <Text style={styles.eyebrow}>تحلیل بدن</Text>
           <Text style={styles.title}>نمی‌تونیم این جلسه رو ادامه بدیم</Text>
-          <Notice message={error ?? "نتونستیم جلسه تحلیل رو آماده کنیم."} variant="danger" />
+          {feedback !== null ? (
+            <PhotoAnalysisFeedbackNotice
+              feedback={feedback}
+              onAction={handleWizardFeedbackAction}
+              testID="body-wizard-error-notice"
+            />
+          ) : (
+            <Notice message={error ?? "نتونستیم جلسه تحلیل رو آماده کنیم."} variant="danger" />
+          )}
           <View style={styles.actions}>
             <Button label="شروع دوباره" onPress={() => {
               setError(null);
+              setFeedback(null);
               setPhase("requirements");
             }} />
             <Button label="بازگشت" onPress={exitWizard} variant="secondary" />
@@ -378,7 +549,9 @@ export function BodyAnalysisWizard({
       <AnalysisSubmitted
         analysis={analysis}
         error={error}
+        feedback={feedback}
         onExit={exitWizard}
+        onFeedbackAction={handleWizardFeedbackAction}
         onRetry={() => void retryAnalysis()}
         onViewAnalysis={onViewAnalysis}
         sessionId={session?.id ?? null}
@@ -391,11 +564,15 @@ export function BodyAnalysisWizard({
       <CaptureReview
         assets={capturedAssets}
         error={error}
+        feedback={feedback}
         onEdit={(view) => {
+          setError(null);
+          setFeedback(null);
           setActiveView(view);
           setPhase("capture");
         }}
         onExit={exitWizard}
+        onFeedbackAction={handleWizardFeedbackAction}
         onModelTrainingConsentChange={setModelTrainingConsent}
         onOperationalConsentChange={setOperationalConsent}
         onSubmit={() => void submitAnalysis()}
@@ -503,8 +680,10 @@ function isBodyPhotoView(value: string): value is BodyPhotoView {
 function CaptureReview({
   assets,
   error,
+  feedback,
   onEdit,
   onExit,
+  onFeedbackAction,
   onModelTrainingConsentChange,
   onOperationalConsentChange,
   onSubmit,
@@ -514,8 +693,10 @@ function CaptureReview({
 }: {
   readonly assets: Partial<Record<BodyPhotoView, BodyPhotoCapturedAsset>>;
   readonly error: string | null;
+  readonly feedback: PhotoAnalysisFeedback | null;
   readonly onEdit: (view: BodyPhotoView) => void;
   readonly onExit: () => void;
+  readonly onFeedbackAction: (action: PhotoAnalysisFeedbackAction) => void;
   readonly onModelTrainingConsentChange: (value: boolean) => void;
   readonly onOperationalConsentChange: (value: boolean) => void;
   readonly onSubmit: () => void;
@@ -592,7 +773,13 @@ function CaptureReview({
           label={bodyPhotoCopy.submit}
           onPress={onSubmit}
         />
-        {error !== null ? <Notice message={error} variant="danger" /> : null}
+        {feedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            feedback={feedback}
+            onAction={onFeedbackAction}
+            testID="body-review-feedback-notice"
+          />
+        ) : error !== null ? <Notice message={error} variant="danger" /> : null}
         <Button label={bodyPhotoCopy.close} onPress={onExit} variant="ghost" />
         {termsVisible ? (
           <Sheet
@@ -685,30 +872,55 @@ function SubmissionProgress({
 function AnalysisSubmitted({
   analysis,
   error,
+  feedback,
   onExit,
+  onFeedbackAction,
   onRetry,
   onViewAnalysis,
   sessionId,
 }: {
   readonly analysis: BodyAnalysis | null;
   readonly error: string | null;
+  readonly feedback: PhotoAnalysisFeedback | null;
   readonly onExit: () => void;
+  readonly onFeedbackAction: (action: PhotoAnalysisFeedbackAction) => void;
   readonly onRetry: () => void;
   readonly onViewAnalysis?: (sessionId: string) => void;
   readonly sessionId: string | null;
 }) {
   const status = analysis?.status ?? "queued";
   const failed = analysis?.status === "failed";
+  const failedFeedback = failed
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: "fa",
+      platform: "mobile",
+      serverStatus: analysis.status,
+      serverErrorCode: analysis.error_code,
+      serverProvider: analysis.provider,
+      photoValidation: analysis.photo_validation,
+    })
+    : null;
   return (
     <Screen scroll={false}>
       <View style={styles.statusState}>
         <Text style={styles.eyebrow}>{bodyPhotoCopy.eyebrow}</Text>
         <Text style={styles.title}>{failed ? bodyPhotoCopy.results.analysisStatus.failed : bodyPhotoCopy.queuedTitle}</Text>
         <Text style={styles.body}>{failed ? bodyPhotoCopy.results.failedSafe : bodyPhotoCopy.queuedBody}</Text>
-        {analysis?.safe_error_message !== null && analysis?.safe_error_message !== undefined ? (
-          <Notice message={analysis.safe_error_message} variant="danger" />
+        {failedFeedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            feedback={failedFeedback}
+            onAction={onFeedbackAction}
+            testID="body-submitted-failed-notice"
+          />
         ) : null}
-        {error !== null ? <Notice message={error} variant="danger" /> : null}
+        {feedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            feedback={feedback}
+            onAction={onFeedbackAction}
+            testID="body-submitted-action-feedback-notice"
+          />
+        ) : error !== null ? <Notice message={error} variant="danger" /> : null}
         {activeAnalysisStates.has(status) ? (
           <Skeleton accessibilityLabel="تحلیل بدن در حال انجام است" height={12} />
         ) : null}
@@ -734,6 +946,12 @@ function viewLabel(view: BodyPhotoView): string {
 
 function replaceView(template: string, view: string): string {
   return template.replace("{{view}}", view);
+}
+
+function useConnectivityStatus(): ConnectivityStatus {
+  const [status, setStatus] = useState<ConnectivityStatus>(connectivityMonitor.getSnapshot().status);
+  useEffect(() => connectivityMonitor.subscribe((snapshot) => setStatus(snapshot.status)), []);
+  return status;
 }
 
 function deleteCapturedAssets(

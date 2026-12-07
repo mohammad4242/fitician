@@ -1,10 +1,18 @@
 import { NutritionProgressReview } from "./NutritionProgressReview";
 import { WeightTrend } from "./WeightTrend";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
-import { ApiError, resolvedIanaTimeZone, formatTehranDateForLocale, resolveAppError } from "@fitician/core";
+import {
+  ApiError,
+  resolvedIanaTimeZone,
+  formatTehranDateForLocale,
+  resolveAppError,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import { localIsoDate } from "@fitician/core/local-date";
 
 import { useLocalDate } from "../../shared/useLocalDate";
@@ -12,9 +20,9 @@ import { useLocalDate } from "../../shared/useLocalDate";
 import { AppIcon } from "../../shared/AppIcon";
 import { webErrorMessage } from "../../shared/appError";
 import { PersianDatePicker } from "../../shared/PersianDatePicker";
+import { PhotoAnalysisFeedbackNotice } from "../../shared/PhotoAnalysisFeedbackNotice";
 import {
   normalizeImageForUpload,
-  UserImageNormalizationError,
 } from "../../shared/imageNormalization";
 import { useEntitlements } from "../entitlements/EntitlementContext";
 import * as api from "./api";
@@ -106,14 +114,34 @@ export function NutritionTrackingPage() {
   const [history, setHistory] = useState<DailyTrackingSummary[]>([]);
   const [entryMode, setEntryMode] = useState<EntryMode>(freeMealId ? "photo" : null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [photoFeedback, setPhotoFeedback] = useState<PhotoAnalysisFeedback | null>(null);
+  const [isOffline, setIsOffline] = useState(() => (
+    typeof navigator !== "undefined" && navigator.onLine === false
+  ));
+  const photoSubmitLockRef = useRef(false);
+  const lastFoodPhotoFileRef = useRef<File | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
   const [adherenceOpen, setAdherenceOpen] = useState(false);
   const [itemFoodSelections, setItemFoodSelections] = useState<Record<string, string>>({});
   const [itemGramInputs, setItemGramInputs] = useState<Record<string, string>>({});
+  const locale = fa ? "fa" : "en";
   const resolveError = useCallback((cause: unknown, fallback: string) => webErrorMessage(cause, fallback, {
     audience: "member",
     context: "nutrition",
     locale: fa ? "fa" : "en",
   }), [fa]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+    return () => {
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+    };
+  }, []);
 
   const load = useCallback(() => api.getDailyTracking(entryDate)
     .then((nextSummary) => { setSummary(nextSummary); setError(null); })
@@ -142,10 +170,20 @@ export function NutritionTrackingPage() {
       try {
         const updated = await api.getFoodPhotoEstimate(pendingPhotoEstimateId);
         if (!active) return;
+        setPhotoFeedback(null);
         setPhotoEstimate(updated);
         setPhotoHistory((current) => upsertFoodPhotoHistory(current, updated));
-      } catch {
-        // A later interval retries transient network failures.
+      } catch (pollCause) {
+        if (!active) return;
+        setPhotoFeedback(resolvePhotoAnalysisFeedback({
+          flow: "food_photo",
+          locale,
+          platform: "web",
+          hasSentRequest: true,
+          canPollStatus: true,
+          error: pollCause,
+          preservePhotoAvailable: lastFoodPhotoFileRef.current !== null,
+        }));
       }
     };
     const interval = window.setInterval(() => void poll(), foodPhotoPollIntervalMs);
@@ -153,7 +191,7 @@ export function NutritionTrackingPage() {
       active = false;
       window.clearInterval(interval);
     };
-  }, [pendingPhotoEstimateId, pendingPhotoEstimateStatus]);
+  }, [locale, pendingPhotoEstimateId, pendingPhotoEstimateStatus]);
 
   async function checkIn(status: DailyTrackingSummary["check_in_status"]) {
     setBusy(true); setError(null);
@@ -174,34 +212,144 @@ export function NutritionTrackingPage() {
     } finally { setBusy(false); }
   }
 
+  function updatePhotoPreviewFromFile(file: File) {
+    if (typeof FileReader === "undefined") return;
+    const reader = new FileReader();
+    reader.addEventListener(
+      "load",
+      () => setPhotoPreview(typeof reader.result === "string" ? reader.result : null),
+      { once: true },
+    );
+    reader.readAsDataURL(file);
+  }
+
+  async function checkPendingPhotoStatus() {
+    if (!photoEstimate?.id || photoSubmitLockRef.current) return;
+    photoSubmitLockRef.current = true;
+    setPhotoUploading(true);
+    setPhotoFeedback(null);
+    try {
+      const updated = await api.getFoodPhotoEstimate(photoEstimate.id);
+      setPhotoEstimate(updated);
+      setPhotoHistory((current) => upsertFoodPhotoHistory(current, updated));
+    } catch (pollCause) {
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale,
+        platform: "web",
+        hasSentRequest: true,
+        canPollStatus: true,
+        error: pollCause,
+        preservePhotoAvailable: lastFoodPhotoFileRef.current !== null,
+      }));
+    } finally {
+      photoSubmitLockRef.current = false;
+      setPhotoUploading(false);
+    }
+  }
+
   async function analyzePhoto(file: File | undefined) {
-    if (!file || !photoConsent || entitlementsLoading || !canAnalyzeFoodPhoto) return;
-    setPhotoEstimate(null);
+    if (!file || entitlementsLoading || !canAnalyzeFoodPhoto) return;
+    if (photoSubmitLockRef.current || photoUploading) return;
+    lastFoodPhotoFileRef.current = file;
+    setPhotoFeedback(null);
     setError(null);
+    if (!photoConsent) {
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale,
+        platform: "web",
+        localCode: "consent_required",
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+    const offlineNow = isOffline || (typeof navigator !== "undefined" && navigator.onLine === false);
+    if (offlineNow) {
+      updatePhotoPreviewFromFile(file);
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale,
+        platform: "web",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+
+    photoSubmitLockRef.current = true;
+    setPhotoEstimate(null);
     setItemFoodSelections({});
     setItemGramInputs({});
     setPhotoUploading(true);
+    let sent = false;
     try {
       const normalized = await normalizeImageForUpload(file, {
         maximumInputBytes: 8 * 1024 * 1024,
         maximumOutputBytes: 8 * 1024 * 1024,
         maximumPixelCount: 20_000_000,
       });
-      const reader = new FileReader();
-      reader.addEventListener("load", () => setPhotoPreview(typeof reader.result === "string" ? reader.result : null), { once: true });
-      reader.readAsDataURL(normalized);
+      updatePhotoPreviewFromFile(normalized);
+      sent = true;
       const queued = await api.estimateFoodPhoto(normalized, fa ? "fa" : "en");
+      lastFoodPhotoFileRef.current = null;
       setPhotoEstimate(queued);
       setPhotoHistory((current) => upsertFoodPhotoHistory(current, queued));
-    }
-    catch (photoError) {
-      if (photoError instanceof UserImageNormalizationError) {
-        setError(l("فرمت عکس پشتیبانی نمی‌شود یا قابل تبدیل نیست.", "This image format is not supported or could not be converted."));
-      } else {
-        setError(resolveError(photoError, l("فعلاً نمی‌تونیم عکس رو تحلیل کنیم. می‌تونی وعده‌ات رو دستی ثبت کنی.", "Photo estimation is unavailable; manual tracking still works.")));
+    } catch (photoError) {
+      const feedback = resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale,
+        platform: "web",
+        isOffline: isOffline || (typeof navigator !== "undefined" && navigator.onLine === false),
+        hasSentRequest: sent,
+        canPollStatus: false,
+        allowedFormats: ["JPEG", "PNG", "WebP", "HEIC", "HEIF"],
+        maxFileBytes: 8 * 1024 * 1024,
+        error: photoError,
+        preservePhotoAvailable: true,
+      });
+      if (feedback.shouldReplacePhoto) {
+        lastFoodPhotoFileRef.current = null;
       }
+      setPhotoFeedback(feedback);
+    } finally {
+      photoSubmitLockRef.current = false;
+      setPhotoUploading(false);
     }
-    finally { setPhotoUploading(false); }
+  }
+
+  function handlePhotoFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "retry":
+        if (lastFoodPhotoFileRef.current !== null) {
+          void analyzePhoto(lastFoodPhotoFileRef.current);
+        } else {
+          photoInputRef.current?.click();
+        }
+        break;
+      case "check_status":
+        void checkPendingPhotoStatus();
+        break;
+      case "choose_another_photo":
+        photoInputRef.current?.click();
+        break;
+      case "confirm_consent":
+        setPhotoConsent(true);
+        setPhotoFeedback(null);
+        break;
+      case "manual_entry":
+        setEntryMode("manual");
+        break;
+      case "view_packages":
+        navigate("/plans");
+        break;
+      case "login":
+        navigate("/login");
+        break;
+      default:
+        break;
+    }
   }
 
   async function addCatalogueFood() {
@@ -400,7 +548,15 @@ export function NutritionTrackingPage() {
         "The image is sent only for approximate food recognition through the configured AI service. Account and medical information are not included."
       )}</p>
       <label className="nutrition-photo-consent"><input type="checkbox" checked={photoConsent} onChange={(event) => setPhotoConsent(event.target.checked)} /> {l("با پردازش عکس توسط سرویس ثالث موافقم", "I consent to third-party image processing")}</label>
-      <label className={`nutrition-photo-picker${photoConsent && canAnalyzeFoodPhoto ? " is-enabled" : ""}`}><span>{photoPreview ? l("تغییر عکس", "Change photo") : l("انتخاب عکس", "Choose photo")}</span><input aria-label={l("انتخاب عکس غذا", "Choose food photo")} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={!photoConsent || photoUploading || entitlementsLoading || !canAnalyzeFoodPhoto} onChange={(event) => { void analyzePhoto(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
+      <label className={`nutrition-photo-picker${photoConsent && canAnalyzeFoodPhoto ? " is-enabled" : ""}`}><span>{photoPreview ? l("تغییر عکس", "Change photo") : l("انتخاب عکس", "Choose photo")}</span><input ref={photoInputRef} aria-label={l("انتخاب عکس غذا", "Choose food photo")} type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" disabled={!photoConsent || photoUploading || entitlementsLoading || !canAnalyzeFoodPhoto} onChange={(event) => { void analyzePhoto(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
+      {photoFeedback !== null && (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={photoUploading}
+          feedback={photoFeedback}
+          locale={locale}
+          onAction={handlePhotoFeedbackAction}
+        />
+      )}
       {photoHistory.length > 0 && <section className="nutrition-photo-history" aria-labelledby="nutrition-photo-history-title">
         <div className="nutrition-photo-history__heading">
           <h3 id="nutrition-photo-history-title">{l("سابقه تحلیل عکس", "Photo analysis history")}</h3>
@@ -428,15 +584,21 @@ export function NutritionTrackingPage() {
           ).message
           : l("لازم نیست منتظر بمونی. وقتی نتیجه آماده بشه، همین‌جا می‌بینیش.", "You can keep using this page; the result will appear here when it is ready.")}</p>
       </div>}
-      {photoEstimate && (photoEstimate.status === "failed" || photoEstimate.status === "expired") && <div className="nutrition-photo-status nutrition-photo-status--error" role="alert">
-        <strong>{foodPhotoStatusLabel(photoEstimate.status, l)}</strong>
-        <p>{photoEstimate.error_code === "agent_network_unavailable"
-          ? resolveAppError(
-            new ApiError(503, "", null, photoEstimate.error_code, { retryable: true }),
-            { audience: "member", context: "nutrition", locale: fa ? "fa" : "en" },
-          ).message
-          : l("عکس را دوباره ارسال کن تا تحلیل جدید در صف قرار بگیرد.", "Upload the photo again to queue a new analysis.")}</p>
-      </div>}
+      {photoEstimate && (photoEstimate.status === "failed" || photoEstimate.status === "expired") && (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={photoUploading}
+          feedback={resolvePhotoAnalysisFeedback({
+            flow: "food_photo",
+            locale,
+            platform: "web",
+            serverStatus: photoEstimate.status,
+            serverErrorCode: photoEstimate.error_code,
+            preservePhotoAvailable: lastFoodPhotoFileRef.current !== null,
+          })}
+          locale={locale}
+          onAction={handlePhotoFeedbackAction}
+        />
+      )}
       {photoEstimate && photoIsResult && (() => {
         const macroTotals = photoEstimate.macro_totals ?? { calories: 0, protein_g: 0, carbohydrate_g: 0, fat_g: 0 };
         return <>

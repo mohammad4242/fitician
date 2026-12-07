@@ -10,9 +10,11 @@ _SAFE_REQUEST_ID = r"^[A-Za-z0-9._:-]{1,128}$"
 _SAFE_CODE = r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,100}$"
 _SAFE_META_KEYS = frozenset(
     {
+        "allowed_formats",
         "current_state",
         "eligible_packages",
         "entitlement",
+        "max_bytes",
         "maximum_weeks",
         "missing_fields",
         "problems",
@@ -88,6 +90,9 @@ _MESSAGES = {
     "WORKOUT_GENERATION_IN_PROGRESS": (
         "ساخت برنامه تمرینی در حال انجام است. بعداً دوباره بررسی کنید."
     ),
+    "WORKOUT_GENERATION_INPUTS_CHANGED": (
+        "اطلاعات لازم برای ساخت برنامه وسط کار عوض شد. با اطلاعات جدید دوباره بساز."
+    ),
     "WORKOUT_GENERATION_COOLDOWN": "ساخت برنامه تازه انجام شده است. کمی بعد دوباره تلاش کنید.",
     "WORKOUT_GENERATION_FAILED": "ساخت برنامه تمرینی کامل نشد. دوباره تلاش کنید.",
     "WORKOUT_GENERATION_UNSUPPORTED": "با اطلاعات فعلی، ساخت برنامه ایمن ممکن نیست.",
@@ -151,6 +156,9 @@ _MESSAGES = {
     "BODY_ANALYSIS_NOT_FOUND": "تحلیل بدن پیدا نشد.",
     "BODY_ANALYSIS_NOT_READY": "این نشست هنوز برای تحلیل آماده نیست.",
     "BODY_ANALYSIS_PROVIDER_UNAVAILABLE": "سرویس تحلیل بدن فعلاً در دسترس نیست.",
+    "BODY_ANALYSIS_RETRY_LIMIT_REACHED": (
+        "سقف تلاش دوباره برای همین عکس‌ها پر شده است. عکس جدیدی ثبت کنید."
+    ),
     "BODY_ANALYSIS_STATE_INVALID": "وضعیت تحلیل بدن اجازه این عملیات را نمی‌دهد.",
     "BODY_PHOTO_SUBMISSION_INCOMPLETE": "سه عکس بدن و رضایت پردازش عملیاتی لازم است.",
     "missing_body_analysis_inputs": "اطلاعات لازم برای تحلیل بدن کامل نیست.",

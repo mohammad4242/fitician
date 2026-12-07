@@ -10,12 +10,18 @@ import * as ImagePicker from "expo-image-picker";
 import {
   AppState,
   Image,
+  Linking,
   Platform,
   StyleSheet,
   Text,
   View,
   type AppStateStatus,
 } from "react-native";
+import {
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import type { NativeBodyVisionResult } from "@fitician/body-vision";
 import type { GhostPoseValidationResult } from "@fitician/core/body-ghost-pose";
 import type { BodyPhotoSide, BodyPhotoView } from "@fitician/core/body-photos";
@@ -23,6 +29,7 @@ import type { Sex } from "@fitician/core/profile";
 
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
 import { AppIcon, Button, Notice, PageHeading } from "../ui/components";
+import { PhotoAnalysisFeedbackNotice } from "../ui/PhotoAnalysisFeedbackNotice";
 import { fiticianTokens } from "../ui/tokens";
 import {
   GHOST_SCALE_MAX,
@@ -98,6 +105,8 @@ export function BodyPhotoCapture({
   const [previewReady, setPreviewReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [captureFeedback, setCaptureFeedback] = useState<PhotoAnalysisFeedback | null>(null);
+  const captureLockRef = useRef(false);
   const [liveStatus, setLiveStatus] = useState<LiveStatus>("unavailable");
   const [liveWarnings, setLiveWarnings] = useState<LiveWarning[]>([]);
   const sourceRef = useRef<BodyPhotoEncoderSource | null>(null);
@@ -171,9 +180,11 @@ export function BodyPhotoCapture({
   }, [countdown]);
 
   const capturePhoto = useCallback(async () => {
-    if (appState !== "active" || !previewReady || busy || source !== null) return;
+    if (appState !== "active" || !previewReady || busy || source !== null || captureLockRef.current) return;
+    captureLockRef.current = true;
     setBusy(true);
     setCameraError(null);
+    setCaptureFeedback(null);
     let rawUri: string | null = null;
     let retainedSource = false;
     try {
@@ -190,10 +201,18 @@ export function BodyPhotoCapture({
       setPreviewReady(false);
     } catch (error) {
       setCameraError(bodyPhotoCaptureErrorMessage(error));
+      setCaptureFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        canOpenSettings: true,
+        error,
+      }));
     } finally {
       if (rawUri !== null && !retainedSource) {
         deleteLocalFile(rawUri);
       }
+      captureLockRef.current = false;
       setBusy(false);
     }
   }, [appState, busy, photoOutput, previewReady, source]);
@@ -221,14 +240,26 @@ export function BodyPhotoCapture({
 
   async function requestCameraAccess() {
     setCameraError(null);
+    setCaptureFeedback(null);
     const granted = await requestPermission();
-    if (!granted) setCameraError("دسترسی دوربین فعال نیست. می‌تونی از گالری عکس انتخاب کنی.");
+    if (!granted) {
+      setCameraError("دسترسی دوربین فعال نیست. می‌تونی از گالری عکس انتخاب کنی.");
+      setCaptureFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        canOpenSettings: true,
+        localCode: "camera_permission_denied",
+      }));
+    }
   }
 
   async function chooseFromLibrary() {
-    if (busy || source !== null) return;
+    if (busy || source !== null || captureLockRef.current) return;
+    captureLockRef.current = true;
     setBusy(true);
     setCameraError(null);
+    setCaptureFeedback(null);
     try {
       const result = await ImagePicker.launchImageLibraryAsync({
         allowsEditing: false,
@@ -238,12 +269,39 @@ export function BodyPhotoCapture({
       });
       if (result.canceled) return;
       const asset = result.assets[0];
-      if (asset === undefined) throw new Error("No photo selected");
+      if (asset === undefined) {
+        setCaptureFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: "fa",
+          platform: "mobile",
+          localCode: "invalid_image",
+        }));
+        return;
+      }
       const mimeType = bodyPhotoMimeTypeForAsset(asset.mimeType, asset.uri, {
         allowIosHeif: Platform.OS === "ios",
       });
-      if (mimeType === null) throw new Error("Unsupported photo format");
-      if (asset.width <= 0 || asset.height <= 0) throw new Error("Invalid photo dimensions");
+      if (mimeType === null) {
+        setCaptureFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: "fa",
+          platform: "mobile",
+          allowedFormats: Platform.OS === "ios"
+            ? ["JPEG", "PNG", "WebP", "HEIC", "HEIF"]
+            : ["JPEG", "PNG", "WebP"],
+          localCode: "unsupported_format",
+        }));
+        return;
+      }
+      if (asset.width <= 0 || asset.height <= 0) {
+        setCaptureFeedback(resolvePhotoAnalysisFeedback({
+          flow: "body_analysis",
+          locale: "fa",
+          platform: "mobile",
+          localCode: "invalid_resolution",
+        }));
+        return;
+      }
       setSource({
         height: asset.height,
         source: "library",
@@ -251,11 +309,41 @@ export function BodyPhotoCapture({
         width: asset.width,
       });
     } catch (error) {
-      setCameraError(error instanceof Error && error.message === "No photo selected"
-        ? bodyPhotoCaptureErrorMessage(error)
-        : "این عکس برای تحلیل قابل استفاده نیست. یه عکس دیگه انتخاب کن.");
+      setCaptureFeedback(resolvePhotoAnalysisFeedback({
+        flow: "body_analysis",
+        locale: "fa",
+        platform: "mobile",
+        canOpenSettings: true,
+        allowedFormats: ["JPEG", "PNG", "WebP"],
+        error,
+      }));
     } finally {
+      captureLockRef.current = false;
       setBusy(false);
+    }
+  }
+
+  function handleCaptureFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "open_settings":
+        void Linking.openSettings().catch(() => {
+          setCameraError("باز کردن تنظیمات گوشی ناموفق بود.");
+        });
+        break;
+      case "choose_another_photo":
+        setCaptureMode("library");
+        setCameraError(null);
+        setCaptureFeedback(null);
+        break;
+      case "retry":
+        setCameraError(null);
+        setCaptureFeedback(null);
+        if (captureMode === "library") {
+          void chooseFromLibrary();
+        }
+        break;
+      default:
+        break;
     }
   }
 
@@ -306,7 +394,17 @@ export function BodyPhotoCapture({
       {canRequestPermission ? (
         <Button label="فعال‌کردن دوربین" onPress={() => void requestCameraAccess()} />
       ) : (
-        <Notice message="دسترسی دوربین رد شده است. از تنظیمات دستگاه آن را فعال کن یا عکس انتخاب کن." variant="warning" />
+        <PhotoAnalysisFeedbackNotice
+          feedback={resolvePhotoAnalysisFeedback({
+            flow: "body_analysis",
+            locale: "fa",
+            platform: "mobile",
+            canOpenSettings: true,
+            localCode: "camera_permission_denied",
+          })}
+          onAction={handleCaptureFeedbackAction}
+          testID="body-photo-permission-notice"
+        />
       )}
     </View>
   ) : device === undefined ? (
@@ -316,8 +414,23 @@ export function BodyPhotoCapture({
     </View>
   ) : cameraError !== null ? (
     <View style={styles.cameraMessage}>
-      <Notice message={cameraError} variant="danger" />
-      <Button label="تلاش دوباره با دوربین" onPress={() => setCameraError(null)} variant="secondary" />
+      {captureFeedback !== null ? (
+        <PhotoAnalysisFeedbackNotice
+          feedback={captureFeedback}
+          onAction={handleCaptureFeedbackAction}
+          testID="body-photo-capture-feedback-notice"
+        />
+      ) : (
+        <Notice message={cameraError} variant="danger" />
+      )}
+      <Button
+        label="تلاش دوباره با دوربین"
+        onPress={() => {
+          setCameraError(null);
+          setCaptureFeedback(null);
+        }}
+        variant="secondary"
+      />
     </View>
   ) : visionReady && nativeVision !== null && appState === "active" ? (
     <NativeBodyVisionCamera
@@ -492,6 +605,14 @@ export function BodyPhotoCapture({
         </>
       ) : null}
 
+      {source === null && captureFeedback !== null && captureMode === "library" ? (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={busy}
+          feedback={captureFeedback}
+          onAction={handleCaptureFeedbackAction}
+          testID="body-photo-library-feedback-notice"
+        />
+      ) : null}
       {source === null ? <Button disabled={busy} label="بستن این مرحله" onPress={closeCapture} variant="ghost" /> : null}
     </View>
   );

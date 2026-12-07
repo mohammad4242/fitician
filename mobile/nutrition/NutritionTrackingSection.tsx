@@ -3,9 +3,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { File } from "expo-file-system";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Image, Pressable, StyleSheet, Text, View } from "react-native";
+import { Image, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { ApiError, formatTehranDate } from "@fitician/core";
+import {
+  ApiError,
+  formatTehranDate,
+  isPhotoPickerCanceledError,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import type { components, MultipartUploadRequest } from "@fitician/core";
 import { useLocalDate } from "../platform/useLocalDate";
 
@@ -14,6 +21,7 @@ import { nutritionKeys } from "../data/queryKeys";
 import { useMobileEntitlements } from "../entitlements/EntitlementProvider";
 import { connectivityMonitor, type ConnectivityStatus } from "../platform/connectivity";
 import { useAndroidBackHandler } from "../ui/navigation/BackBehaviorProvider";
+import { PhotoAnalysisFeedbackNotice } from "../ui/PhotoAnalysisFeedbackNotice";
 import { RTL_LAYOUT, RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import {
   AppIcon,
@@ -31,8 +39,11 @@ import { fiticianTokens } from "../ui/tokens";
 import { UploadCancellationError, UploadManager, type UploadHandle } from "../upload/uploadManager";
 import {
   createFoodPhotoUploadJob,
+  FOOD_PHOTO_MAX_BYTES,
+  FOOD_PHOTO_MIME_TYPES,
   FOOD_PHOTO_PICKER_OPTIONS,
   nutritionMimeTypeForAsset,
+  type NutritionImageAsset,
 } from "./nutritionUpload";
 import { createNutritionCatalogueApi, type FoodCatalogueItem } from "./nutritionCatalogueApi";
 import { NutritionAdherenceSection } from "./NutritionAdherenceSection";
@@ -127,12 +138,15 @@ export function NutritionTrackingSection() {
   const [photoEstimate, setPhotoEstimate] = useState<NutritionFoodPhotoEstimate | null>(null);
   const [photoHistory, setPhotoHistory] = useState<NutritionFoodPhotoEstimate[]>([]);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [photoFeedback, setPhotoFeedback] = useState<PhotoAnalysisFeedback | null>(null);
   const [photoSuccess, setPhotoSuccess] = useState<string | null>(null);
   const [photoUploading, setPhotoUploading] = useState(false);
   const [photoActionBusy, setPhotoActionBusy] = useState(false);
   const [photoAmounts, setPhotoAmounts] = useState<Record<string, string>>({});
   const [photoFoodIds, setPhotoFoodIds] = useState<Record<string, string>>({});
   const photoUploadRef = useRef<UploadHandle<NutritionFoodPhotoEstimate> | null>(null);
+  const photoSubmitLockRef = useRef(false);
+  const lastFoodAssetRef = useRef<{ readonly asset: NutritionImageAsset; readonly uri: string } | null>(null);
   const uploadManager = useMemo(
     () => new UploadManager({
       executor: async <TResponse,>(request: MultipartUploadRequest) => auth.upload<TResponse>(request),
@@ -187,10 +201,20 @@ export function NutritionTrackingSection() {
       try {
         const updated = await api.getPhotoEstimate(pendingPhotoEstimateId);
         if (!active) return;
+        setPhotoFeedback(null);
         setPhotoEstimate(updated);
         setPhotoHistory((current) => upsertPhotoHistory(current, updated));
-      } catch {
-        // A later interval retries transient network failures.
+      } catch (pollCause) {
+        if (!active) return;
+        setPhotoFeedback(resolvePhotoAnalysisFeedback({
+          flow: "food_photo",
+          locale: "fa",
+          platform: "mobile",
+          hasSentRequest: true,
+          canPollStatus: true,
+          error: pollCause,
+          preservePhotoAvailable: lastFoodAssetRef.current !== null,
+        }));
       }
     };
     const interval = setInterval(() => void poll(), foodPhotoPollIntervalMs);
@@ -335,35 +359,178 @@ export function NutritionTrackingSection() {
     }
   }
 
+  async function uploadFoodAsset(
+    asset: NutritionImageAsset,
+    previewUri: string,
+  ): Promise<void> {
+    if (photoSubmitLockRef.current || photoUploading) return;
+    lastFoodAssetRef.current = { asset, uri: previewUri };
+    setPhotoPreviewUri(previewUri);
+    setPhotoError(null);
+    setPhotoFeedback(null);
+    setPhotoSuccess(null);
+
+    if (!photoConsent) {
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        localCode: "consent_required",
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+
+    const offlineNow = connectivityStatus === "offline"
+      || connectivityMonitor.getSnapshot().status === "offline";
+    if (offlineNow) {
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: true,
+        hasSentRequest: false,
+        preservePhotoAvailable: true,
+      }));
+      return;
+    }
+
+    photoSubmitLockRef.current = true;
+    let sent = false;
+    try {
+      const handle = uploadManager.enqueue<NutritionFoodPhotoEstimate>(createFoodPhotoUploadJob({
+        asset,
+        consent: true,
+        language: "fa",
+      }));
+      photoUploadRef.current = handle;
+      setPhotoUploading(true);
+      sent = true;
+      const queued = await handle.promise;
+      lastFoodAssetRef.current = null;
+      setPhotoEstimate(queued);
+      setPhotoHistory((current) => upsertPhotoHistory(current, queued));
+      setPhotoAmounts({});
+      setPhotoFoodIds({});
+    } catch (error) {
+      if (isPhotoPickerCanceledError(error) || error instanceof UploadCancellationError) {
+        return;
+      }
+      const feedback = resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        isOffline: connectivityMonitor.getSnapshot().status === "offline",
+        hasSentRequest: sent,
+        canPollStatus: false,
+        allowedFormats: ["JPEG", "PNG", "WebP"],
+        maxFileBytes: FOOD_PHOTO_MAX_BYTES,
+        error,
+        preservePhotoAvailable: true,
+      });
+      if (feedback.shouldReplacePhoto) {
+        lastFoodAssetRef.current = null;
+      }
+      setPhotoFeedback(feedback);
+    } finally {
+      photoUploadRef.current = null;
+      photoSubmitLockRef.current = false;
+      setPhotoUploading(false);
+    }
+  }
+
+  async function checkPendingPhotoStatus(): Promise<void> {
+    if (photoEstimate === null || photoSubmitLockRef.current) return;
+    photoSubmitLockRef.current = true;
+    setPhotoActionBusy(true);
+    try {
+      const updated = await api.getPhotoEstimate(photoEstimate.id);
+      setPhotoFeedback(null);
+      setPhotoEstimate(updated);
+      setPhotoHistory((current) => upsertPhotoHistory(current, updated));
+    } catch (error) {
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        hasSentRequest: true,
+        canPollStatus: true,
+        error,
+        preservePhotoAvailable: lastFoodAssetRef.current !== null,
+      }));
+    } finally {
+      photoSubmitLockRef.current = false;
+      setPhotoActionBusy(false);
+    }
+  }
+
   async function choosePhoto(source: "camera" | "gallery"): Promise<void> {
+    if (photoSubmitLockRef.current || photoUploading) return;
     if (!canAnalyzePhoto) {
-      setPhotoError("برای تحلیل عکس غذا، دسترسی تحلیل تصویری لازم است. ثبت دستی همچنان در دسترس است.");
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        error: new ApiError(403, "Entitlement required", null, "ENTITLEMENT_REQUIRED"),
+      }));
       return;
     }
     if (!photoConsent) {
-      setPhotoError("برای تخمین عکس، رضایت پردازش عکس را فعال کن.");
+      setPhotoFeedback(resolvePhotoAnalysisFeedback({
+        flow: "food_photo",
+        locale: "fa",
+        platform: "mobile",
+        localCode: "consent_required",
+        preservePhotoAvailable: lastFoodAssetRef.current !== null,
+      }));
       return;
     }
     setPhotoError(null);
+    setPhotoFeedback(null);
     setPhotoSuccess(null);
     try {
       if (source === "camera") {
         const permission = await ImagePicker.requestCameraPermissionsAsync();
-        if (!permission.granted) throw new Error("Camera permission denied");
+        if (!permission.granted) {
+          setPhotoFeedback(resolvePhotoAnalysisFeedback({
+            flow: "food_photo",
+            locale: "fa",
+            platform: "mobile",
+            canOpenSettings: true,
+            localCode: "camera_permission_denied",
+          }));
+          return;
+        }
       }
       const result = source === "camera"
         ? await ImagePicker.launchCameraAsync(FOOD_PHOTO_PICKER_OPTIONS)
         : await ImagePicker.launchImageLibraryAsync(FOOD_PHOTO_PICKER_OPTIONS);
       if (result.canceled) return;
       const selected = result.assets[0];
-      if (selected === undefined) throw new Error("No food photo was selected");
-      setPhotoPreviewUri(selected.uri);
+      if (selected === undefined) {
+        setPhotoFeedback(resolvePhotoAnalysisFeedback({
+          flow: "food_photo",
+          locale: "fa",
+          platform: "mobile",
+          localCode: "invalid_image",
+        }));
+        return;
+      }
       const mimeType = nutritionMimeTypeForAsset(selected.mimeType, selected.uri);
-      if (mimeType === null) throw new Error("Unsupported food-photo format");
+      if (mimeType === null) {
+        setPhotoFeedback(resolvePhotoAnalysisFeedback({
+          flow: "food_photo",
+          locale: "fa",
+          platform: "mobile",
+          allowedFormats: FOOD_PHOTO_MIME_TYPES.map((type) => type.replace("image/", "").toUpperCase()),
+          localCode: "unsupported_format",
+        }));
+        return;
+      }
       const bytes = new Uint8Array(await new File(selected.uri).arrayBuffer());
       const orientation = selected.exif?.Orientation;
-      const handle = uploadManager.enqueue<NutritionFoodPhotoEstimate>(createFoodPhotoUploadJob({
-        asset: {
+      await uploadFoodAsset(
+        {
           bytes,
           filename: "meal-photo",
           height: selected.height,
@@ -371,23 +538,53 @@ export function NutritionTrackingSection() {
           orientation: typeof orientation === "number" ? orientation : null,
           width: selected.width,
         },
-        consent: true,
-        language: "fa",
-      }));
-      photoUploadRef.current = handle;
-      setPhotoUploading(true);
-      const queued = await handle.promise;
-      setPhotoEstimate(queued);
-      setPhotoHistory((current) => upsertPhotoHistory(current, queued));
-      setPhotoAmounts({});
-      setPhotoFoodIds({});
+        selected.uri,
+      );
     } catch (error) {
-      if (!(error instanceof UploadCancellationError)) {
-        setPhotoError(photoErrorMessage(error));
+      if (!isPhotoPickerCanceledError(error) && !(error instanceof UploadCancellationError)) {
+        setPhotoFeedback(resolvePhotoAnalysisFeedback({
+          flow: "food_photo",
+          locale: "fa",
+          platform: "mobile",
+          canOpenSettings: true,
+          allowedFormats: ["JPEG", "PNG", "WebP"],
+          maxFileBytes: FOOD_PHOTO_MAX_BYTES,
+          error,
+          preservePhotoAvailable: lastFoodAssetRef.current !== null,
+        }));
       }
-    } finally {
-      photoUploadRef.current = null;
-      setPhotoUploading(false);
+    }
+  }
+
+  function handlePhotoFeedbackAction(action: PhotoAnalysisFeedbackAction): void {
+    switch (action.kind) {
+      case "retry":
+        if (lastFoodAssetRef.current !== null) {
+          void uploadFoodAsset(lastFoodAssetRef.current.asset, lastFoodAssetRef.current.uri);
+        } else {
+          void choosePhoto("gallery");
+        }
+        break;
+      case "check_status":
+        void checkPendingPhotoStatus();
+        break;
+      case "choose_another_photo":
+        void choosePhoto("gallery");
+        break;
+      case "confirm_consent":
+        setPhotoConsent(true);
+        setPhotoFeedback(null);
+        break;
+      case "open_settings":
+        void Linking.openSettings().catch(() => {
+          setPhotoError("باز کردن تنظیمات گوشی ناموفق بود.");
+        });
+        break;
+      case "manual_entry":
+        setEntryMode("manual");
+        break;
+      default:
+        break;
     }
   }
 
@@ -560,6 +757,7 @@ export function NutritionTrackingSection() {
           catalogueFoods={catalogueFoods}
           consent={photoConsent}
           estimate={photoEstimate}
+          feedback={photoFeedback}
           history={photoHistory}
           foodIds={photoFoodIds}
           onAmountChange={(itemId, amount) => setPhotoAmounts((current) => ({ ...current, [itemId]: amount }))}
@@ -568,6 +766,7 @@ export function NutritionTrackingSection() {
           onConfirm={() => void confirmPhoto()}
           onConsentChange={setPhotoConsent}
           onDeleteItem={(item) => void removePhotoItem(item)}
+          onFeedbackAction={handlePhotoFeedbackAction}
           onPickCamera={() => void choosePhoto("camera")}
           onPickGallery={() => void choosePhoto("gallery")}
           onCorrectItem={(item) => void correctPhotoItem(item)}
@@ -864,6 +1063,7 @@ function FoodPhotoCard({
   catalogueFoods,
   consent,
   estimate,
+  feedback,
   history,
   foodIds,
   onAmountChange,
@@ -872,6 +1072,7 @@ function FoodPhotoCard({
   onConfirm,
   onConsentChange,
   onDeleteItem,
+  onFeedbackAction,
   onPickCamera,
   onPickGallery,
   onCorrectItem,
@@ -885,6 +1086,7 @@ function FoodPhotoCard({
   readonly catalogueFoods: readonly FoodCatalogueItem[];
   readonly consent: boolean;
   readonly estimate: NutritionFoodPhotoEstimate | null;
+  readonly feedback: PhotoAnalysisFeedback | null;
   readonly history: readonly NutritionFoodPhotoEstimate[];
   readonly foodIds: Readonly<Record<string, string>>;
   readonly onAmountChange: (itemId: string, value: string) => void;
@@ -893,6 +1095,7 @@ function FoodPhotoCard({
   readonly onConfirm: () => void;
   readonly onConsentChange: (value: boolean) => void;
   readonly onDeleteItem: (item: PhotoItem) => void;
+  readonly onFeedbackAction: (action: PhotoAnalysisFeedbackAction) => void;
   readonly onPickCamera: () => void;
   readonly onPickGallery: () => void;
   readonly onCorrectItem: (item: PhotoItem) => void;
@@ -955,6 +1158,15 @@ function FoodPhotoCard({
         <PhotoSourceButton disabled={uploading || !consent || !canAnalyze} icon="foodLog" label="انتخاب از گالری" onPress={onPickGallery} />
       </View>
 
+      {feedback !== null ? (
+        <PhotoAnalysisFeedbackNotice
+          actionDisabled={uploading || actionBusy}
+          feedback={feedback}
+          onAction={onFeedbackAction}
+          testID="nutrition-photo-feedback-notice"
+        />
+      ) : null}
+
       {history.length > 0 ? (
         <View style={styles.photoHistory} testID="nutrition-photo-history">
           <View style={[styles.photoHistoryHeader, RTL_ROW]}>
@@ -983,12 +1195,28 @@ function FoodPhotoCard({
       ) : null}
 
       {estimate !== null && presentation !== null && !isPhotoEstimateResult(estimate) ? (
-        <Notice
-          compact
-          message={presentation.message}
-          title={presentation.title}
-          variant={estimate.status === "failed" ? "danger" : estimate.status === "expired" || estimate.status === "deleted" ? "warning" : "info"}
-        />
+        estimate.status === "failed" || estimate.status === "expired" ? (
+          <PhotoAnalysisFeedbackNotice
+            actionDisabled={uploading || actionBusy}
+            feedback={resolvePhotoAnalysisFeedback({
+              flow: "food_photo",
+              locale: "fa",
+              platform: "mobile",
+              serverStatus: estimate.status,
+              serverErrorCode: estimate.error_code,
+              preservePhotoAvailable: false,
+            })}
+            onAction={onFeedbackAction}
+            testID="nutrition-photo-estimate-failed-notice"
+          />
+        ) : (
+          <Notice
+            compact
+            message={presentation.message}
+            title={presentation.title}
+            variant={estimate.status === "deleted" ? "warning" : "info"}
+          />
+        )
       ) : null}
 
       {estimate !== null && presentation !== null && isPhotoEstimateResult(estimate) ? (

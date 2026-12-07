@@ -91,6 +91,7 @@ async function throwForError(response: Response): Promise<never> {
   }
   throw parseApiErrorPayload(response.status, payload, {
     requestId: response.headers.get(CORRELATION_ID_HEADER),
+    retryAfterHeader: response.headers.get("Retry-After"),
   });
 }
 

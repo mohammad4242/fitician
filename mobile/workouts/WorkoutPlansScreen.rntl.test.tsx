@@ -1,6 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { afterEach, beforeEach, expect, jest, test } from "@jest/globals";
-import { workoutExecutionGuidance, formatPersianDateWithWeekday, formatTehranDateTime, type BinaryDownload } from "@fitician/core";
+import {
+  ApiError,
+  TransportError,
+  workoutExecutionGuidance,
+  formatPersianDateWithWeekday,
+  formatTehranDateTime,
+  type BinaryDownload,
+} from "@fitician/core";
+import {
+  GENERATION_FAILURE_STAGE_COPY,
+  WORKOUT_GENERATION_COMPLETE_COPY,
+  WORKOUT_GENERATION_STAGE_COPY,
+} from "@fitician/core/workouts";
 import { Alert, Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import type { TimelineWorkout, TimelineWorkoutSession } from "@fitician/core/program-timeline";
@@ -192,13 +204,13 @@ function makeCurrentCycle() {
   };
 }
 
-function renderWorkoutPlans() {
+function renderWorkoutPlans(generationStepDelayScale = 0) {
   return render(
     <SafeAreaProvider initialMetrics={{
       frame: { height: 800, width: 390, x: 0, y: 0 },
       insets: { bottom: 0, left: 0, right: 0, top: 0 },
     }}>
-      <WorkoutPlansScreen />
+      <WorkoutPlansScreen generationStepDelayScale={generationStepDelayScale} />
     </SafeAreaProvider>,
   );
 }
@@ -1002,7 +1014,8 @@ test("shows the generated pending replacement immediately instead of the old act
   expect(mockMutate).toHaveBeenCalledTimes(1);
   expect(generate).toHaveBeenCalledTimes(1);
   await waitFor(() => expect(screen.getByTestId("workout-plan-overview-pending-plan")).toBeTruthy());
-  expect(screen.getByText("اینترنت بین‌الملل در دسترس نیست")).toBeTruthy();
+  expect(await screen.findByText("اینترنت بین‌الملل در دسترس نیست")).toBeTruthy();
+  await waitFor(() => expect(connectivityPoll).toBeDefined());
   await act(async () => { connectivityPoll?.(); await Promise.resolve(); });
   expect(screen.getByText("اینترنت بین‌الملل در دسترس نیست")).toBeTruthy();
   await act(async () => { connectivityPoll?.(); await Promise.resolve(); });
@@ -1506,4 +1519,188 @@ test("opens the training sheet from a locked workout day and keeps the current s
   fireEvent.press(screen.getByRole("button", { name: "بستن" }));
   expect(screen.queryByRole("header", { name: "بسته‌ای که به هدفت می‌خوره رو انتخاب کن" })).toBeNull();
   expect(mockPush).not.toHaveBeenCalled();
+});
+
+test("fills the workout progress ring smoothly to 100% after response before showing plan or error", async () => {
+  jest.useFakeTimers();
+  try {
+    let resolveGeneration!: (value: unknown) => void;
+    let rejectGeneration!: (error: unknown) => void;
+    const generate = jest.fn()
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        resolveGeneration = resolve;
+      }))
+      .mockImplementationOnce(() => new Promise((_resolve, reject) => {
+        rejectGeneration = reject;
+      }));
+    const generatedPlan = makePlan("active", [], "generated-workout-1");
+    mockCreateWorkoutPlanApi.mockReturnValue({
+      deletePlan: mockDeletePlan,
+      downloadPdf: mockDownloadPdf,
+      generate,
+      get: jest.fn(),
+      getActive: resolved(null),
+      getHistory: resolved([]),
+    } as never);
+    executeMutation = true;
+
+    renderWorkoutPlans(1);
+    const buildButton = screen.getByRole("button", { name: "ساخت برنامه تمرینی" });
+    act(() => {
+      fireEvent.press(buildButton);
+      fireEvent.press(buildButton);
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("workout-generation-card")).toBeTruthy();
+    expect(screen.getByTestId("workout-generation-percent").props.children).toBe("۰٪");
+    expect(screen.getByTestId("workout-generation-stage").props.children).toBe(
+      WORKOUT_GENERATION_STAGE_COPY[0]!.fa,
+    );
+
+    for (let step = 0; step < 20; step += 1) {
+      act(() => {
+        jest.advanceTimersByTime(144);
+      });
+    }
+    expect(screen.getByTestId("workout-generation-percent").props.children).toBe("۲۰٪");
+    expect(screen.getByTestId("workout-generation-stage").props.children).toBe(
+      WORKOUT_GENERATION_STAGE_COPY[1]!.fa,
+    );
+
+    await act(async () => {
+      resolveGeneration({ plan: generatedPlan, reused: false });
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("workout-plan-overview-generated-workout-1")).toBeNull();
+    for (let step = 0; step < 80; step += 1) {
+      act(() => {
+        jest.advanceTimersByTime(18);
+      });
+    }
+
+    expect(screen.getByTestId("workout-generation-percent").props.children).toBe("۱۰۰٪");
+    expect(screen.getByTestId("workout-generation-stage").props.children).toBe(
+      WORKOUT_GENERATION_COMPLETE_COPY.fa,
+    );
+    expect(screen.queryByTestId("workout-plan-overview-generated-workout-1")).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(700);
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId("workout-plan-overview-generated-workout-1")).toBeTruthy();
+    expect(screen.queryByTestId("workout-generation-card")).toBeNull();
+
+    fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+    expect(screen.getByTestId("workout-generation-card")).toBeTruthy();
+    expect(screen.getByTestId("workout-generation-percent").props.children).toBe("۰٪");
+
+    for (let step = 0; step < 10; step += 1) {
+      act(() => {
+        jest.advanceTimersByTime(144);
+      });
+    }
+
+    await act(async () => {
+      rejectGeneration(new Error("network failed"));
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByText("ارتباط با سرویس برقرار نشد. دوباره تلاش کنید.")).toBeNull();
+    for (let step = 0; step < 90; step += 1) {
+      act(() => {
+        jest.advanceTimersByTime(18);
+      });
+    }
+
+    expect(screen.getByTestId("workout-generation-percent").props.children).toBe("۱۰۰٪");
+    expect(screen.getByTestId("workout-generation-stage").props.children).toBe(
+      GENERATION_FAILURE_STAGE_COPY.fa,
+    );
+    expect(screen.queryByText(WORKOUT_GENERATION_COMPLETE_COPY.fa)).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(400);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("workout-generation-card")).toBeNull();
+    expect(screen.getByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeTruthy();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("maps workout generation equipment, safety, 409 inputs changed/in_progress, 429 cooldown/quota, unrelated 403, and timeout on Android", async () => {
+  const push = jest.fn();
+  mockUseRouter.mockReturnValue({ push, replace: jest.fn() } as never);
+  const active = makePlan("active", [makePlanExercise("row-1", makeExercise("ex-1", "اسکوات", "Squat"), [])], "active-1");
+  mockActivePlan = active;
+  mockHistory = [makeHistoryVersion(active.id, "active")];
+
+  const generate = jest.fn<() => Promise<unknown>>()
+    .mockRejectedValueOnce(new ApiError(422, "equipment", null, "NO_AVAILABLE_EQUIPMENT_MATCH", { requestId: "mob-eq-1" }))
+    .mockRejectedValueOnce(new ApiError(422, "safety", null, "PROGRAM_REJECTED_SAFETY_STATUS", { requestId: "mob-saf-1" }))
+    .mockRejectedValueOnce(new ApiError(409, "changed", null, "WORKOUT_GENERATION_INPUTS_CHANGED", { requestId: "mob-409-1" }))
+    .mockResolvedValueOnce({ plan: active, reused: false })
+    .mockRejectedValueOnce(new ApiError(409, "busy", null, "WORKOUT_GENERATION_IN_PROGRESS", { requestId: "mob-409-2" }))
+    .mockRejectedValueOnce(new ApiError(429, "cooldown", null, "WORKOUT_GENERATION_COOLDOWN", { meta: { retry_after_seconds: 120 } }))
+    .mockRejectedValueOnce(new ApiError(403, "origin", null, "TRUSTED_ORIGIN_REQUIRED"))
+    .mockRejectedValueOnce(new TransportError("timeout", "mob-timeout-1"));
+
+  mockCreateWorkoutPlanApi.mockReturnValue({
+    deletePlan: mockDeletePlan,
+    downloadPdf: mockDownloadPdf,
+    generate,
+    get: jest.fn(),
+    getActive: resolved(active),
+    getHistory: resolved(mockHistory),
+  } as never);
+  executeMutation = true;
+
+  renderWorkoutPlans();
+
+  // 1) Equipment -> routes to /member/profile?section=training
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("با تجهیزاتی که ثبت کردی، حرکت ایمنِ کافی پیدا نکردم.")).toBeTruthy();
+  expect(screen.getByTestId("workout-generation-tracking-id")).toHaveTextContent(/mob-eq-1/);
+  expect(screen.getByText("اسکوات")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "بررسی تجهیزات" }));
+  expect(push).toHaveBeenCalledWith({ pathname: "/member/profile", params: { section: "training" } });
+
+  // 2) Safety -> no retry button
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("با شرایطی که ثبت کردی، ساخت خودکار برنامهٔ تمرینی ایمن نیست.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).toBeNull();
+
+  // 3) 409 inputs changed -> rebuild reloads profile and sends fresh POST
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("اطلاعات لازم برای ساخت وسط کار عوض شد. با اطلاعات جدید دوباره بساز.")).toBeTruthy();
+  fireEvent.press(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+  await waitFor(() => expect(generate).toHaveBeenCalledTimes(4));
+
+  // 4) 409 WORKOUT_GENERATION_IN_PROGRESS -> no retry button
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("برنامه‌ات هنوز داره ساخته می‌شه")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).toBeNull();
+
+  // 5) 429 Cooldown -> displays wait seconds & disables rebuild while cooldown shown
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("به‌تازگی یه برنامه ساختی. کمی صبر کن و دوباره امتحان کن.")).toBeTruthy();
+  expect(await screen.findByText(/حدود ۲ دقیقه دیگه می‌تونی دوباره بسازی/)).toBeTruthy();
+
+  // Unrelated 403 & timeout checks on a fresh mount
+  screen.unmount();
+  renderWorkoutPlans();
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).toBeNull();
+
+  fireEvent.press(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeTruthy();
+  expect(screen.getByTestId("workout-generation-tracking-id")).toHaveTextContent(/mob-timeout-1/);
+  expect(generate).toHaveBeenCalledTimes(8);
 });

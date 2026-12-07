@@ -1,17 +1,23 @@
-import { act, render, screen, waitFor, within } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import i18n from "../../i18n";
 import { ApiError } from "../../shared/apiClient";
 import {
+  TransportError,
   workoutExecutionGuidance,
   formatPersianDate,
   formatPersianDateWithWeekday,
   formatTehranDateTimeForLocale,
 } from "@fitician/core";
 import { resolvedIanaTimeZone } from "@fitician/core/local-date";
+import {
+  GENERATION_FAILURE_STAGE_COPY,
+  WORKOUT_GENERATION_COMPLETE_COPY,
+  WORKOUT_GENERATION_STAGE_COPY,
+} from "@fitician/core/workouts";
 import type { WorkoutPlan } from "./types";
 import type { WorkoutReviewMemberDetail } from "../workoutReviews/types";
 
@@ -697,7 +703,7 @@ it("renders the pending plan returned by generation with its review warning", as
   });
   const user = userEvent.setup();
 
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
 
@@ -728,7 +734,7 @@ it("clears the workout fallback notice after connectivity recovers", async () =>
     .mockResolvedValueOnce({ network_unavailable: false, error_code: null });
   const user = userEvent.setup();
 
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
   await user.click(await screen.findByRole("button", { name: "به‌روزرسانی برنامه" }));
   expect(await screen.findByText("اینترنت بین‌الملل در دسترس نیست")).toBeInTheDocument();
 
@@ -766,7 +772,7 @@ it("keeps the active plan visible while a generated proposal awaits approval", a
   api.generateWorkoutPlan.mockResolvedValue({ plan: replacementPlan, reused: false });
   const user = userEvent.setup();
 
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   const schedule = await screen.findByRole("list", { name: "روزهای تمرین تو" });
   expect(schedule).toHaveTextContent("پرس سینه دمبل");
@@ -1091,7 +1097,7 @@ it("keeps a failed deletion visible and exposes a retryable error", async () => 
 it("shows no execution guide when no plan exists", async () => {
   api.getActiveWorkoutPlan.mockResolvedValue(null);
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   expect(await screen.findByRole("heading", { name: "برنامه تمرینی من" })).toHaveClass("fitician-display");
   expect(screen.queryByText("راهنمای اجرای برنامه")).not.toBeInTheDocument();
@@ -1113,7 +1119,7 @@ it("opens training offers over the saved preview and restores the trigger on clo
     return { plan: preview, reused: false };
   });
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
   expect(api.generateWorkoutPlan).toHaveBeenCalledOnce();
@@ -1277,18 +1283,18 @@ it("explains the generation cooldown instead of showing a generic failure", asyn
     new ApiError(429, "Workout plan generation is cooling down", null, "WORKOUT_GENERATION_COOLDOWN"),
   );
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await screen.findByRole("button", { name: "ساخت برنامه" });
   await user.click(screen.getByRole("button", { name: "ساخت برنامه" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "به‌تازگی یه برنامه ساختی. کمی بعد دوباره امتحان کن.",
+    "به‌تازگی یه برنامه ساختی. کمی صبر کن و دوباره امتحان کن.",
   );
   expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
 });
 
-it("presents a known generation error through the shared resolver", async () => {
+it("presents WORKOUT_GENERATION_IN_PROGRESS distinctly without retry", async () => {
   api.getActiveWorkoutPlan.mockResolvedValue(null);
   api.generateWorkoutPlan.mockRejectedValue(new ApiError(
     409,
@@ -1297,41 +1303,47 @@ it("presents a known generation error through the shared resolver", async () => 
     "WORKOUT_GENERATION_IN_PROGRESS",
   ));
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
 
   const alert = await screen.findByRole("alert");
-  expect(alert).toHaveTextContent("داریم برنامه تمرینی‌ات رو می‌سازیم");
+  expect(alert).toHaveTextContent("برنامه‌ات هنوز داره ساخته می‌شه");
   expect(alert).not.toHaveTextContent(/private generation detail/i);
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
 });
 
 it.each([
   [
     "BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED",
-    "برنامه تمرین فقط با وزن بدن در حال حاضر برای سطح ماه اول و مبتدی ارائه می‌شود.",
+    "برنامهٔ فقط با وزن بدن الان برای سطح ماه اول و مبتدی آماده‌ست.",
+    "بررسی اطلاعات تمرین",
   ],
   [
     "BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED",
-    "برنامه تمرین با وزن بدن در حال حاضر برای ۲، ۳ یا ۴ روز در هفته طراحی شده است.",
+    "این تعداد روز با تنظیمات تمرینت جور درنیومد.",
+    "بررسی روزهای تمرین",
   ],
   [
     "BODYWEIGHT_PULL_UP_BAR_REQUIRED",
-    "برای اجرای کامل برنامه و تمرین عضلات پشت و زیربغل، به میله بارفیکس نیاز داری. میله رو به فهرست تجهیزاتی که داری اضافه کن.",
+    "برای این برنامه به میلهٔ بارفیکس نیاز داری. اگه داری، به تجهیزاتت اضافه‌اش کن.",
+    "بررسی تجهیزات",
   ],
   [
     "BODYWEIGHT_TEMPLATE_EXERCISE_UNAVAILABLE",
-    "با محدودیت‌های فعلی‌ات، یکی از حرکت‌های برنامه قابل اجرا یا ایمن نیست. تجهیزات و محدودیت‌های تمرینی‌ات رو بررسی کن.",
+    "با تجهیزاتی که ثبت کردی، حرکت ایمنِ کافی پیدا نکردم.",
+    "بررسی تجهیزات",
   ],
-])("maps %s to a dedicated bodyweight message", async (code, message) => {
+])("maps %s to a dedicated bodyweight message and action", async (code, message, actionLabel) => {
   api.getActiveWorkoutPlan.mockResolvedValue(null);
   api.generateWorkoutPlan.mockRejectedValue(new ApiError(422, "bodyweight failure", null, code));
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(message);
+  expect(screen.getByRole("button", { name: actionLabel })).toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
 });
 
@@ -1598,7 +1610,7 @@ it("keeps a plan visible during regeneration and announces a reused plan", async
     }),
   );
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await screen.findByText("پرس سینه دمبل");
   await user.click(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
@@ -1619,16 +1631,17 @@ it("keeps the active plan visible and offers retry when generation fails", async
   ));
   api.generateWorkoutPlan.mockResolvedValueOnce({ plan, reused: false });
   const user = userEvent.setup();
-  render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await screen.findByText("پرس سینه دمبل");
   await user.click(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
 
   expect(await screen.findByRole("alert")).toHaveTextContent(
-    "این بار برنامه‌ات ساخته نشد. دوباره امتحان کن.",
+    "این بار نتونستم برنامه‌ات رو بسازم.",
   );
+  expect(screen.getByText("این بار برنامهٔ جدید ساخته نشد. برنامهٔ فعلی‌ات سر جاشه.")).toBeInTheDocument();
   expect(screen.getByText("پرس سینه دمبل")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "دوباره تلاش کنید" }));
+  await user.click(screen.getByRole("button", { name: "تلاش دوباره" }));
 
   expect(api.generateWorkoutPlan).toHaveBeenCalledTimes(2);
 });
@@ -1696,7 +1709,7 @@ it.each([
     pathname: "/workout-plan",
     search: `?planId=${plan.id}`,
     state: { planReturn: { userId: "member-1", verified, scrollY: 0, intent: { product: "training", reason, operationId, planId: plan.id, day: 2 } } },
-  }]}><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+  }]}><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
 
   await screen.findByRole("region", { name: "خلاصه برنامه" });
   if (createsVersion) {
@@ -1705,4 +1718,239 @@ it.each([
   } else {
     expect(api.generateWorkoutPlan).not.toHaveBeenCalled();
   }
+});
+
+it("fills the workout progress ring smoothly from normal speed to 100% after response before showing success or failure", async () => {
+  vi.useFakeTimers();
+  try {
+    let resolveGeneration!: (value: { plan: WorkoutPlan; reused: boolean }) => void;
+    api.generateWorkoutPlan.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveGeneration = resolve;
+    }));
+    api.getActiveWorkoutPlan
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(plan);
+
+    render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    const buildBtn = screen.getByRole("button", { name: "ساخت برنامه" });
+
+    fireEvent.click(buildBtn);
+    fireEvent.click(buildBtn);
+    expect(api.generateWorkoutPlan).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("workout-generation-card")).toHaveClass("is-generating");
+    expect(screen.getByTestId("workout-generation-percent")).toHaveTextContent("۰٪");
+
+    for (let step = 0; step < 20; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(144);
+      });
+    }
+    expect(screen.getByTestId("workout-generation-percent")).toHaveTextContent("۲۰٪");
+    expect(screen.getByTestId("workout-generation-stage")).toHaveTextContent(
+      WORKOUT_GENERATION_STAGE_COPY[1]!.fa,
+    );
+
+    await act(async () => {
+      resolveGeneration({ plan, reused: false });
+      await Promise.resolve();
+    });
+
+    // Response arrived early, so plan stays hidden while ring smoothly fills through remaining stages to 100%.
+    expect(screen.queryByText("پرس سینه دمبل")).not.toBeInTheDocument();
+    expect(screen.getByTestId("workout-generation-card")).toHaveClass("is-generating");
+
+    for (let step = 0; step < 80; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(18);
+      });
+    }
+
+    expect(screen.getByTestId("workout-generation-card")).toHaveClass("is-success");
+    expect(screen.getByTestId("workout-generation-percent")).toHaveTextContent("۱۰۰٪");
+    expect(screen.getByTestId("workout-generation-stage")).toHaveTextContent(
+      WORKOUT_GENERATION_COMPLETE_COPY.fa,
+    );
+    expect(screen.queryByText("پرس سینه دمبل")).not.toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(700);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("workout-generation-card")).not.toBeInTheDocument();
+    expect(screen.getByText("پرس سینه دمبل")).toBeInTheDocument();
+
+    let rejectRebuild!: (cause: unknown) => void;
+    api.generateWorkoutPlan.mockImplementationOnce(() => new Promise((_resolve, reject) => {
+      rejectRebuild = reject;
+    }));
+
+    fireEvent.click(screen.getByRole("button", { name: "به‌روزرسانی برنامه" }));
+    expect(screen.getByTestId("workout-generation-percent")).toHaveTextContent("۰٪");
+
+    for (let step = 0; step < 10; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(144);
+      });
+    }
+
+    await act(async () => {
+      rejectRebuild(new ApiError(503, "failed", null, "WORKOUT_GENERATION_FAILED"));
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    for (let step = 0; step < 90; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(18);
+      });
+    }
+
+    expect(screen.getByTestId("workout-generation-card")).toHaveClass("is-error");
+    expect(screen.getByTestId("workout-generation-percent")).toHaveTextContent("۱۰۰٪");
+    expect(screen.getByTestId("workout-generation-stage")).toHaveTextContent(
+      GENERATION_FAILURE_STAGE_COPY.fa,
+    );
+    expect(screen.queryByText(WORKOUT_GENERATION_COMPLETE_COPY.fa)).not.toBeInTheDocument();
+
+    await act(async () => {
+      vi.advanceTimersByTime(400);
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByTestId("workout-generation-card")).not.toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("این بار نتونستم برنامه‌ات رو بسازم.");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("handles equipment/duration failures, preserves warnings on success, and routes to real training profile", async () => {
+  function RouteCapture() {
+    const location = useLocation();
+    return <p data-testid="workout-route-capture">{`${location.pathname}${location.search}`}</p>;
+  }
+
+  api.getActiveWorkoutPlan.mockResolvedValue(null);
+  api.generateWorkoutPlan
+    .mockRejectedValueOnce(new ApiError(
+      422,
+      "constraint overflow",
+      null,
+      "UNSATISFIED_CONSTRAINT",
+      { meta: { reason_codes: ["SESSION_DURATION_EXCEEDED"] }, requestId: "req-dur-1" },
+    ))
+    .mockImplementationOnce(async () => {
+      const withWarnings = {
+        ...plan,
+        warnings: ["SESSION_DURATION_EXTENDED_TO_PRESERVE_CORE", "SESSION_DURATION_UNDER_TARGET"],
+      };
+      api.getActiveWorkoutPlan.mockResolvedValue(withWarnings);
+      return { plan: withWarnings, reused: false };
+    });
+
+  const user = userEvent.setup();
+  const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+  const firstView = render(
+    <MemoryRouter initialEntries={["/workout-plan"]}>
+      <Routes>
+        <Route path="/workout-plan" element={<WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} />} />
+        <Route path="/profile" element={<RouteCapture />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
+  expect(await screen.findByText("نتونستم یه برنامهٔ ایمن توی زمانی که انتخاب کردی جا بدم.")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "کپی req-dur-1" }));
+  expect(writeText).toHaveBeenCalledWith("req-dur-1");
+  expect(await screen.findByText("کپی شد")).toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "بررسی زمان جلسه" }));
+  expect(await screen.findByTestId("workout-route-capture")).toHaveTextContent("/profile?section=training");
+  firstView.unmount();
+
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
+  await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
+  expect(await screen.findByText("پرس سینه دمبل")).toBeInTheDocument();
+  expect(screen.getByText("برای حفظ اثربخشی برنامه، لطفاً زمان تمرین خود را کمی افزایش دهید.")).toBeInTheDocument();
+  expect(document.querySelector(".workout-generation-notice")).toBeNull();
+});
+
+it("handles safety rejection, pending coach review as info, 409 inputs changed vs in_progress, 429 quota vs cooldown, unrelated 403, and timeout without second POST", async () => {
+  api.getActiveWorkoutPlan.mockResolvedValue(null);
+  const pendingReviewPlan: WorkoutPlan = {
+    ...plan,
+    id: "wp-pending-1",
+    status: "pending_review",
+    activated_at: null,
+    coach_review: {
+      state: "pending_coach_review",
+      coach_display_name: null,
+      coach_note: null,
+      approved_at: null,
+    },
+  };
+  api.generateWorkoutPlan
+    .mockRejectedValueOnce(new ApiError(422, "safety", null, "PROGRAM_REJECTED_SAFETY_STATUS", { requestId: "req-saf-1" }))
+    .mockRejectedValueOnce(new ApiError(409, "inputs changed", null, "WORKOUT_GENERATION_INPUTS_CHANGED", { requestId: "req-chg-1" }))
+    .mockImplementationOnce(async () => {
+      api.getWorkoutPlanHistory.mockResolvedValue([
+        {
+          id: pendingReviewPlan.id,
+          status: "pending_review",
+          created_at: "2026-08-01T12:00:00Z",
+          activated_at: null,
+          is_active: false,
+          coach_review: {
+      state: "pending_coach_review",
+      coach_display_name: null,
+      coach_note: null,
+      approved_at: null,
+    },
+        },
+      ]);
+      api.getWorkoutPlan.mockResolvedValue(pendingReviewPlan);
+      return { plan: pendingReviewPlan, reused: false };
+    })
+    .mockRejectedValueOnce(new ApiError(429, "quota", null, "ENTITLEMENT_QUOTA_EXCEEDED", { meta: { reset_at: "2026-09-14T12:00:00Z" } }))
+    .mockRejectedValueOnce(new ApiError(403, "origin blocked", null, "TRUSTED_ORIGIN_REQUIRED"))
+    .mockRejectedValueOnce(new TransportError("timeout", "req-wk-timeout"));
+
+  const user = userEvent.setup();
+  render(<MemoryRouter><WorkoutPlanPage generationStepDelayScale={0} planDurationWeeks={4} /></MemoryRouter>);
+
+  await user.click(await screen.findByRole("button", { name: "ساخت برنامه" }));
+  expect(await screen.findByText("با شرایطی که ثبت کردی، ساخت خودکار برنامهٔ تمرینی ایمن نیست.")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "بررسی محدودیت‌ها و ایمنی" })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "تلاش دوباره" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await user.click(screen.getByRole("button", { name: "ساخت برنامه" }));
+  expect(await screen.findByText("اطلاعات لازم برای ساخت وسط کار عوض شد. با اطلاعات جدید دوباره بساز.")).toBeInTheDocument();
+  const profileCallsBefore = profileApi.getProfile.mock.calls.length;
+  await user.click(screen.getByRole("button", { name: "ساخت با اطلاعات جدید" }));
+  expect(await screen.findByText("برنامه‌ات ساخته شد و الان در انتظار بررسی مربی هست.")).toBeInTheDocument();
+  expect(profileApi.getProfile.mock.calls.length).toBeGreaterThan(profileCallsBefore);
+
+  await user.click(await screen.findByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("سهم ساخت برنامهٔ تمرینی برای این دوره پر شده.")).toBeInTheDocument();
+  expect(screen.getByText(/زمان بازنشانی سهمیه:/)).toBeInTheDocument();
+
+  await user.click(await screen.findByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("این بار نتونستم برنامه‌ات رو بسازم.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "دیدن پلن‌ها" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+  await user.click(await screen.findByRole("button", { name: "به‌روزرسانی برنامه" }));
+  expect(await screen.findByText("هنوز نتیجهٔ ساخت رو نگرفتیم.")).toBeInTheDocument();
+  expect(screen.getByTestId("workout-generation-tracking-id")).toHaveTextContent("req-wk-timeout");
+  expect(screen.getByText("پرس سینه دمبل")).toBeInTheDocument();
+  expect(api.generateWorkoutPlan).toHaveBeenCalledTimes(6);
 });

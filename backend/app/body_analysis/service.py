@@ -73,6 +73,10 @@ class BodyAnalysisStateError(ValueError):
     pass
 
 
+class BodyAnalysisRetryLimitError(BodyAnalysisStateError):
+    pass
+
+
 class BodyAnalysisInputError(ValueError):
     pass
 
@@ -586,7 +590,7 @@ class BodyAnalysisService:
             or 0
         )
         if attempts >= config.retry_limit + 1:
-            raise BodyAnalysisStateError("analysis retry limit reached")
+            raise BodyAnalysisRetryLimitError("analysis retry limit reached")
 
     def _create_analysis(
         self,

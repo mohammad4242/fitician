@@ -219,3 +219,28 @@ test.each([
 
   expect(await screen.findByText(expectedMessage)).toBeTruthy();
 });
+
+test("shows body-out-of-frame and provider-503 feedback cleanly on failed mobile analysis", async () => {
+  mockCreateBodyPhotoApi.mockReturnValue({
+    getSession: jest.fn<() => Promise<BodyPhotoSession>>().mockResolvedValue(session),
+    getAnalysis: jest.fn<() => Promise<BodyAnalysis | null>>().mockResolvedValue({
+      ...analysis,
+      status: "failed",
+      provider: "openrouter",
+      error_code: "provider_unavailable",
+      photo_validation: {
+        accepted: false,
+        confidence: 0.9,
+        issues: [{ view: "front", reasons: ["full_body_not_visible"] }],
+      },
+      normalized_result: null,
+      experience_result: null,
+    } as BodyAnalysis),
+    getComparison: jest.fn<() => Promise<BodyProgressComparison | null>>().mockResolvedValue(null),
+    getTimeline: jest.fn<() => Promise<BodyProgressTimelineResponse>>().mockResolvedValue({ schema_version: "1.0", items: [] }),
+  } as never);
+
+  renderResult();
+
+  expect(await screen.findByText("بدنت کامل توی کادر نیست 📷 یه قدم عقب‌تر برو و دوباره عکس بگیر.")).toBeTruthy();
+});

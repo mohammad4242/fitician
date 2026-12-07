@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Image, StyleSheet, Text, View } from "react-native";
 
-import { formatTehranDateTime, resolveAppError } from "@fitician/core";
+import {
+  formatTehranDateTime,
+  resolveAppError,
+  resolvePhotoAnalysisFeedback,
+  type PhotoAnalysisFeedbackAction,
+} from "@fitician/core";
 import type {
   BodyAnalysis,
   BodyPhoto,
@@ -12,6 +17,7 @@ import type {
 } from "@fitician/core/body-photos";
 
 import { useMobileAuth } from "../auth/MobileAuthProvider";
+import { connectivityMonitor, type ConnectivityStatus } from "../platform/connectivity";
 import {
   Button,
   Card,
@@ -23,11 +29,12 @@ import {
   Skeleton,
 } from "../ui/components";
 import { Screen } from "../ui/layout";
+import { PhotoAnalysisFeedbackNotice } from "../ui/PhotoAnalysisFeedbackNotice";
 import { fiticianTokens } from "../ui/tokens";
 import { createBodyPhotoApi } from "./bodyPhotoApi";
 import { BodyAnalysisExperienceTabs } from "./BodyAnalysisExperienceTabs";
 import { bodyAnalysisCopy, bodyPhotoCopy } from "./bodyAnalysisCopy";
-import { bodyAnalysisProviderErrorMessage, bodyAreaLabel } from "./bodyAnalysisPresentation";
+import { bodyAreaLabel } from "./bodyAnalysisPresentation";
 import {
   createPrivateBodyPhotoClient,
   loadPrivateBodyPhotoUris,
@@ -43,6 +50,7 @@ const activeAnalysisStates = new Set<BodyAnalysis["status"]>([
 export function BodyAnalysisResultScreen() {
   const auth = useMobileAuth();
   const router = useRouter();
+  const connectivityStatus = useConnectivityStatus();
   const params = useLocalSearchParams<{ sessionId?: string | string[] }>();
   const sessionId = firstParam(params.sessionId);
   const userId = auth.user?.id ?? null;
@@ -62,6 +70,9 @@ export function BodyAnalysisResultScreen() {
   const [failed, setFailed] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionCause, setActionCause] = useState<unknown | null>(null);
+  const [pollCause, setPollCause] = useState<unknown | null>(null);
+  const actionLockRef = useRef(false);
 
   const load = useCallback(async () => {
     if (sessionId === undefined || sessionId.trim().length === 0) {
@@ -71,6 +82,9 @@ export function BodyAnalysisResultScreen() {
     }
     setLoading(true);
     setFailed(false);
+    setActionError(null);
+    setActionCause(null);
+    setPollCause(null);
     try {
       const [loadedSession, loadedAnalysis, loadedTimeline] = await Promise.all([
         api.getSession(sessionId),
@@ -82,6 +96,7 @@ export function BodyAnalysisResultScreen() {
         try {
           effectiveAnalysis = await api.startAnalysis(sessionId, true);
         } catch (startError) {
+          setActionCause(startError);
           setActionError(bodyAnalysisLoadErrorMessage(startError));
         }
       }
@@ -97,6 +112,7 @@ export function BodyAnalysisResultScreen() {
       }
     } catch (error) {
       setFailed(true);
+      setActionCause(error);
       setActionError(bodyAnalysisLoadErrorMessage(error));
     } finally {
       setLoading(false);
@@ -115,9 +131,14 @@ export function BodyAnalysisResultScreen() {
     const timer = setTimeout(() => {
       void api.getAnalysis(sessionId)
         .then((next) => {
-          if (active && next !== null) setAnalysis(next);
+          if (active) {
+            setPollCause(null);
+            if (next !== null) setAnalysis(next);
+          }
         })
-        .catch(() => undefined);
+        .catch((cause) => {
+          if (active) setPollCause(cause);
+        });
     }, 3000);
     return () => {
       active = false;
@@ -125,19 +146,70 @@ export function BodyAnalysisResultScreen() {
     };
   }, [analysis, api, sessionId]);
 
+  const checkStatusOnly = useCallback(async () => {
+    if (sessionId === undefined || actionBusy || actionLockRef.current) return;
+    actionLockRef.current = true;
+    setActionBusy(true);
+    try {
+      const next = await api.getAnalysis(sessionId);
+      setPollCause(null);
+      setActionCause(null);
+      setActionError(null);
+      if (next !== null) setAnalysis(next);
+    } catch (error) {
+      setPollCause(error);
+    } finally {
+      actionLockRef.current = false;
+      setActionBusy(false);
+    }
+  }, [actionBusy, api, sessionId]);
+
   async function retry() {
-    if (sessionId === undefined || actionBusy) return;
+    if (sessionId === undefined || actionBusy || actionLockRef.current) return;
+    const offlineNow = connectivityStatus === "offline"
+      || connectivityMonitor.getSnapshot().status === "offline";
+    if (offlineNow) {
+      setActionCause({ name: "OfflineError", code: "OFFLINE", message: "offline" });
+      setActionError("انگار اینترنتت قطعه 📶 وصل که شدی، دوباره بزن.");
+      return;
+    }
+    actionLockRef.current = true;
     setActionBusy(true);
     setActionError(null);
+    setActionCause(null);
+    setPollCause(null);
     try {
       const next = analysis?.status === "failed"
         ? await api.retryAnalysis(sessionId, true)
         : await api.startAnalysis(sessionId, true);
       setAnalysis(next);
     } catch (error) {
+      setActionCause(error);
       setActionError(bodyAnalysisLoadErrorMessage(error));
     } finally {
+      actionLockRef.current = false;
       setActionBusy(false);
+    }
+  }
+
+  function handleFeedbackAction(action: PhotoAnalysisFeedbackAction) {
+    switch (action.kind) {
+      case "retry":
+        void retry();
+        break;
+      case "check_status":
+        void checkStatusOnly();
+        break;
+      case "choose_another_photo":
+        if (session !== null) {
+          router.push({
+            pathname: "/member/body-analysis-capture",
+            params: { sessionId: session.id },
+          });
+        }
+        break;
+      default:
+        break;
     }
   }
 
@@ -166,6 +238,48 @@ export function BodyAnalysisResultScreen() {
   }
 
   const failedAnalysis = analysis?.status === "failed";
+  const queuedFeedback = analysis !== null && activeAnalysisStates.has(analysis.status)
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: "fa",
+      platform: "mobile",
+      serverStatus: analysis.status,
+      serverErrorCode: analysis.error_code,
+      serverProvider: analysis.provider,
+    })
+    : null;
+  const failedFeedback = failedAnalysis && analysis !== null
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: "fa",
+      platform: "mobile",
+      serverStatus: analysis.status,
+      serverErrorCode: analysis.error_code,
+      serverProvider: analysis.provider,
+      photoValidation: analysis.photo_validation,
+    })
+    : null;
+  const pollFeedback = pollCause !== null
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: "fa",
+      platform: "mobile",
+      hasSentRequest: true,
+      canPollStatus: true,
+      error: pollCause,
+    })
+    : null;
+  const actionFeedback = actionCause !== null
+    ? resolvePhotoAnalysisFeedback({
+      flow: "body_analysis",
+      locale: "fa",
+      platform: "mobile",
+      isOffline: connectivityStatus === "offline",
+      hasSentRequest: connectivityStatus !== "offline",
+      canPollStatus: true,
+      error: actionCause,
+    })
+    : null;
   return (
     <Screen contentContainerStyle={styles.screen}>
       <View style={styles.content}>
@@ -179,25 +293,45 @@ export function BodyAnalysisResultScreen() {
           <Notice message={bodyPhotoCopy.results.notStarted} variant="info" />
         ) : activeAnalysisStates.has(analysis.status) ? (
           <Notice
-            message={bodyAnalysisProviderErrorMessage(
-              analysis.error_code,
-              `${analysisStatusLabel(analysis.status)} · ${bodyPhotoCopy.results.processingHelp}`,
-              analysis.provider,
-            )}
+            message={
+              analysis.status === "queued"
+                && (analysis.error_code === "agent_network_unavailable"
+                  || (analysis.error_code === "connection_failure" && analysis.provider.startsWith("agent_service:")))
+                && queuedFeedback !== null
+                ? queuedFeedback.message
+                : `${analysisStatusLabel(analysis.status)} · ${bodyPhotoCopy.results.processingHelp}`
+            }
             variant="info"
           />
         ) : null}
-        {failedAnalysis ? (
-          <Notice
-            message={analysisFailureMessage(analysis)}
-            variant="danger"
+        {pollFeedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            actionDisabled={actionBusy}
+            feedback={pollFeedback}
+            onAction={handleFeedbackAction}
+            testID="body-result-poll-feedback-notice"
           />
         ) : null}
-        {actionError !== null ? <Notice message={actionError} variant="danger" /> : null}
+        {failedFeedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            actionDisabled={actionBusy}
+            feedback={failedFeedback}
+            onAction={handleFeedbackAction}
+            testID="body-result-failed-feedback-notice"
+          />
+        ) : null}
+        {actionFeedback !== null ? (
+          <PhotoAnalysisFeedbackNotice
+            actionDisabled={actionBusy}
+            feedback={actionFeedback}
+            onAction={handleFeedbackAction}
+            testID="body-result-action-feedback-notice"
+          />
+        ) : actionError !== null ? <Notice message={actionError} variant="danger" /> : null}
         {analysis !== null && failedAnalysis && analysis.photo_validation !== null ? (
           <PhotoQualityCard analysis={analysis} />
         ) : null}
-        {analysis === null || failedAnalysis ? (
+        {analysis === null ? (
           <Button disabled={actionBusy} label={bodyPhotoCopy.results.retry} loading={actionBusy} onPress={() => void retry()} />
         ) : null}
         {analysis?.experience_result !== null && analysis?.experience_result !== undefined ? (
@@ -400,12 +534,10 @@ function analysisStatusLabel(status: BodyAnalysis["status"]): string {
   return bodyPhotoCopy.results.analysisStatus[status];
 }
 
-function analysisFailureMessage(analysis: BodyAnalysis): string {
-  const providerMessages: Record<string, string> = bodyPhotoCopy.results.providerErrors;
-  const fallback = providerMessages[analysis.error_code ?? ""]
-    ?? analysis.safe_error_message
-    ?? bodyPhotoCopy.results.failedSafe;
-  return bodyAnalysisProviderErrorMessage(analysis.error_code, fallback, analysis.provider);
+function useConnectivityStatus(): ConnectivityStatus {
+  const [status, setStatus] = useState<ConnectivityStatus>(connectivityMonitor.getSnapshot().status);
+  useEffect(() => connectivityMonitor.subscribe((snapshot) => setStatus(snapshot.status)), []);
+  return status;
 }
 
 function hasAnalysisResult(analysis: BodyAnalysis): boolean {

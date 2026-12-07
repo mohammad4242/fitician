@@ -1584,3 +1584,297 @@ html[dir="ltr"] .primary-button span:last-child {
 
 html.fitician-app, .fitician-app body { color: var(--fitician-ink); background-color: var(--fitician-canvas); }
 [data-fitician-theme="light"] { --petrol-800: #173d3b; --mist-100: var(--fitician-surface-subtle); --mist-50: var(--fitician-canvas); --turquoise: var(--fitician-accent-ink); --turquoise-dark: var(--fitician-accent-ink); --turquoise-light: var(--fitician-accent-ink); --saffron: var(--fitician-amber); --persimmon: var(--fitician-danger); --ink: var(--fitician-ink); --muted: var(--fitician-muted); --line: var(--fitician-line); --danger: var(--fitician-danger); }
+
+.nutrition-generation-wrap {
+  display: grid;
+  gap: 0.5rem;
+  margin-block: 0.75rem;
+}
+
+.nutrition-generation-card {
+  --generation-ring-color: var(--generation-ring-dark, var(--fitician-aqua));
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--fitician-line-strong);
+  border-radius: var(--fitician-radius-card);
+  background: var(--fitician-surface-raised);
+  text-align: center;
+}
+
+[data-fitician-theme="light"] .nutrition-generation-card {
+  --generation-ring-color: var(--generation-ring-light, var(--fitician-accent-ink));
+}
+
+.nutrition-generation-card.is-success {
+  border-color: var(--fitician-success-border, var(--fitician-success));
+  background: var(--fitician-success-surface);
+}
+
+.nutrition-generation-card.is-error {
+  border-color: var(--fitician-danger);
+  background: color-mix(in srgb, var(--fitician-danger) 10%, var(--fitician-surface-raised));
+}
+
+.nutrition-generation-card__ring-frame {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+}
+
+.nutrition-generation-card__svg {
+  display: block;
+}
+
+.nutrition-generation-card__track {
+  stroke: color-mix(in srgb, var(--fitician-ink) 10%, transparent);
+}
+
+.nutrition-generation-card__arc {
+  stroke: var(--generation-ring-color);
+  transition: stroke-dashoffset 0.18s cubic-bezier(0.22, 1, 0.36, 1), stroke 0.22s ease;
+}
+
+.nutrition-generation-card__arc.is-success {
+  stroke: var(--fitician-success);
+}
+
+.nutrition-generation-card__arc.is-error {
+  stroke: var(--fitician-danger);
+}
+
+.nutrition-generation-card__arc.is-finishing {
+  transition: stroke-dashoffset 0.08s linear, stroke 0.16s ease;
+}
+
+.nutrition-generation-card__center {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+
+.nutrition-generation-card__success-center {
+  display: grid;
+  justify-items: center;
+  gap: 0.05rem;
+}
+
+.nutrition-generation-card__percent {
+  color: var(--generation-ring-color);
+  font-size: 1.1rem;
+  font-weight: 850;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.nutrition-generation-card__percent.is-success {
+  color: var(--fitician-success);
+  font-size: 0.86rem;
+}
+
+.nutrition-generation-card__percent.is-error {
+  color: var(--fitician-danger);
+}
+
+.nutrition-generation-card__check {
+  width: 1.45rem;
+  height: 1.45rem;
+  color: var(--fitician-success);
+}
+
+.nutrition-generation-card__item-slot {
+  display: grid;
+  place-items: center;
+  min-height: 2.75rem;
+  width: 100%;
+}
+
+@keyframes nutrition-stage-fade {
+  from {
+    opacity: 0.35;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.nutrition-generation-card__stage {
+  color: var(--fitician-ink);
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.65;
+  animation: nutrition-stage-fade 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.nutrition-generation-card__stage.is-success {
+  color: var(--fitician-success);
+  font-weight: 800;
+}
+
+.nutrition-generation-card__stage.is-error {
+  color: var(--fitician-danger);
+  font-weight: 800;
+}
+
+.nutrition-generation-card.is-reduced-motion .nutrition-generation-card__arc {
+  transition: none !important;
+}
+
+.nutrition-generation-card.is-reduced-motion .nutrition-generation-card__stage {
+  animation: none !important;
+}
+
+.nutrition-generation-card__footnote {
+  margin: 0 !important;
+  color: var(--fitician-muted);
+  font-size: 0.8rem;
+  line-height: 1.55;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nutrition-generation-card__arc {
+    transition: none !important;
+  }
+  .nutrition-generation-card__stage {
+    animation: none !important;
+  }
+  .photo-analysis-notice {
+    transition: none !important;
+  }
+}
+
+.photo-analysis-notice {
+  display: grid;
+  gap: 0.55rem;
+  margin-block: 0.65rem;
+  padding: 0.95rem 1rem;
+  border: 1px solid var(--fitician-line);
+  border-radius: var(--fitician-radius-md);
+  background: var(--fitician-surface-raised);
+  color: var(--fitician-ink);
+  text-align: start;
+}
+
+.photo-analysis-notice:focus {
+  outline: 2px solid var(--fitician-accent-ink);
+  outline-offset: 2px;
+}
+
+.photo-analysis-notice--info {
+  border-color: rgb(80 223 206 / 42%);
+  background: var(--fitician-surface-subtle);
+}
+
+.photo-analysis-notice--warning,
+.photo-analysis-notice--offline {
+  border-color: var(--fitician-warning-border);
+  background: var(--fitician-warning-surface);
+}
+
+.photo-analysis-notice--danger {
+  border-color: var(--fitician-danger-border);
+  background: var(--fitician-danger-surface);
+}
+
+.photo-analysis-notice__message {
+  margin: 0;
+  font-size: 0.92rem;
+  font-weight: 700;
+  line-height: 1.6;
+  color: var(--fitician-ink);
+}
+
+.photo-analysis-notice__detail {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.65;
+  color: var(--fitician-muted);
+}
+
+.photo-analysis-notice__tracking {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+  font-size: 0.78rem;
+  color: var(--fitician-muted);
+}
+
+.photo-analysis-notice__tracking code {
+  padding: 0.2rem 0.45rem;
+  border: 1px solid var(--fitician-line);
+  border-radius: 0.45rem;
+  background: var(--fitician-surface-subtle);
+  color: var(--fitician-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.76rem;
+  user-select: all;
+  -webkit-user-select: all;
+  word-break: break-all;
+}
+
+.photo-analysis-notice__copy {
+  min-height: 2.75rem;
+  min-width: 2.75rem;
+  padding: 0.35rem 0.75rem;
+  border: 1px solid var(--fitician-line-strong);
+  border-radius: 0.65rem;
+  background: var(--fitician-surface);
+  color: var(--fitician-accent-ink);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.photo-analysis-notice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.photo-analysis-notice__action {
+  min-height: 2.75rem;
+  padding: 0.6rem 1.05rem;
+  border: 1px solid var(--fitician-line-strong);
+  border-radius: 0.8rem;
+  background: var(--fitician-aqua);
+  color: var(--fitician-on-accent);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+[data-fitician-theme="light"] .photo-analysis-notice__action {
+  background: var(--fitician-accent-ink);
+  color: #ffffff;
+  border-color: var(--fitician-accent-ink);
+}
+
+.photo-analysis-notice__action--secondary {
+  background: var(--fitician-surface);
+  color: var(--fitician-ink);
+  border-color: var(--fitician-line-strong);
+}
+
+[data-fitician-theme="light"] .photo-analysis-notice__action--secondary {
+  background: var(--fitician-surface);
+  color: var(--fitician-ink);
+  border-color: var(--fitician-line-strong);
+}
+
+.photo-analysis-notice__action:disabled,
+.photo-analysis-notice__copy:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}

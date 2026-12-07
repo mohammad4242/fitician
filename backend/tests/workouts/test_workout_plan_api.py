@@ -1385,3 +1385,96 @@ def test_real_generation_quota_error_is_structured_and_reuse_is_free(client, db)
         .count()
         == 3
     )
+
+
+def test_generate_cooldown_includes_retry_after_seconds_in_meta(
+    client: TestClient,
+    db: Session,
+) -> None:
+    user_id = _register_and_complete_profile(client, "cooldown-meta@example.com")
+    _grant_training_access(db, user_id)
+
+    class FakeService:
+        async def generate(
+            self,
+            current_user_id: UUID,
+            *,
+            review_required: bool,
+            idempotency_key: str | None = None,
+        ) -> WorkoutPlanGenerationResult:
+            raise GenerationCooldownError(42)
+
+    from app.workouts.dependencies import get_workout_generation_service
+
+    app = cast(FastAPI, client.app)
+    app.dependency_overrides[get_workout_generation_service] = lambda: FakeService()
+    response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
+    app.dependency_overrides.pop(get_workout_generation_service)
+
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "42"
+    detail = response.json()["detail"]
+    assert detail["code"] == "WORKOUT_GENERATION_COOLDOWN"
+    assert detail["meta"]["retry_after_seconds"] == 42
+
+
+def test_generate_exposes_generation_inputs_changed_as_distinct_409_code(
+    client: TestClient,
+    db: Session,
+) -> None:
+    user_id = _register_and_complete_profile(client, "inputs-changed-workout@example.com")
+    _grant_training_access(db, user_id)
+
+    class FakeService:
+        async def generate(
+            self,
+            current_user_id: UUID,
+            *,
+            review_required: bool,
+            idempotency_key: str | None = None,
+        ) -> WorkoutPlanGenerationResult:
+            raise WorkoutGenerationFailedError(error_code="generation_inputs_changed")
+
+    from app.workouts.dependencies import get_workout_generation_service
+
+    app = cast(FastAPI, client.app)
+    app.dependency_overrides[get_workout_generation_service] = lambda: FakeService()
+    response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
+    app.dependency_overrides.pop(get_workout_generation_service)
+
+    assert response.status_code == 409
+    detail = response.json()["detail"]
+    assert detail["code"] == "WORKOUT_GENERATION_INPUTS_CHANGED"
+
+
+def test_generate_exposes_rejected_profile_fields_when_present(
+    client: TestClient,
+    db: Session,
+) -> None:
+    user_id = _register_and_complete_profile(client, "invalid-profile-fields@example.com")
+    _grant_training_access(db, user_id)
+
+    class FakeService:
+        async def generate(
+            self,
+            current_user_id: UUID,
+            *,
+            review_required: bool,
+            idempotency_key: str | None = None,
+        ) -> WorkoutPlanGenerationResult:
+            raise ProgramGenerationRejectedError(
+                "INVALID_PROFILE_INPUT",
+                fields=({"loc": ("session_duration_minutes",), "type": "less_than_equal"},),
+            )
+
+    from app.workouts.dependencies import get_workout_generation_service
+
+    app = cast(FastAPI, client.app)
+    app.dependency_overrides[get_workout_generation_service] = lambda: FakeService()
+    response = client.post("/api/v1/workout-plans/generate", headers=ORIGIN)
+    app.dependency_overrides.pop(get_workout_generation_service)
+
+    assert response.status_code == 422
+    detail = response.json()["detail"]
+    assert detail["code"] == "INVALID_PROFILE_INPUT"
+    assert detail["fields"][0]["field"] == "session_duration_minutes"

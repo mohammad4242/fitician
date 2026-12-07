@@ -10,9 +10,12 @@ export const isAndroidDevApp = applicationId === androidDev.packageName;
 
 export function getMobileRuntimeConfig(): MobileRuntimeConfig {
   const extra = Constants.expoConfig?.extra;
+  const usbApiOverride = isAndroidDevApp
+    ? process.env.EXPO_PUBLIC_ANDROID_DEV_API_URL?.trim() || undefined
+    : undefined;
   return mobileRuntimeConfigFromExtra(isAndroidDevApp ? {
     ...androidDevRuntime,
-    apiBaseUrl: androidDevApiBaseUrl(extra?.androidDevApiPort),
+    apiBaseUrl: usbApiOverride ?? androidDevApiBaseUrl(extra?.androidDevApiPort),
     externalBillingEnabled: extra?.externalBillingEnabled,
     billingDistribution: extra?.billingDistribution,
   } : extra);

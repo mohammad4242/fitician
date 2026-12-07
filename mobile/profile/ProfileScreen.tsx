@@ -72,7 +72,7 @@ import {
 } from "./profileModel";
 import type { SharedProfile } from "@fitician/core/profile";
 
-type ProfileSection = "personal" | "training" | "nutrition";
+export type ProfileSection = "personal" | "training" | "nutrition";
 
 type LoadedProfile = {
   readonly mode: ProductMode;
@@ -208,7 +208,7 @@ const startDayOptions = startDayValues.map((value, index) => ({
   value,
 }));
 
-export function ProfileScreen() {
+export function ProfileScreen({ initialSection }: { readonly initialSection?: ProfileSection } = {}) {
   const auth = useMobileAuth();
   const router = useRouter();
   const snapshot = useMobileRouteSnapshot();
@@ -219,7 +219,7 @@ export function ProfileScreen() {
   const [loaded, setLoaded] = useState<LoadedProfile | null>(null);
   const [values, setValues] = useState<ProfileFormValues | null>(null);
   const [nutritionForms, setNutritionForms] = useState<NutritionEditForms | null>(null);
-  const [section, setSection] = useState<ProfileSection>("personal");
+  const [section, setSection] = useState<ProfileSection>(initialSection ?? "personal");
   const [fieldErrors, setFieldErrors] = useState<ProfileFieldErrors>({});
   const [error, setError] = useState<string | null>(null);
   const [saveMessage, setSaveMessage] = useState<string | null>(null);
@@ -237,7 +237,7 @@ export function ProfileScreen() {
     setNutritionForms(null);
     setError(null);
     setSaveMessage(null);
-    setSection("personal");
+    setSection(initialSection ?? "personal");
 
     if (auth.user?.id === undefined || mode === null) {
       setLoading(false);
@@ -280,6 +280,12 @@ export function ProfileScreen() {
     if (loaded.profile !== null && loaded.nutrition !== null) return ["personal", "training", "nutrition"];
     return loaded.profile === null ? ["personal"] : ["personal", "training"];
   }, [loaded]);
+
+  useEffect(() => {
+    if (initialSection && sections.includes(initialSection)) {
+      setSection(initialSection);
+    }
+  }, [initialSection, sections]);
 
   const goBack = useCallback((): boolean => {
     if (busy) return true;
@@ -428,7 +434,7 @@ export function ProfileScreen() {
           const personalEditorPositionIsStable = section === "personal"
             && saveMessage === null && personalEditorY.current !== null;
           revealAfterLayout.current = true;
-          setSection("personal");
+          setSection(initialSection ?? "personal");
           setFieldErrors({});
           setSaveMessage(null);
           if (personalEditorPositionIsStable) {

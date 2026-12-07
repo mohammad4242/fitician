@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { beforeEach, expect, jest, test } from "@jest/globals";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, Linking, type AppStateStatus } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 jest.mock("expo-file-system", () => ({ File: class {} }));
@@ -202,4 +202,34 @@ test("keeps editor gesture ownership while the photo is being dragged", async ()
   const editor = await screen.findByLabelText("ویرایشگر کادر عکس");
 
   expect(editor.props.onResponderTerminationRequest?.()).toBe(false);
+});
+
+test("handles permanently denied camera permission with settings link and ignores gallery cancel", async () => {
+  const settingsSpy = jest.spyOn(Linking, "openSettings").mockResolvedValue(undefined);
+  jest.mocked(useCameraPermission).mockReturnValue({
+    canRequestPermission: false,
+    hasPermission: false,
+    requestPermission: jest.fn<() => Promise<boolean>>().mockResolvedValue(false),
+    status: "denied",
+  });
+  jest.mocked(launchImageLibraryAsync).mockResolvedValue({
+    canceled: true,
+    assets: [],
+  } as never);
+
+  try {
+    renderCapture(noopCapture, { initialCaptureMode: "camera" });
+    const notice = await screen.findByTestId("body-photo-permission-notice");
+    expect(notice).toBeTruthy();
+    expect(screen.getByText(/اجازهٔ دسترسی به دوربین داده نشد 🔒/)).toBeTruthy();
+    fireEvent.press(screen.getByRole("button", { name: "رفتن به تنظیمات" }));
+    expect(settingsSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(screen.getByRole("button", { name: "انتخاب از گالری" }));
+    fireEvent.press(await screen.findByRole("button", { name: "بارگذاری عکس نیمرخ" }));
+    await waitFor(() => expect(launchImageLibraryAsync).toHaveBeenCalled());
+    expect(screen.queryByTestId("body-photo-library-feedback-notice")).toBeNull();
+  } finally {
+    settingsSpy.mockRestore();
+  }
 });

@@ -12,7 +12,7 @@ import {
 } from "@fitician/core";
 import { memberNutritionPlan, nutritionPlanDayTabs, nutritionPlanPreviewCopy } from "@fitician/core/nutrition";
 import type { TimelineNutrition } from "@fitician/core/program-timeline";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -50,7 +50,6 @@ import {
 } from "./nutritionPlanApi";
 import {
   canEditNutritionPlan,
-  classifyNutritionGenerationOutcome,
   formatNutritionPlanMoney,
   isNutritionPlanExecutable,
   nutritionTimelinePresentation,
@@ -63,33 +62,28 @@ import {
   ExpoNutritionPlanPdfStore,
   type StoredNutritionPlanPdf,
 } from "./nutritionPlanPdfStore";
-import type { SafetyDecision } from "./nutritionApi";
+import { createNutritionApi, type SafetyDecision } from "./nutritionApi";
+import { NutritionGenerationCard, type NutritionGenerationCardStatus } from "./NutritionGenerationCard";
+import { NutritionGenerationNotice } from "./NutritionGenerationNotice";
+import {
+  hasGeneratedPlan,
+  resolveNutritionGenerationFeedback,
+  type NutritionGenerationAction,
+} from "./nutritionGenerationFeedback";
+import { SafetySection } from "./NutritionSafetySection";
 import { NutritionShoppingList } from "./NutritionShoppingList";
 
 type PdfStatus = "checking" | "downloading" | "error" | "idle" | "ready";
 type BundleRole = "budget" | "ideal";
-
-const generationMessages: Record<ReturnType<typeof classifyNutritionGenerationOutcome>, string> = {
-  failed: "این بار برنامه غذایی ساخته نشد. پروفایل و اتصال اینترنتت رو بررسی کن.",
-  infeasible: "با تنظیمات فعلی، برنامه‌ای که همه محدودیت‌ها را رعایت کند پیدا نشد.",
-  price_unavailable: "قیمت مرجع تأییدشده برای ساخت این برنامه در دسترس نیست.",
-  safety_blocked: "به دلیل وضعیت ایمنی، ساخت برنامه غذایی فعلاً مسدود است.",
-  success: "برنامه غذایی با اطلاعات فعلی ساخته شد.",
+type GenerationFailureState = {
+  readonly command?: { readonly newVersion: boolean; readonly operationId?: string };
+  readonly error: unknown;
 };
-
-const generationReasonMessages: Readonly<Record<string, string>> = {
-  CARBOHYDRATE_MINIMUM_EXCEEDS_CALORIE_BUDGET: "حداقل کربوهیدرات موردنیاز با کالری هدف فعلی قابل جمع نیست.",
-  FLEXIBLE_BUDGET_CAP_EXCEEDED: "حتی محدوده انعطاف‌پذیر بودجه برای برنامه فعلی کافی نیست.",
-  GOAL_RESELECTION_REQUIRED: "هدف فعلی با شرایط ثبت‌شده قابل برنامه‌ریزی نیست.",
-  INSUFFICIENT_PRICE_COVERAGE: "برای تعداد کافی از مواد غذایی قیمت معتبر در دسترس نیست.",
-  NUTRITION_PROFILE_REQUIRED: "پروفایل تغذیه کامل نیست.",
-  PHYSICIAN_MANUAL_PLAN_REQUIRED: "این شرایط به تنظیم یا بررسی پزشک نیاز دارد.",
-  PROTEIN_MINIMUM_EXCEEDS_CALORIE_BUDGET: "حداقل پروتئین موردنیاز با کالری هدف فعلی قابل جمع نیست.",
-  STRUCTURED_EXERCISE_REQUIRED: "اطلاعات تمرین برای ساخت برنامه کامل نیست.",
-  STRICT_BUDGET_EXCEEDED: "هزینه برنامه از بودجه سخت‌گیرانه بیشتر است.",
-  UNSUPPORTED_OR_HARD_BLOCKED: "ساخت خودکار برنامه با شرایط فعلی مجاز نیست.",
-  USER_BUDGET_BELOW_MINIMUM_FEASIBLE: "با بودجه فعلی برنامه سازگار و شدنی پیدا نشد.",
+type EntitlementPrecheckContext = {
+  readonly operationId?: string;
+  readonly planId: string | null;
 };
+type GenerationStage = "idle" | NutritionGenerationCardStatus;
 
 const planWarningMessages: Readonly<Record<string, string>> = {
   INSUFFICIENT_PRICE_COVERAGE: "پوشش قیمت مرجع برای همه مواد غذایی کافی نیست.",
@@ -109,6 +103,7 @@ export function NutritionPlanSection({ safety, scroll, origin }: {
 
 function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | null }) {
   const auth = useMobileAuth();
+  const router = useRouter();
   const { openPicker, returned } = usePlanPicker();
   const resumedOperation = useRef<string | null>(null);
   const { planId } = useLocalSearchParams<{ planId?: string }>();
@@ -117,6 +112,10 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
   const hasFullAccess = auth.user?.is_admin === true || entitlements.hasEntitlement("nutrition.plan.generate");
   const queryClient = useQueryClient();
   const connectivityStatus = useConnectivityStatus();
+  const nutritionApi = useMemo(
+    () => createNutritionApi(auth.request),
+    [auth.request],
+  );
   const api = useMemo(
     () => createNutritionPlanApi(auth.request, auth.download),
     [auth.download, auth.request],
@@ -135,9 +134,28 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
   const [selectedPlanId, setSelectedPlanId] = useState<string | null>(planId ?? null);
   useEffect(() => { setSelectedPlanId(planId ?? null); }, [planId]);
   const [generationResult, setGenerationResult] = useState<WeeklyPlanGeneration | null>(null);
-  const [generationError, setGenerationError] = useState<string | null>(null);
+  const [generationError, setGenerationError] = useState<GenerationFailureState | null>(null);
+  const [bundleSelectionError, setBundleSelectionError] = useState<string | null>(null);
+  const [entitlementPrecheck, setEntitlementPrecheck] = useState<EntitlementPrecheckContext | null>(null);
+  const [safetyOverride, setSafetyOverride] = useState<SafetyDecision | null | undefined>(undefined);
+  const [safetySheetOpen, setSafetySheetOpen] = useState(false);
+  const [safetyGuideOpen, setSafetyGuideOpen] = useState(false);
+  const [generationStage, setGenerationStage] = useState<GenerationStage>("idle");
+  const generationLockRef = useRef(false);
   const [nutritionStartDate, setNutritionStartDate] = useState(localIsoDate);
   const [nutritionStartError, setNutritionStartError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setSafetyOverride(undefined);
+  }, [safety]);
+
+  useEffect(() => {
+    if (hasFullAccess) {
+      setEntitlementPrecheck(null);
+    }
+  }, [hasFullAccess]);
+
+  const effectiveSafety = safetyOverride !== undefined ? safetyOverride : safety;
 
   const activeQuery = useQuery({
     queryFn: api.getActive,
@@ -192,35 +210,66 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
   const entitlementStateReady = entitlements.snapshot !== null && !entitlements.loading;
   const canGeneratePlan = entitlementStateReady;
   const canManagePlan = entitlementStateReady && entitlements.hasEntitlement("nutrition.plan.manage");
-  const canGenerate = canGenerateNutritionEstimate(safety) && canGeneratePlan && !offline;
+  const canGenerate = canGenerateNutritionEstimate(effectiveSafety) && canGeneratePlan && !offline;
   const generate = useMutation({
     mutationFn: (command: { newVersion: boolean; operationId?: string }) => api.generate(command.newVersion, command.operationId),
+    retry: false,
     onError: (error: unknown, command) => {
-      if (error instanceof ApiError && error.code === "ENTITLEMENT_REQUIRED" && error.meta.entitlement === "nutrition.plan.generate" && !hasFullAccess) {
-        openPicker({ product: "nutrition", planId: latestPlan?.id ?? history[0]?.id ?? null, reason: "generation", operationId: command.operationId });
-        return;
-      }
-      setGenerationError(nutritionPlanErrorMessage(error));
+      generationLockRef.current = false;
+      setGenerationStage("idle");
+      setGenerationResult(null);
+      setGenerationError({ command, error });
     },
     onSuccess: async (result) => {
-      setGenerationError(null);
-      setGenerationResult(result);
-      if (result.outcome === "success") setSelectedPlanId(null);
-      await Promise.all([
-        activeQuery.refetch(),
-        latestQuery.refetch(),
-        bundleQuery.refetch(),
-        historyQuery.refetch(),
-        timelineQuery.refetch(),
-        queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
-      ]);
+      try {
+        const created = hasGeneratedPlan(result);
+        if (result?.outcome === "success" && created) {
+          setGenerationStage("success");
+          setGenerationError(null);
+          setEntitlementPrecheck(null);
+          setGenerationResult(result);
+          setSelectedPlanId(null);
+          await Promise.all([
+            activeQuery.refetch(),
+            latestQuery.refetch(),
+            bundleQuery.refetch(),
+            historyQuery.refetch(),
+            timelineQuery.refetch(),
+            queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
+          ]);
+        } else {
+          setGenerationStage("idle");
+          setGenerationError(null);
+          setGenerationResult(result ?? ({
+            generation_id: "",
+            outcome: "failed",
+            plan: null,
+            reason_codes: [],
+            warning_codes: [],
+          } as unknown as WeeklyPlanGeneration));
+        }
+      } finally {
+        generationLockRef.current = false;
+        setGenerationStage("idle");
+      }
+    },
+    onSettled: () => {
+      generationLockRef.current = false;
+      setGenerationStage("idle");
     },
   });
+  const generationInFlight = generationStage !== "idle" || generate.isPending;
+  const generationCardStatus: NutritionGenerationCardStatus | null = generationStage !== "idle"
+    ? generationStage
+    : generate.isPending
+      ? "generating"
+      : null;
   const selectBundle = useMutation({
     mutationFn: ({ bundleId, role }: { bundleId: string; role: BundleRole }) =>
       api.selectBundle(bundleId, { selected_plan_role: role }),
-    onError: (error: unknown) => setGenerationError(nutritionPlanErrorMessage(error)),
+    onError: (error: unknown) => setBundleSelectionError(nutritionPlanErrorMessage(error)),
     onSuccess: async (result: PlanBundleSelectResponse) => {
+      setBundleSelectionError(null);
       setGenerationError(null);
       setGenerationResult(null);
       if (result.plan.lifecycle_status === "active") {
@@ -264,20 +313,123 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
   }
 
   function startGeneration(operationId?: string) {
-    if (!canGenerate || generate.isPending) return;
+    if (generationLockRef.current || generate.isPending || generationStage !== "idle") return;
+    if (offline || !canGenerateNutritionEstimate(effectiveSafety) || !canGeneratePlan) return;
     const saved = displayedPlan ?? latestPlan ?? activePlan;
     if (saved && !hasFullAccess) {
-      openPicker({ product: "nutrition", planId: saved.id, reason: "generation", operationId });
+      setGenerationResult(null);
+      setGenerationError(null);
+      setEntitlementPrecheck({ operationId, planId: saved.id });
       return;
     }
+    setEntitlementPrecheck(null);
+    generationLockRef.current = true;
+    setGenerationStage("generating");
     setGenerationError(null);
     setGenerationResult(null);
-    generate.mutate({ newVersion: operationId !== undefined || saved != null, operationId });
+    try {
+      generate.mutate({ newVersion: operationId !== undefined || saved != null, operationId });
+    } catch (error) {
+      generationLockRef.current = false;
+      setGenerationStage("idle");
+      throw error;
+    }
   }
+
+  async function rebuildWithFreshInputs() {
+    if (offline || generationLockRef.current || generate.isPending || generationStage !== "idle") return;
+    const saved = displayedPlan ?? latestPlan ?? activePlan;
+    if (saved && !hasFullAccess) {
+      setGenerationResult(null);
+      setGenerationError(null);
+      setEntitlementPrecheck({ planId: saved.id });
+      return;
+    }
+    setEntitlementPrecheck(null);
+    generationLockRef.current = true;
+    setGenerationStage("generating");
+    setGenerationError(null);
+    setGenerationResult(null);
+    try {
+      const [freshSafety] = await Promise.all([
+        nutritionApi.getSafety().catch(() => undefined),
+        nutritionApi.getCurrentEstimate().catch(() => undefined),
+        nutritionApi.getNutritionProfile().catch(() => undefined),
+        queryClient.invalidateQueries({ queryKey: nutritionKeys.all }),
+        typeof queryClient.refetchQueries === "function"
+          ? queryClient.refetchQueries({ queryKey: nutritionKeys.all })
+          : Promise.resolve(),
+        activeQuery.refetch(),
+        latestQuery.refetch(),
+        bundleQuery.refetch(),
+        historyQuery.refetch(),
+      ]);
+      if (freshSafety !== undefined) {
+        queryClient.setQueryData(nutritionKeys.safety(), freshSafety);
+        if (!canGenerateNutritionEstimate(freshSafety)) {
+          generationLockRef.current = false;
+          setGenerationStage("idle");
+          setSafetyOverride(freshSafety);
+          return;
+        }
+      }
+      generate.mutate({ newVersion: saved != null });
+    } catch (error) {
+      generationLockRef.current = false;
+      setGenerationStage("idle");
+      setGenerationError({ error });
+    }
+  }
+
+  function handleGenerationAction(action: NutritionGenerationAction) {
+    if (generationInFlight) return;
+    switch (action.kind) {
+      case "budget":
+      case "complete_info":
+        router.push({
+          params: { section: action.targetSection ?? "nutrition" },
+          pathname: "/member/profile",
+        });
+        return;
+      case "complete_safety":
+        setSafetySheetOpen(true);
+        return;
+      case "safety_guide":
+        setSafetyGuideOpen(true);
+        return;
+      case "view_plans": {
+        const targetPlanId = entitlementPrecheck?.planId ?? latestPlan?.id ?? history[0]?.id ?? null;
+        const targetOpId = entitlementPrecheck?.operationId ?? generationError?.command?.operationId;
+        openPicker({
+          operationId: targetOpId,
+          planId: targetPlanId,
+          product: "nutrition",
+          reason: "generation",
+        });
+        return;
+      }
+      case "rebuild_fresh":
+        void rebuildWithFreshInputs();
+        return;
+      case "retry":
+        startGeneration(generationError?.command?.operationId);
+        return;
+    }
+  }
+
+  const generationFeedback = resolveNutritionGenerationFeedback({
+    connectivityStatus,
+    entitlementRequiredPrecheck: entitlementPrecheck !== null,
+    entitlementStateReady,
+    error: generationError?.error,
+    hasFullAccess,
+    result: generationResult,
+    safety: effectiveSafety,
+  });
 
   useEffect(() => {
     if (!returned || returned.reason !== "generation" || !hasFullAccess || !canGenerate
-      || generate.isPending || resumedOperation.current === returned.operationId) return;
+      || generationLockRef.current || generate.isPending || resumedOperation.current === returned.operationId) return;
     resumedOperation.current = returned.operationId;
     startGeneration(returned.operationId);
   });
@@ -342,7 +494,7 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
         />
       ) : null}
       {noPlanOffline ? <Notice message="برای دریافت برنامه غذایی به اینترنت وصل شو." variant="offline" /> : null}
-      {offline && displayedPlan !== undefined ? (
+      {offline && displayedPlan !== undefined && displayedPlan !== null ? (
         <Notice message="نسخه ذخیره‌شده برنامه‌ات رو در حالت آفلاین می‌بینی." variant="offline" />
       ) : null}
       <BundleChoice
@@ -350,11 +502,13 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
         disabled={!canManagePlan || selectBundle.isPending}
         onSelect={(role) => {
           if (bundle?.bundle_id === null || bundle?.bundle_id === undefined) return;
+          setBundleSelectionError(null);
           setGenerationError(null);
           selectBundle.mutate({ bundleId: bundle.bundle_id, role });
         }}
         selectedPlanId={activePlan?.id ?? null}
       />
+      {bundleSelectionError !== null ? <Notice message={bundleSelectionError} variant="danger" /> : null}
       {displayedPlan !== undefined && displayedPlan !== null ? (
         <NutritionPlanCard
           key={`${displayedPlan.id}:${displayedPlan.is_preview === true}`}
@@ -384,8 +538,10 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
 
       {displayedPlan === null && !loading && !loadError && !noPlanOffline ? (
         <EmptyState
-          actionLabel={canGenerate ? "ساخت برنامه غذایی" : canGeneratePlan ? "ارزیابی ایمنی لازم است" : "دسترسی ساخت لازم است"}
-          onAction={canGenerate ? () => startGeneration() : undefined}
+          actionDisabled={!canGenerate || generationInFlight}
+          actionLabel={generationInFlight ? "در حال ساخت برنامه" : "ساخت برنامه غذایی"}
+          actionLoading={generationInFlight}
+          onAction={() => startGeneration()}
           title="هنوز برنامه غذایی نداری"
         >
           <Text style={styles.bodyText}>پس از تکمیل پروفایل و ارزیابی ایمنی، برنامه هفتگی از داده‌های تأییدشده ساخته می‌شود.</Text>
@@ -395,18 +551,78 @@ function NutritionPlanContent({ safety }: { readonly safety: SafetyDecision | nu
       {latestState.status === "error" && latestPlan !== undefined ? (
         <Notice message={latestState.error.message} variant="warning" />
       ) : null}
-      {generationResult !== null ? <GenerationNotice result={generationResult} /> : null}
-      {generationError !== null ? <Notice message={generationError} variant="danger" /> : null}
+      {generationCardStatus !== null ? <NutritionGenerationCard status={generationCardStatus} /> : null}
+      {generationCardStatus === null && generationFeedback !== null ? (
+        <NutritionGenerationNotice
+          actionDisabled={generationInFlight}
+          feedback={generationFeedback}
+          onAction={handleGenerationAction}
+        />
+      ) : null}
 
       {displayedPlan != null && <Button
-        disabled={!canGenerate || generate.isPending}
+        disabled={!canGenerate || generationInFlight}
         label={generate.isPending ? "در حال ساخت برنامه" : "ساخت نسخه جدید"}
-        loading={generate.isPending}
+        loading={generationInFlight}
         onPress={() => startGeneration()}
         variant="secondary"
       />}
-      {entitlementStateReady && canGeneratePlan && !canGenerate && safety !== null ? <Notice message="ساخت برنامه تا تأیید ادامه مسیر ایمن انجام نمی‌شود." variant="warning" /> : null}
-      {entitlementStateReady && canGeneratePlan && !canGenerate && safety === null ? <Notice message="ابتدا ارزیابی ایمنی تغذیه را کامل کن." variant="warning" /> : null}
+
+      <Sheet
+        onClose={() => setSafetySheetOpen(false)}
+        title="ارزیابی ایمنی تغذیه"
+        visible={safetySheetOpen}
+      >
+        {safetySheetOpen ? (
+          <SafetySection
+            api={nutritionApi}
+            connectivityStatus={connectivityStatus}
+            defaultEditing
+            onSaved={(decision) => {
+              setSafetyOverride(decision);
+              setSafetySheetOpen(false);
+              setGenerationError(null);
+              setGenerationResult(null);
+            }}
+            state={effectiveSafety
+              ? { data: effectiveSafety, status: "ready" }
+              : { data: null, isStale: false, status: "empty" }}
+          />
+        ) : null}
+      </Sheet>
+
+      <Sheet
+        onClose={() => setSafetyGuideOpen(false)}
+        title="راهنمای ایمنی تغذیه"
+        visible={safetyGuideOpen}
+      >
+        <View style={styles.safetyGuideContent}>
+          <Notice
+            message="برای محافظت از سلامتت، وقتی شرایط پزشکی خاص، علائم هشدار یا محدودیت شدید حساسیت ثبت شده باشد، ساخت خودکار برنامه فعال نمی‌شود."
+            title="چرا ساخت خودکار متوقف شده است؟"
+            variant="warning"
+          />
+          <Text style={styles.bodyText}>
+            اگر شرایط ثبت‌شده تغییر کرده یا در ثبت پاسخ‌ها اشتباهی رخ داده، می‌توانی ارزیابی ایمنی را دوباره بررسی کنی یا از پشتیبانی راهنمایی بگیری.
+          </Text>
+          <Button
+            label="بررسی دوباره ایمنی"
+            onPress={() => {
+              setSafetyGuideOpen(false);
+              setSafetySheetOpen(true);
+            }}
+            variant="secondary"
+          />
+          <Button
+            label="ارتباط با پشتیبانی"
+            onPress={() => {
+              setSafetyGuideOpen(false);
+              router.push("/member/support-new");
+            }}
+            variant="ghost"
+          />
+        </View>
+      </Sheet>
     </View>
   );
 }
@@ -1667,14 +1883,6 @@ function DaySelector({
   );
 }
 
-function GenerationNotice({ result }: { readonly result: WeeklyPlanGeneration }) {
-  const status = classifyNutritionGenerationOutcome(result.outcome);
-  if (status === "success") return <Notice message={generationMessages.success} variant="success" />;
-  const reasons = [...new Set(result.reason_codes.map((code) => generationReasonMessages[code]).filter((message): message is string => message !== undefined))];
-  const message = reasons.length > 0 ? `${generationMessages[status]} ${reasons.join(" ")}` : generationMessages[status];
-  return <Notice message={message} variant="warning" />;
-}
-
 function planHeadingEyebrow(_plan: WeeklyPlan, historical: boolean): string {
   if (historical) return "نسخه قبلی";
   return "برنامه هفتگی اختصاصی";
@@ -1850,6 +2058,9 @@ const styles = StyleSheet.create({
   },
   choiceStack: {
     gap: fiticianTokens.spacing[2],
+  },
+  safetyGuideContent: {
+    gap: fiticianTokens.spacing[3],
   },
   comparisonCost: {
     color: fiticianTokens.colors.amber,
