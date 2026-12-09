@@ -1,11 +1,14 @@
 import { NotificationsLink } from "../communication/NotificationsLink";
 import { ConversationPanel } from "../communication/ConversationPanel";
+import { PrivateReviewVideoPlayer } from "../workouts/PrivateReviewVideoPlayer";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import {
+  createCommunicationApi,
+  createMessageRequestId,
   formatTehranDateTime,
   formatTehranTime,
   groupWorkoutReviewQueue,
@@ -38,9 +41,12 @@ import { getMobileViewState, type MobileViewState } from "../ui/requestState";
 import { fiticianTokens } from "../ui/tokens";
 import {
   createCoachWorkoutReviewApi,
+  type CoachReviewWeeklyCheckIn,
+  type CoachWorkoutReviewApi,
   type CoachWorkoutReviewDetail,
   type CoachWorkoutReviewView,
 } from "./coachWorkoutReviewApi";
+import type { WorkoutReviewVideoItem } from "../workouts/workoutReviewApi";
 import {
   coachReviewErrorMessage,
   coachReviewStatusLabel,
@@ -390,9 +396,11 @@ export function CoachWorkoutReviewScreen() {
           {selected !== undefined && <ConversationPanel kind="workout" reviewId={selected.id} />}
             {selected !== undefined && draft !== null ? (
               <CoachReviewDetail
+                api={api}
                 busy={busy}
                 detail={selected}
                 draft={draft}
+                offline={offline}
                 onAddDay={addDay}
                 onAddExercise={addExercise}
                 onDayChange={updateDay}
@@ -477,9 +485,11 @@ function QueueState({
 }
 
 function CoachReviewDetail({
+  api,
   busy,
   detail,
   draft,
+  offline,
   onAddDay,
   onAddExercise,
   onDayChange,
@@ -497,9 +507,11 @@ function CoachReviewDetail({
   readOnly,
   rejectionExplanation,
 }: {
+  readonly api: CoachWorkoutReviewApi;
   readonly busy: boolean;
   readonly detail: CoachWorkoutReviewDetail;
   readonly draft: CoachDraft;
+  readonly offline: boolean;
   readonly onAddDay: () => void;
   readonly onAddExercise: (dayIndex: number) => void;
   readonly onDayChange: (dayIndex: number, patch: Partial<CoachDraftDay>) => void;
@@ -666,6 +678,169 @@ function CoachReviewDetail({
           </View>
         </>
       ) : null}
+      <CoachCaseFeedbackPanel
+        api={api}
+        canReply={!offline && detail.claimed_by_user_id !== null}
+        reviewId={detail.id}
+      />
+    </View>
+  );
+}
+
+function CoachCaseFeedbackPanel({
+  api,
+  canReply,
+  reviewId,
+}: {
+  readonly api: CoachWorkoutReviewApi;
+  readonly canReply: boolean;
+  readonly reviewId: string;
+}) {
+  const auth = useMobileAuth();
+  const commApi = useMemo(() => createCommunicationApi(auth.request), [auth.request]);
+  const [checkIns, setCheckIns] = useState<CoachReviewWeeklyCheckIn[]>([]);
+  const [videos, setVideos] = useState<WorkoutReviewVideoItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [checkInDrafts, setCheckInDrafts] = useState<Record<string, string>>({});
+  const [videoDrafts, setVideoDrafts] = useState<Record<string, string>>({});
+  const [sendingKey, setSendingKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!api.listCheckIns && !api.listVideos) return undefined;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    void Promise.all([
+      api.listCheckIns ? api.listCheckIns(reviewId).catch(() => []) : Promise.resolve([]),
+      api.listVideos ? api.listVideos(reviewId).catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([loadedCheckIns, loadedVideos]) => {
+        if (!active) return;
+        setCheckIns(loadedCheckIns);
+        setVideos(loadedVideos);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, [api, reviewId]);
+
+  async function sendCheckInReply(checkInId: string) {
+    const body = (checkInDrafts[checkInId] ?? "").trim();
+    if (!body || !canReply || sendingKey !== null) return;
+    setSendingKey(`checkin:${checkInId}`);
+    setError(null);
+    try {
+      await commApi.send("workout", reviewId, body, createMessageRequestId(), { checkInId });
+      setCheckInDrafts((current) => ({ ...current, [checkInId]: "" }));
+      if (api.listCheckIns) setCheckIns(await api.listCheckIns(reviewId));
+    } catch {
+      setError("ثبت پاسخ چک‌این ناموفق بود.");
+    } finally {
+      setSendingKey(null);
+    }
+  }
+
+  async function sendVideoReply(videoId: string) {
+    const body = (videoDrafts[videoId] ?? "").trim();
+    if (!body || !canReply || sendingKey !== null) return;
+    setSendingKey(`video:${videoId}`);
+    setError(null);
+    try {
+      await commApi.send("workout", reviewId, body, createMessageRequestId(), { videoSubmissionId: videoId });
+      setVideoDrafts((current) => ({ ...current, [videoId]: "" }));
+      if (api.listVideos) setVideos(await api.listVideos(reviewId));
+    } catch {
+      setError("ثبت پاسخ ویدئو ناموفق بود.");
+    } finally {
+      setSendingKey(null);
+    }
+  }
+
+  if (!api.listCheckIns && !api.listVideos) return null;
+
+  return (
+    <View style={styles.feedbackSection} testID="coach-case-feedback-panel">
+      {error ? <Notice message={error} variant="danger" /> : null}
+      <Card style={styles.summaryCard}>
+        <Text style={styles.sectionTitle}>چک‌این‌های هفتگی این برنامه</Text>
+        {loading ? <Text style={styles.muted}>در حال دریافت…</Text> : null}
+        {!loading && checkIns.length === 0 ? (
+          <Text style={styles.muted}>چک‌این هفتگی برای این برنامه ثبت نشده است.</Text>
+        ) : null}
+        {checkIns.map((item) => (
+          <View key={item.id} style={styles.feedbackItem} testID={`coach-checkin-${item.id}`}>
+            <Text style={styles.memberName}>هفتهٔ {faNumber(item.week_number)} · {faNumber(item.sessions_completed)} جلسه</Text>
+            {item.has_pain_or_limitation ? (
+              <Text style={styles.muted}>درد/محدودیت: {item.pain_exercise_name_fa ?? ""} {item.pain_note ?? ""}</Text>
+            ) : null}
+            {item.note_optional ? <Text style={styles.body}>{item.note_optional}</Text> : null}
+            {item.coach_replies.map((reply) => (
+              <View key={reply.id} style={styles.feedbackReplyBox}>
+                <Text style={styles.status}>پاسخ مربی</Text>
+                <Text style={styles.body}>{reply.body}</Text>
+              </View>
+            ))}
+            <TextField
+              editable={canReply && sendingKey !== `checkin:${item.id}`}
+              label={`پاسخ به چک‌این هفتهٔ ${faNumber(item.week_number)}`}
+              maxLength={2000}
+              multiline
+              onChangeText={(value) => setCheckInDrafts((current) => ({ ...current, [item.id]: value }))}
+              value={checkInDrafts[item.id] ?? ""}
+            />
+            <Button
+              disabled={!canReply || sendingKey === `checkin:${item.id}` || !(checkInDrafts[item.id] ?? "").trim()}
+              label="ثبت پاسخ"
+              loading={sendingKey === `checkin:${item.id}`}
+              onPress={() => void sendCheckInReply(item.id)}
+              variant="secondary"
+            />
+          </View>
+        ))}
+      </Card>
+
+      <Card style={styles.summaryCard}>
+        <Text style={styles.sectionTitle}>ویدئوهای ارسالی کاربر</Text>
+        {!loading && videos.length === 0 ? (
+          <Text style={styles.muted}>ویدئویی برای این پرونده ارسال نشده است.</Text>
+        ) : null}
+        {videos.map((video) => (
+          <View key={video.id} style={styles.feedbackItem} testID={`coach-video-${video.id}`}>
+            <Text style={styles.memberName}>روز {faNumber(video.day_number)} · {video.exercise_name_fa}</Text>
+            <Text style={styles.status}>{video.status === "reviewed" ? "پاسخ ثبت شد" : "در انتظار بررسی"}</Text>
+            {video.member_note ? <Text style={styles.body}>{video.member_note}</Text> : null}
+            <PrivateReviewVideoPlayer
+              accessibilityLabel={`ویدئوی ${video.exercise_name_fa}`}
+              contentPath={video.content_path}
+              contentType={video.content_type}
+              videoId={video.id}
+            />
+            {video.coach_replies.map((reply) => (
+              <View key={reply.id} style={styles.feedbackReplyBox}>
+                <Text style={styles.status}>پاسخ مربی</Text>
+                <Text style={styles.body}>{reply.body}</Text>
+              </View>
+            ))}
+            <TextField
+              editable={canReply && sendingKey !== `video:${video.id}`}
+              label={`پاسخ به ویدئوی ${video.exercise_name_fa}`}
+              maxLength={2000}
+              multiline
+              onChangeText={(value) => setVideoDrafts((current) => ({ ...current, [video.id]: value }))}
+              value={videoDrafts[video.id] ?? ""}
+            />
+            <Button
+              disabled={!canReply || sendingKey === `video:${video.id}` || !(videoDrafts[video.id] ?? "").trim()}
+              label="ثبت پاسخ"
+              loading={sendingKey === `video:${video.id}`}
+              onPress={() => void sendVideoReply(video.id)}
+              variant="secondary"
+            />
+          </View>
+        ))}
+      </Card>
     </View>
   );
 }
@@ -1138,6 +1313,26 @@ const styles = StyleSheet.create({
     writingDirection: "rtl",
   },
   headerCopy: { flex: 1, gap: fiticianTokens.spacing[2] },
+  feedbackItem: {
+    borderColor: fiticianTokens.colors.line,
+    borderRadius: fiticianTokens.radii.medium,
+    borderWidth: 1,
+    gap: fiticianTokens.spacing[2],
+    padding: fiticianTokens.spacing[3],
+  },
+  feedbackReplyBox: {
+    backgroundColor: fiticianTokens.colors.surfaceSubtle,
+    borderColor: fiticianTokens.colors.line,
+    borderRadius: fiticianTokens.radii.small,
+    borderRightColor: fiticianTokens.colors.aqua,
+    borderRightWidth: 2,
+    borderWidth: 1,
+    gap: fiticianTokens.spacing[1],
+    padding: fiticianTokens.spacing[2],
+  },
+  feedbackSection: {
+    gap: fiticianTokens.spacing[3],
+  },
   fieldLabel: {
     color: fiticianTokens.colors.muted,
     fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,

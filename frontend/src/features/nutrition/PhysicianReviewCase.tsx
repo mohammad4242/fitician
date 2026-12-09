@@ -104,7 +104,7 @@ export function PhysicianReviewCase({
 
   return (
     <article className="physician-review-case" data-testid="physician-review-case">
-      <ConversationPanel kind="nutrition" reviewId={review.review_id} />
+      <ConversationPanel kind="nutrition" planId={plan.id} />
       <div className="physician-review-case-header" data-testid="physician-review-case-header">
         <SpecialistCaseHeader
           avatar={<ProfilePhotoAvatar label={memberName} size="md" url={review.member_profile_photo_url} />}

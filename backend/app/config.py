@@ -211,6 +211,11 @@ class Settings(BaseSettings):
     nutrition_lab_retention_days: int = Field(default=365 * 7, ge=30, le=365 * 20)
     nutrition_lab_upload_rate_limit: int = Field(default=20, ge=1, le=1000)
     nutrition_upload_rate_window_seconds: int = Field(default=3600, ge=60, le=86400)
+    workout_review_video_storage_root: Path = Path("var/private/workout-review-videos")
+    workout_review_video_max_bytes: int = Field(
+        default=30 * 1024 * 1024, ge=1024, le=100 * 1024 * 1024
+    )
+    workout_review_video_max_duration_seconds: int = Field(default=45, ge=5, le=180)
     private_file_access_ttl_seconds: int = Field(default=300, ge=30, le=900)
     private_file_signing_key: SecretStr = Field(
         default=SecretStr("fitician-local-private-file-signing-key-change-me"), repr=False
@@ -366,6 +371,9 @@ class Settings(BaseSettings):
         lab_root = self.nutrition_lab_storage_root.resolve()
         if lab_root == public_root or lab_root.is_relative_to(public_root):
             raise ValueError("Nutrition lab storage must be outside public media storage")
+        video_root = self.workout_review_video_storage_root.resolve()
+        if video_root == public_root or video_root.is_relative_to(public_root):
+            raise ValueError("Workout review video storage must be outside public media storage")
         return self
 
     @model_validator(mode="after")

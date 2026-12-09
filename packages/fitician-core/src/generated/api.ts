@@ -2322,6 +2322,23 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/coach/workout-reviews/{review_id}/check-ins": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Review Check Ins */
+        get: operations["read_review_check_ins_api_v1_coach_workout_reviews__review_id__check_ins_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/coach/workout-reviews/{review_id}/claim": {
         parameters: {
             query?: never;
@@ -2418,6 +2435,23 @@ export type paths = {
         put?: never;
         /** Submit Review */
         post: operations["submit_review_api_v1_coach_workout_reviews__review_id__submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/coach/workout-reviews/{review_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Coach Review Videos */
+        get: operations["list_coach_review_videos_api_v1_coach_workout_reviews__review_id__videos_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3997,6 +4031,23 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/nutrition/plans/{plan_id}/physician-changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Plan Physician Changes */
+        get: operations["read_plan_physician_changes_api_v1_nutrition_plans__plan_id__physician_changes_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/nutrition/plans/{plan_id}/shopping-list": {
         parameters: {
             query?: never;
@@ -5358,6 +5409,41 @@ export type paths = {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/workout-reviews/by-plan/{plan_id}/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Approved Plan Review Summary */
+        get: operations["read_approved_plan_review_summary_api_v1_workout_reviews_by_plan__plan_id__summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workout-reviews/by-plan/{plan_id}/videos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Member Plan Videos */
+        get: operations["list_member_plan_videos_api_v1_workout_reviews_by_plan__plan_id__videos_get"];
+        put?: never;
+        /** Create Member Plan Video */
+        post: operations["create_member_plan_video_api_v1_workout_reviews_by_plan__plan_id__videos_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/workout-reviews/current": {
         parameters: {
             query?: never;
@@ -5367,6 +5453,40 @@ export type paths = {
         };
         /** Read Current Member Review */
         get: operations["read_current_member_review_api_v1_workout_reviews_current_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workout-reviews/videos/{video_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Member Plan Video */
+        delete: operations["remove_member_plan_video_api_v1_workout_reviews_videos__video_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/workout-reviews/videos/{video_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Review Video Content */
+        get: operations["read_review_video_content_api_v1_workout_reviews_videos__video_id__content_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6935,11 +7055,15 @@ export type components = {
         app__program_conversations__router__MessageInput: {
             /** Body */
             body: string;
+            /** Check In Id */
+            check_in_id?: string | null;
             /**
              * Request Id
              * Format: uuid
              */
             request_id: string;
+            /** Video Submission Id */
+            video_submission_id?: string | null;
         };
         /** AppleAuthRequest */
         AppleAuthRequest: {
@@ -9011,6 +9135,66 @@ export type components = {
             /** Total */
             total: number;
         };
+        /** CoachReviewReplyMessageResponse */
+        CoachReviewReplyMessageResponse: {
+            /** Body */
+            body: string;
+            /** Coach Display Name */
+            coach_display_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
+        /** CoachReviewWeeklyCheckInResponse */
+        CoachReviewWeeklyCheckInResponse: {
+            /** Coach Replies */
+            coach_replies?: components["schemas"]["CoachReviewReplyMessageResponse"][];
+            /**
+             * Cycle Id
+             * Format: uuid
+             */
+            cycle_id: string;
+            /** Has Pain Or Limitation */
+            has_pain_or_limitation: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Note Optional */
+            note_optional?: string | null;
+            /** Pain Exercise Name En */
+            pain_exercise_name_en?: string | null;
+            /** Pain Exercise Name Fa */
+            pain_exercise_name_fa?: string | null;
+            /** Pain Note */
+            pain_note?: string | null;
+            /** Perceived Difficulty */
+            perceived_difficulty: string;
+            /** Recovery Rating */
+            recovery_rating: string;
+            /** Sessions Completed */
+            sessions_completed: number;
+            /**
+             * Submitted At
+             * Format: date-time
+             */
+            submitted_at: string;
+            /** Week Number */
+            week_number: number;
+            /**
+             * Workout Plan Id
+             * Format: uuid
+             */
+            workout_plan_id: string;
+        };
         /** CoachTemplateSelectionResponse */
         CoachTemplateSelectionResponse: {
             /** Explanation En */
@@ -9179,6 +9363,8 @@ export type components = {
             older_cursor?: string | null;
             /** Review Id */
             review_id: string | null;
+            /** Specialist Display Name */
+            specialist_display_name?: string | null;
             /** Unread Count */
             unread_count: number;
             /**
@@ -10816,6 +11002,8 @@ export type components = {
         MessageResponse: {
             /** Body */
             body: string;
+            /** Check In Id */
+            check_in_id?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -10831,6 +11019,8 @@ export type components = {
              * Format: uuid
              */
             sender_id: string;
+            /** Video Submission Id */
+            video_submission_id?: string | null;
         };
         /**
          * MetabolicBasis
@@ -12948,6 +13138,67 @@ export type components = {
             internal_notes?: string | null;
             /** Notes */
             notes?: string | null;
+        };
+        /** PhysicianPlanChangeItemResponse */
+        PhysicianPlanChangeItemResponse: {
+            /** After Amount */
+            after_amount?: number | null;
+            /** After Food Name En */
+            after_food_name_en?: string | null;
+            /** After Food Name Fa */
+            after_food_name_fa?: string | null;
+            /** Before Amount */
+            before_amount?: number | null;
+            /** Before Food Name En */
+            before_food_name_en?: string | null;
+            /** Before Food Name Fa */
+            before_food_name_fa?: string | null;
+            /**
+             * Change Type
+             * @enum {string}
+             */
+            change_type: "quantity_changed" | "food_replaced" | "food_added" | "food_removed" | "meal_removed" | "meal_added";
+            /** Day Index */
+            day_index: number;
+            /** Day Label En */
+            day_label_en: string;
+            /** Day Label Fa */
+            day_label_fa: string;
+            /** Meal Label En */
+            meal_label_en: string;
+            /** Meal Label Fa */
+            meal_label_fa: string;
+            /** Summary En */
+            summary_en: string;
+            /** Summary Fa */
+            summary_fa: string;
+            /** Unit En */
+            unit_en?: string | null;
+            /** Unit Fa */
+            unit_fa?: string | null;
+        };
+        /** PhysicianPlanChangesResponse */
+        PhysicianPlanChangesResponse: {
+            /** Approved At */
+            approved_at?: string | null;
+            /** Baseline Plan Id */
+            baseline_plan_id?: string | null;
+            /** Changes */
+            changes?: components["schemas"]["PhysicianPlanChangeItemResponse"][];
+            /** Physician Display Name */
+            physician_display_name?: string | null;
+            /** Physician Note */
+            physician_note?: string | null;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_approval" | "changed" | "no_changes" | "baseline_unavailable";
         };
         /**
          * PhysicianReviewMode
@@ -16066,6 +16317,11 @@ export type components = {
             physician_review_required: boolean;
             /** Physician Review Status */
             physician_review_status?: string | null;
+            /**
+             * Physician Supervision Eligible
+             * @default false
+             */
+            physician_supervision_eligible: boolean;
             /** Physician User Visible Notes */
             physician_user_visible_notes: string | null;
             /** Plan Role */
@@ -16359,6 +16615,23 @@ export type components = {
          * @enum {string}
          */
         WorkoutCycleStatus: "active" | "completed";
+        /** WorkoutCycleWeeklyCheckInCoachReplyResponse */
+        WorkoutCycleWeeklyCheckInCoachReplyResponse: {
+            /** Body */
+            body: string;
+            /** Coach Display Name */
+            coach_display_name?: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+        };
         /**
          * WorkoutCycleWeeklyCheckInDifficulty
          * @enum {string}
@@ -16401,6 +16674,9 @@ export type components = {
         WorkoutCycleWeeklyCheckInRecovery: "good" | "average" | "poor";
         /** WorkoutCycleWeeklyCheckInResponse */
         WorkoutCycleWeeklyCheckInResponse: {
+            /** Coach Replies */
+            coach_replies?: components["schemas"]["WorkoutCycleWeeklyCheckInCoachReplyResponse"][];
+            coach_reply?: components["schemas"]["WorkoutCycleWeeklyCheckInCoachReplyResponse"] | null;
             /**
              * Created At
              * Format: date-time
@@ -16640,6 +16916,42 @@ export type components = {
             status: string;
             /** Training Days */
             training_days: number;
+        };
+        /** WorkoutPlanApprovedReviewSummaryResponse */
+        WorkoutPlanApprovedReviewSummaryResponse: {
+            /** Approved At */
+            approved_at?: string | null;
+            approved_plan: components["schemas"]["WorkoutPlanResponse"];
+            /** Coach Display Name */
+            coach_display_name?: string | null;
+            /** Coach Note */
+            coach_note?: string | null;
+            /** Difference Summary */
+            difference_summary: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /**
+             * Reviewed
+             * @default true
+             * @constant
+             */
+            reviewed: true;
+            source_plan: components["schemas"]["WorkoutPlanResponse"];
+            /**
+             * Source Plan Id
+             * Format: uuid
+             */
+            source_plan_id: string;
         };
         /** WorkoutPlanCoachReviewResponse */
         WorkoutPlanCoachReviewResponse: {
@@ -17085,6 +17397,72 @@ export type components = {
          * @enum {string}
          */
         WorkoutReviewStatus: "pending" | "claimed" | "awaiting_member_acceptance" | "member_changes_requested" | "approved" | "rejected" | "superseded";
+        /** WorkoutReviewVideoListResponse */
+        WorkoutReviewVideoListResponse: {
+            /** Coach Assigned */
+            coach_assigned: boolean;
+            /** Items */
+            items?: components["schemas"]["WorkoutReviewVideoResponse"][];
+            /** Max Bytes */
+            max_bytes: number;
+            /** Max Duration Seconds */
+            max_duration_seconds: number;
+            /** Review Id */
+            review_id?: string | null;
+        };
+        /** WorkoutReviewVideoResponse */
+        WorkoutReviewVideoResponse: {
+            /** Coach Replies */
+            coach_replies?: components["schemas"]["CoachReviewReplyMessageResponse"][];
+            /** Content Path */
+            content_path: string;
+            /** Content Type */
+            content_type: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Day Number */
+            day_number: number;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
+            /** Exercise Name En */
+            exercise_name_en: string;
+            /** Exercise Name Fa */
+            exercise_name_fa: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Member Note */
+            member_note?: string | null;
+            /**
+             * Plan Id
+             * Format: uuid
+             */
+            plan_id: string;
+            /**
+             * Review Id
+             * Format: uuid
+             */
+            review_id: string;
+            /** Reviewed At */
+            reviewed_at?: string | null;
+            /** Size Bytes */
+            size_bytes: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "pending_review" | "reviewed";
+            /**
+             * Workout Plan Exercise Id
+             * Format: uuid
+             */
+            workout_plan_exercise_id: string;
+        };
         /**
          * WorkoutTimelineState
          * @enum {string}
@@ -22079,6 +22457,37 @@ export interface operations {
             };
         };
     };
+    read_review_check_ins_api_v1_coach_workout_reviews__review_id__check_ins_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CoachReviewWeeklyCheckInResponse"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     claim_review_api_v1_coach_workout_reviews__review_id__claim_post: {
         parameters: {
             query?: never;
@@ -22264,6 +22673,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkoutReviewDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_coach_review_videos_api_v1_coach_workout_reviews__review_id__videos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutReviewVideoResponse"][];
                 };
             };
             /** @description Validation Error */
@@ -25478,6 +25918,37 @@ export interface operations {
             };
         };
     };
+    read_plan_physician_changes_api_v1_nutrition_plans__plan_id__physician_changes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhysicianPlanChangesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_shopping_list_api_v1_nutrition_plans__plan_id__shopping_list_get: {
         parameters: {
             query?: never;
@@ -28394,6 +28865,120 @@ export interface operations {
             };
         };
     };
+    read_approved_plan_review_summary_api_v1_workout_reviews_by_plan__plan_id__summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutPlanApprovedReviewSummaryResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_member_plan_videos_api_v1_workout_reviews_by_plan__plan_id__videos_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutReviewVideoListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_member_plan_video_api_v1_workout_reviews_by_plan__plan_id__videos_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                plan_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Duration Seconds */
+                    duration_seconds?: number | null;
+                    /** File */
+                    file: string;
+                    /** Member Note */
+                    member_note?: string | null;
+                    /**
+                     * Request Id
+                     * Format: uuid
+                     */
+                    request_id: string;
+                    /**
+                     * Workout Plan Exercise Id
+                     * Format: uuid
+                     */
+                    workout_plan_exercise_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorkoutReviewVideoResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     read_current_member_review_api_v1_workout_reviews_current_get: {
         parameters: {
             query?: never;
@@ -28410,6 +28995,66 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WorkoutReviewMemberDetailResponse"];
+                };
+            };
+        };
+    };
+    remove_member_plan_video_api_v1_workout_reviews_videos__video_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    read_review_video_content_api_v1_workout_reviews_videos__video_id__content_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                video_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

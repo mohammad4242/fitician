@@ -731,7 +731,7 @@ function NutritionPlanCard({
       {currentPlan.physician_user_visible_notes ? (
         <PlanNotice message={currentPlan.physician_user_visible_notes} title="یادداشت پزشک" />
       ) : null}
-      {currentPlan.physician_change_summary.length > 0 ? (
+      {!currentPlan.physician_supervision_eligible && currentPlan.physician_change_summary.length > 0 ? (
         <PlanChangeSummary changes={currentPlan.physician_change_summary} />
       ) : null}
       <PlanWarnings codes={currentPlan.warning_codes} />

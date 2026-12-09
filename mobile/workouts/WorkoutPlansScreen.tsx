@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, resolveAppError, workoutExecutionGuidance, cardioGuidance, formatTehranDateTime, localIsoDate, resolvedIanaTimeZone } from "@fitician/core";
 import type { TimelineWorkout } from "@fitician/core/program-timeline";
 import type { WorkoutGenerationMethod } from "@fitician/core/profile";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { Alert, Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -48,7 +48,8 @@ import {
   type WorkoutPlanVersionSummary,
 } from "./workoutApi";
 import { createWorkoutCycleApi, type WorkoutCycleStartInput } from "./workoutCycleApi";
-import { MemberWorkoutReviewCard } from "./MemberWorkoutReviewCard";
+import { ApprovedCoachChangesRow, MemberWorkoutReviewCard } from "./MemberWorkoutReviewCard";
+import { CoachVideoReviewSection } from "./CoachVideoReviewSection";
 import {
   createWorkoutReviewApi,
   type MemberWorkoutReview,
@@ -136,7 +137,7 @@ function WorkoutPlansContent({
     () => createProgramTimelineApi(auth.request),
     [auth.request],
   );
-  const reviewApi = useMemo(() => createWorkoutReviewApi(auth.request), [auth.request]);
+  const reviewApi = useMemo(() => createWorkoutReviewApi(auth.request, auth.upload), [auth.request, auth.upload]);
   const userId = auth.user?.id;
   const pdfStore = useMemo(() => new ExpoWorkoutPlanPdfStore(userId), [userId]);
   const planTargetId = firstParam(params.planId);
@@ -162,6 +163,10 @@ function WorkoutPlansContent({
   const [deletionError, setDeletionError] = useState<string | null>(null);
   const [hiddenDeletedPlanIds, setHiddenDeletedPlanIds] = useState<ReadonlySet<string>>(() => new Set());
   const [generatedForegroundPlan, setGeneratedForegroundPlan] = useState<WorkoutPlan | null>(null);
+  const [generatedPendingPlan, setGeneratedPendingPlan] = useState<WorkoutPlan | null>(null);
+  const [conversationRefreshKey, setConversationRefreshKey] = useState(0);
+  const isFocused = useIsFocused();
+  const wasFocusedRef = useRef(isFocused);
   const [cycleStartDate, setCycleStartDate] = useState(localIsoDate);
   const [rescheduleDate, setRescheduleDate] = useState(localIsoDate);
   const [cycleStartError, setCycleStartError] = useState<string | null>(null);
@@ -187,8 +192,10 @@ function WorkoutPlansContent({
   }, [auth.request, generationNotice]);
   const deviceTimezone = resolvedIanaTimeZone();
   const canGenerateEntitled = auth.user?.is_admin === true || entitlements.hasEntitlement("training.plan.generate");
+  const hasCoachReview = entitlements.hasEntitlement("training.coach_review");
   useEffect(() => {
     setGeneratedForegroundPlan(null);
+    setGeneratedPendingPlan(null);
     if (canGenerateEntitled) {
       setEntitlementPrecheck(null);
     }
@@ -222,7 +229,11 @@ function WorkoutPlansContent({
     queryKey: profileKeys.current(),
   });
   const history = (historyQuery.data ?? []).filter((version) => !hiddenDeletedPlanIds.has(version.id));
-  const pendingPlanId = findPendingWorkoutPlanId(history);
+  const historyPendingPlanId = findPendingWorkoutPlanId(history);
+  const pendingPlanId = historyPendingPlanId
+    ?? (generatedPendingPlan !== null && (generatedPendingPlan.status === "pending_review" || generatedPendingPlan.coach_review?.state === "pending_coach_review")
+      ? generatedPendingPlan.id
+      : null);
   const pendingQuery = useQuery({
     enabled: pendingPlanId !== null,
     queryFn: () => api.get(pendingPlanId as string),
@@ -254,7 +265,23 @@ function WorkoutPlansContent({
     connectivityStatus,
   });
   const activePlan = viewData(activeState);
-  const pendingPlan = pendingPlanId === null ? undefined : viewData(pendingState);
+  const pendingPlanFromQuery = pendingPlanId === null ? undefined : viewData(pendingState);
+  const pendingPlan = pendingPlanFromQuery
+    ?? (generatedPendingPlan?.id === pendingPlanId ? generatedPendingPlan : undefined);
+  const showPendingReviewCard = canGenerateEntitled
+    && pendingPlanId !== null
+    && pendingPlan?.is_preview !== true;
+  const videoTargetPlan = activePlan !== undefined && activePlan !== null && activePlan.coach_review?.state !== "none"
+    ? activePlan
+    : (pendingPlan ?? (activePlan ?? null));
+  const showCoachVideoRow = canGenerateEntitled
+    && hasCoachReview
+    && videoTargetPlan !== undefined
+    && videoTargetPlan !== null
+    && !videoTargetPlan.is_preview;
+  const reviewStatusLoading = entitlements.loading || (hasCoachReview && historyState.status === "loading");
+  const reviewStatusError = (hasCoachReview && historyState.status === "error")
+    || (pendingPlanId !== null && pendingState.status === "error");
   const selectedPlan = selectedPlanId === null ? undefined : viewData(selectedState);
   const memberReview = canGenerateEntitled ? viewData(memberReviewState) : null;
   const loadedCurrentPlan = activePlan !== undefined && activePlan !== null
@@ -321,17 +348,22 @@ function WorkoutPlansContent({
         }).message
         : null);
       setSelectedPlanId(null);
-      setGeneratedForegroundPlan(result.plan);
       queryClient.setQueryData(workoutKeys.plan(result.plan.id), result.plan);
       if (result.plan.status === "active") {
+        setGeneratedForegroundPlan(result.plan);
+        setGeneratedPendingPlan(null);
         queryClient.setQueryData(workoutKeys.plan("active"), result.plan);
-      } else {
+      } else if (result.plan.status === "pending_review" || result.plan.coach_review?.state === "pending_coach_review") {
+        setGeneratedPendingPlan(result.plan);
         queryClient.setQueryData(workoutKeys.plan("pending"), result.plan);
+      } else {
+        setGeneratedForegroundPlan(result.plan);
       }
       await Promise.all([
         activeQuery.refetch(),
         historyQuery.refetch(),
         pendingPlanId === null ? Promise.resolve() : pendingQuery.refetch(),
+        memberReviewQuery.refetch(),
         timelineQuery.refetch(),
         queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
       ]);
@@ -399,6 +431,9 @@ function WorkoutPlansContent({
     )),
     onSuccess: async (updated: MemberWorkoutReview) => {
       setMemberReviewActionError(null);
+      if (updated.status === "approved") {
+        setGeneratedPendingPlan(null);
+      }
       queryClient.setQueryData(
         workoutKeys.currentReview(),
         updated.status === "approved" ? null : updated,
@@ -451,16 +486,45 @@ function WorkoutPlansContent({
   }, [generatedForegroundPlan, loadedCurrentPlan?.id]);
 
   useEffect(() => {
+    if (generatedPendingPlan === null) return;
+    if (
+      activePlan?.id === generatedPendingPlan.id
+      || history.some((version) => version.id === generatedPendingPlan.id && version.status !== "pending_review")
+      || (historyPendingPlanId === generatedPendingPlan.id && pendingPlanFromQuery?.id === generatedPendingPlan.id)
+    ) {
+      setGeneratedPendingPlan(null);
+    }
+  }, [activePlan?.id, generatedPendingPlan, history, historyPendingPlanId, pendingPlanFromQuery?.id]);
+
+  const focusRefreshRef = useRef<() => void>(() => undefined);
+  focusRefreshRef.current = () => {
+    setConversationRefreshKey((current) => current + 1);
+    void Promise.all([
+      activeQuery.refetch(),
+      historyQuery.refetch(),
+      memberReviewQuery.refetch(),
+      pendingPlanId === null ? Promise.resolve() : pendingQuery.refetch(),
+    ]);
+  };
+  useEffect(() => {
+    const wasFocused = wasFocusedRef.current;
+    wasFocusedRef.current = isFocused;
+    if (!wasFocused && isFocused) {
+      focusRefreshRef.current();
+    }
+  }, [isFocused]);
+
+  useEffect(() => {
     if (displayedPlan !== undefined && displayedPlan !== null && !isViewingHistorical && timeline?.local_date) {
       setCycleStartDate(timeline.local_date);
       setRescheduleDate(timeline.local_date);
     }
   }, [displayedPlan?.id, isViewingHistorical, timeline?.local_date]);
 
-  const pendingLoading = pendingPlanId !== null && pendingState.status === "loading";
+  const pendingLoading = pendingPlanId !== null && pendingState.status === "loading" && pendingPlan === undefined;
   const loading = activeState.status === "loading"
     || (activePlan === undefined && historyState.status === "loading")
-    || (selectedPlanId === null && pendingLoading && generatedForegroundPlan === null);
+    || (selectedPlanId === null && (activePlan === undefined || activePlan === null) && pendingLoading && generatedForegroundPlan === null);
   const activeLoadError = activeState.status === "error"
     && activePlan === undefined
     && currentPlan === undefined;
@@ -753,6 +817,23 @@ function WorkoutPlansContent({
       ) : null}
       {memberReviewActionError !== null ? <Notice message={memberReviewActionError} variant="danger" /> : null}
 
+      {showPendingReviewCard && pendingPlanId !== null ? (
+        <PendingCoachReviewCard
+          detailErrorMessage={
+            pendingPlan === undefined && !pendingLoading && (pendingState.status === "error" || pendingState.status === "offline")
+              ? (pendingState.status === "error"
+                ? pendingState.error.message
+                : "مربی هنوز داره برنامه‌ات رو بررسی می‌کنه. جزئیات فعلاً در دسترس نیست.")
+              : null
+          }
+          detailErrorVariant={pendingState.status === "offline" ? "offline" : "warning"}
+          hasActivePlan={activePlan !== undefined && activePlan !== null}
+          onRetryDetail={() => void pendingQuery.refetch()}
+          pendingPlanId={pendingPlanId}
+          refreshKey={conversationRefreshKey}
+        />
+      ) : null}
+
       {displayedPlan !== undefined && displayedPlan !== null ? (
         <PlanOverview historical={isViewingHistorical} plan={displayedPlan} />
       ) : (
@@ -770,7 +851,15 @@ function WorkoutPlansContent({
       {displayedPlan !== undefined && displayedPlan !== null ? (
         <>
           <WorkoutExecutionGuide plan={displayedPlan} />
-          <CoachReviewBanner historical={isViewingHistorical} plan={displayedPlan} />
+          <CoachReviewBanner
+            historical={isViewingHistorical}
+            plan={displayedPlan}
+            statusError={reviewStatusError}
+            statusLoading={reviewStatusLoading}
+          />
+          {canGenerateEntitled && !displayedPlan.is_preview && displayedPlan.coach_review?.state === "coach_approved" ? (
+            <ApprovedCoachChangesRow planId={displayedPlan.id} reviewApi={reviewApi} />
+          ) : null}
         </>
       ) : null}
 
@@ -822,7 +911,7 @@ function WorkoutPlansContent({
         />
       ) : null}
 
-      {pendingPlanId !== null && pendingPlan === undefined && !pendingLoading && selectedPlanId === null ? (
+      {!showPendingReviewCard && pendingPlanId !== null && pendingPlan === undefined && !pendingLoading && selectedPlanId === null ? (
         <Notice
           actionLabel="تلاش دوباره"
           message={pendingState.status === "error"
@@ -885,6 +974,17 @@ function WorkoutPlansContent({
         />
       ) : null}
 
+      {activePlan && activePlan.id !== pendingPlanId && (
+        <ConversationPanel
+          key={`active-${activePlan.id}`}
+          kind="workout"
+          planId={activePlan.id}
+          refreshKey={conversationRefreshKey}
+        />
+      )}
+      {showCoachVideoRow && videoTargetPlan !== undefined && videoTargetPlan !== null ? (
+        <CoachVideoReviewSection plan={videoTargetPlan} reviewApi={reviewApi} />
+      ) : null}
       <WorkoutHistory
         currentPlanId={currentPlanId}
         deletionError={deletionError}
@@ -900,7 +1000,6 @@ function WorkoutPlansContent({
         }}
         selectedPlanId={selectedPlanId}
       />
-      {activePlan && <ConversationPanel kind="workout" planId={activePlan.id} />}
     </Screen>
   );
 }
@@ -1004,12 +1103,69 @@ function workoutGenerationSourceLabel(source: WorkoutPlan["generation_source"]):
   return "—";
 }
 
+function PendingCoachReviewCard({
+  detailErrorMessage,
+  detailErrorVariant,
+  hasActivePlan,
+  onRetryDetail,
+  pendingPlanId,
+  refreshKey,
+}: {
+  readonly detailErrorMessage: string | null;
+  readonly detailErrorVariant: "offline" | "warning";
+  readonly hasActivePlan: boolean;
+  readonly onRetryDetail: () => void;
+  readonly pendingPlanId: string;
+  readonly refreshKey: number;
+}) {
+  return (
+    <Card style={styles.pendingReviewCard} testID="pending-coach-review-card">
+      <View style={styles.pendingReviewHeader}>
+        <View style={styles.pendingReviewIcon}>
+          <AppIcon color={fiticianTokens.colors.amber} name="clock" size={18} />
+        </View>
+        <View style={styles.pendingReviewCopy}>
+          <Text accessibilityRole="header" style={styles.pendingReviewTitle}>
+            برنامهٔ جدید: در انتظار تأیید مربی
+          </Text>
+          <Text style={styles.pendingReviewBody}>
+            {hasActivePlan
+              ? "نسخهٔ جدیدت در صف بررسی مربی است. تا تأیید نهایی مربی، برنامهٔ فعلی‌ات همچنان فعال است و بدون محدودیت در دسترس تو می‌ماند."
+              : "نسخهٔ جدیدت در صف بررسی مربی است. پس از بررسی و تأیید مربی، نسخهٔ تأییدشده برای تو فعال می‌شود."}
+          </Text>
+        </View>
+      </View>
+      {detailErrorMessage !== null ? (
+        <Notice
+          actionLabel="تلاش دوباره"
+          compact
+          message={detailErrorMessage}
+          onAction={onRetryDetail}
+          variant={detailErrorVariant}
+        />
+      ) : null}
+      <ConversationPanel
+        key={`pending-${pendingPlanId}`}
+        initiallyOpen
+        kind="workout"
+        planId={pendingPlanId}
+        refreshKey={refreshKey}
+        unavailableMessage="هنوز مربی به برنامه‌ات اختصاص داده نشده. بعد از تخصیص، می‌تونی همین‌جا پیام بدی."
+      />
+    </Card>
+  );
+}
+
 function CoachReviewBanner({
   historical,
   plan,
+  statusError = false,
+  statusLoading = false,
 }: {
   readonly historical: boolean;
   readonly plan: WorkoutPlan;
+  readonly statusError?: boolean;
+  readonly statusLoading?: boolean;
 }) {
   const review = plan.coach_review;
   if (historical) {
@@ -1048,6 +1204,25 @@ function CoachReviewBanner({
           <Text style={styles.reviewText}>نیاز به اصلاح طبق نظر مربی</Text>
           {plan.coach_review?.coach_note ? <Text style={styles.reviewNote}>{plan.coach_review.coach_note}</Text> : null}
         </View>
+      </View>
+    );
+  }
+  if (plan.status !== "active") {
+    return null;
+  }
+  if (statusLoading) {
+    return (
+      <View accessibilityRole="text" style={styles.reviewBanner}>
+        <View style={styles.reviewIndicator} />
+        <Text style={styles.reviewText}>در حال بررسی وضعیت برنامه…</Text>
+      </View>
+    );
+  }
+  if (statusError) {
+    return (
+      <View accessibilityRole="text" style={[styles.reviewBanner, styles.reviewBannerRejected]}>
+        <Text style={[styles.reviewIndicator, styles.reviewIndicatorRejected]}>!</Text>
+        <Text style={styles.reviewText}>وضعیت تأیید برنامه فعلاً در دسترس نیست.</Text>
       </View>
     );
   }
@@ -2136,6 +2311,49 @@ const styles = StyleSheet.create({
     fontFamily: fiticianTokens.typography.fontFamily.displayPersian,
     fontSize: fiticianTokens.typography.fontSize.h2,
     lineHeight: 32,
+    textAlign: "auto",
+    writingDirection: "rtl",
+  },
+  pendingReviewCard: {
+    borderColor: fiticianTokens.colors.amber,
+    borderRightColor: fiticianTokens.colors.amber,
+    borderRightWidth: 3,
+    gap: fiticianTokens.spacing[3],
+  },
+  pendingReviewHeader: {
+    alignItems: "flex-start",
+    flexDirection: "row",
+    gap: fiticianTokens.spacing[3],
+  },
+  pendingReviewIcon: {
+    alignItems: "center",
+    backgroundColor: fiticianTokens.colors.warningSurface,
+    borderColor: fiticianTokens.colors.amber,
+    borderRadius: 999,
+    borderWidth: 1,
+    height: 34,
+    justifyContent: "center",
+    width: 34,
+  },
+  pendingReviewCopy: {
+    flex: 1,
+    gap: fiticianTokens.spacing[1],
+    minWidth: 0,
+  },
+  pendingReviewTitle: {
+    color: fiticianTokens.colors.ink,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.body,
+    fontWeight: fiticianTokens.typography.fontWeight.bold,
+    lineHeight: 24,
+    textAlign: "auto",
+    writingDirection: "rtl",
+  },
+  pendingReviewBody: {
+    color: fiticianTokens.colors.muted,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    lineHeight: 22,
     textAlign: "auto",
     writingDirection: "rtl",
   },

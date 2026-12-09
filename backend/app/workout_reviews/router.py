@@ -1,17 +1,24 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.auth.cookies import require_trusted_origin
+from app.auth.dependencies import require_authenticated_mutation
+from app.config import Settings, get_settings
 from app.entitlements.plan_preview import TRAINING, has_full_plan_access
+from app.media.uploads import bounded_upload_form, multipart_openapi
 from app.profile.models import UserProfile
 from app.profile.photo import authorized_profile_photo_url
 from app.profile.review_summary import build_review_profile_summary
+from app.program_conversations.models import ProgramMessage
+from app.workout_cycles.models import WorkoutCycle, WorkoutCycleWeeklyCheckIn
 from app.workout_reviews.coach_quality import build_coach_quality_projection
 from app.workout_reviews.dependencies import (
     AuthenticatedUser,
@@ -21,9 +28,16 @@ from app.workout_reviews.dependencies import (
 )
 from app.workout_reviews.diff import build_coach_diff
 from app.workout_reviews.enums import WorkoutReviewErrorCode, WorkoutReviewQueueView
-from app.workout_reviews.models import WorkoutPlanReview
-from app.workout_reviews.repository import get_current_member_review, get_exercises
+from app.workout_reviews.models import WorkoutPlanReview, WorkoutReviewVideo
+from app.workout_reviews.repository import (
+    get_approved_review_for_plan,
+    get_current_member_review,
+    get_exercises,
+)
 from app.workout_reviews.schemas import (
+    CoachReviewReplyMessageResponse,
+    CoachReviewWeeklyCheckInResponse,
+    WorkoutPlanApprovedReviewSummaryResponse,
     WorkoutReviewAccessResponse,
     WorkoutReviewApproveRequest,
     WorkoutReviewDetailResponse,
@@ -34,6 +48,8 @@ from app.workout_reviews.schemas import (
     WorkoutReviewMemberRejectRequest,
     WorkoutReviewQueueItemResponse,
     WorkoutReviewRejectRequest,
+    WorkoutReviewVideoListResponse,
+    WorkoutReviewVideoResponse,
 )
 from app.workout_reviews.service import ReviewConflict
 from app.workout_reviews.summary import (
@@ -42,14 +58,35 @@ from app.workout_reviews.summary import (
 )
 from app.workout_reviews.template_selection import build_coach_template_selection
 from app.workout_reviews.validation import DraftValidationError
+from app.workout_reviews.videos import (
+    assigned_coach_id_for_review,
+    authorize_video_access,
+    delete_review_video,
+    require_member_video_plan_access,
+    stream_review_video,
+    upload_review_video,
+)
 from app.workouts.candidate_selector import (
     current_generation_profile,
     exercise_is_eligible_for_profile,
 )
+from app.workouts.models import WorkoutPlan, WorkoutPlanExercise
 from app.workouts.router import to_member_plan_response, to_plan_response
+
+AppSettings = Annotated[Settings, Depends(get_settings)]
 
 router = APIRouter(prefix="/api/v1/coach/workout-reviews", tags=["coach-workout-reviews"])
 member_router = APIRouter(prefix="/api/v1/workout-reviews", tags=["workout-reviews"])
+
+
+class _VideoUploadForm(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    file: UploadFile
+    workout_plan_exercise_id: UUID
+    request_id: UUID
+    duration_seconds: int | None = None
+    member_note: str | None = None
 
 
 @router.get("/access", response_model=WorkoutReviewAccessResponse)
@@ -199,6 +236,316 @@ def read_current_member_review(
             detail={"code": WorkoutReviewErrorCode.REVIEW_NOT_FOUND.value},
         )
     return _member_detail_response(db, review)
+
+
+@member_router.get(
+    "/by-plan/{plan_id}/summary",
+    response_model=WorkoutPlanApprovedReviewSummaryResponse,
+)
+def read_approved_plan_review_summary(
+    plan_id: UUID,
+    db: DatabaseSession,
+    user: AuthenticatedUser,
+) -> WorkoutPlanApprovedReviewSummaryResponse:
+    plan = db.scalar(
+        select(WorkoutPlan).where(
+            WorkoutPlan.id == plan_id,
+            WorkoutPlan.user_id == user.id,
+            WorkoutPlan.deleted_at.is_(None),
+        )
+    )
+    if plan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": WorkoutReviewErrorCode.REVIEW_NOT_FOUND.value},
+        )
+    if not has_full_plan_access(db, user.id, TRAINING):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"code": "ENTITLEMENT_REQUIRED", "entitlement": TRAINING.value},
+        )
+    review = get_approved_review_for_plan(db, user_id=user.id, plan_id=plan_id)
+    if review is None or review.approved_plan is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": WorkoutReviewErrorCode.REVIEW_NOT_FOUND.value},
+        )
+    approved = review.approved_plan
+    stored = approved.difference_summary
+    raw_coach_diff = (
+        stored.get("coach_diff")
+        if isinstance(stored, dict) and stored.get("review_id") == str(review.id)
+        else None
+    )
+    if isinstance(raw_coach_diff, list):
+        difference_summary = [entry for entry in raw_coach_diff if isinstance(entry, dict)]
+    else:
+        difference_summary = build_coach_diff(
+            review.source_plan,
+            approved,
+            provenance={
+                "source_plan_id": str(review.source_plan_id),
+                "review_id": str(review.id),
+                "approved_plan_id": str(approved.id),
+                "coach_id": str(review.claimed_by_user_id or ""),
+            },
+        )
+    return WorkoutPlanApprovedReviewSummaryResponse(
+        review_id=review.id,
+        plan_id=approved.id,
+        source_plan_id=review.source_plan_id,
+        coach_display_name=_coach_display_name(db, review.claimed_by_user_id),
+        coach_note=review.coach_note,
+        approved_at=review.approved_at,
+        source_plan=to_member_plan_response(db, review.source_plan),
+        approved_plan=to_member_plan_response(db, approved),
+        difference_summary=difference_summary,
+    )
+
+
+@router.get(
+    "/{review_id}/check-ins",
+    response_model=list[CoachReviewWeeklyCheckInResponse],
+)
+def read_review_check_ins(
+    review_id: UUID,
+    service: WorkoutReviewServiceDependency,
+    coach: CoachUser,
+    db: DatabaseSession,
+) -> list[CoachReviewWeeklyCheckInResponse]:
+    review = _service_call(lambda: service.detail(review_id, coach.id))
+    if assigned_coach_id_for_review(db, review) != coach.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": WorkoutReviewErrorCode.REVIEW_NOT_FOUND.value},
+        )
+    linked_plan_ids = {
+        pid
+        for pid in (review.source_plan_id, review.proposed_plan_id, review.approved_plan_id)
+        if pid is not None
+    }
+    if not linked_plan_ids:
+        return []
+    rows = list(
+        db.scalars(
+            select(WorkoutCycleWeeklyCheckIn)
+            .join(WorkoutCycle, WorkoutCycleWeeklyCheckIn.cycle_id == WorkoutCycle.id)
+            .where(
+                WorkoutCycleWeeklyCheckIn.user_id == review.user_id,
+                WorkoutCycle.user_id == review.user_id,
+                WorkoutCycle.workout_plan_id.in_(linked_plan_ids),
+            )
+            .options(
+                selectinload(WorkoutCycleWeeklyCheckIn.cycle),
+                selectinload(WorkoutCycleWeeklyCheckIn.pain_limitation),
+            )
+            .order_by(
+                WorkoutCycleWeeklyCheckIn.week_number.asc(),
+                WorkoutCycleWeeklyCheckIn.submitted_at.asc(),
+            )
+        ).all()
+    )
+    if not rows:
+        return []
+    check_in_ids = [row.id for row in rows]
+    reply_messages = list(
+        db.scalars(
+            select(ProgramMessage)
+            .where(
+                ProgramMessage.workout_review_id == review.id,
+                ProgramMessage.check_in_id.in_(check_in_ids),
+                ProgramMessage.sender_id != review.user_id,
+            )
+            .order_by(ProgramMessage.created_at.asc(), ProgramMessage.id.asc())
+        ).all()
+    )
+    coach_names = _coach_display_names(db, {msg.sender_id for msg in reply_messages})
+    replies_by_check_in: dict[UUID, list[CoachReviewReplyMessageResponse]] = {}
+    for msg in reply_messages:
+        if msg.check_in_id is None:
+            continue
+        replies_by_check_in.setdefault(msg.check_in_id, []).append(
+            CoachReviewReplyMessageResponse(
+                id=msg.id,
+                body=msg.body,
+                created_at=msg.created_at,
+                coach_display_name=coach_names.get(msg.sender_id),
+            )
+        )
+    pain_plan_exercise_ids = {
+        row.pain_limitation.workout_plan_exercise_id
+        for row in rows
+        if row.pain_limitation is not None
+    }
+    pain_exercises: dict[UUID, tuple[str, str]] = {}
+    if pain_plan_exercise_ids:
+        loaded_ex = list(
+            db.scalars(
+                select(WorkoutPlanExercise)
+                .where(WorkoutPlanExercise.id.in_(pain_plan_exercise_ids))
+                .options(selectinload(WorkoutPlanExercise.exercise))
+            ).all()
+        )
+        for item in loaded_ex:
+            pain_exercises[item.id] = (item.exercise.name_fa, item.exercise.name_en)
+    responses: list[CoachReviewWeeklyCheckInResponse] = []
+    for row in rows:
+        pain = row.pain_limitation
+        pain_names = pain_exercises.get(pain.workout_plan_exercise_id) if pain is not None else None
+        responses.append(
+            CoachReviewWeeklyCheckInResponse(
+                id=row.id,
+                cycle_id=row.cycle_id,
+                workout_plan_id=row.cycle.workout_plan_id,
+                week_number=row.week_number,
+                sessions_completed=row.sessions_completed,
+                perceived_difficulty=str(row.perceived_difficulty.value),
+                recovery_rating=str(row.recovery_rating.value),
+                has_pain_or_limitation=row.has_pain_or_limitation,
+                pain_exercise_name_fa=pain_names[0] if pain_names else None,
+                pain_exercise_name_en=pain_names[1] if pain_names else None,
+                pain_note=pain.note_optional if pain is not None else None,
+                note_optional=row.note_optional,
+                submitted_at=row.submitted_at,
+                coach_replies=replies_by_check_in.get(row.id, []),
+            )
+        )
+    return responses
+
+
+@member_router.get(
+    "/by-plan/{plan_id}/videos",
+    response_model=WorkoutReviewVideoListResponse,
+)
+def list_member_plan_videos(
+    plan_id: UUID,
+    db: DatabaseSession,
+    user: AuthenticatedUser,
+    settings: AppSettings,
+) -> WorkoutReviewVideoListResponse:
+    _, review = require_member_video_plan_access(
+        db, user_id=user.id, plan_id=plan_id, require_entitlement=False
+    )
+    if review is None:
+        return WorkoutReviewVideoListResponse(
+            review_id=None,
+            coach_assigned=False,
+            max_bytes=settings.workout_review_video_max_bytes,
+            max_duration_seconds=settings.workout_review_video_max_duration_seconds,
+            items=[],
+        )
+    coach_assigned = assigned_coach_id_for_review(db, review) is not None
+    videos = list(
+        db.scalars(
+            select(WorkoutReviewVideo)
+            .where(
+                WorkoutReviewVideo.review_id == review.id,
+                WorkoutReviewVideo.plan_id == plan_id,
+                WorkoutReviewVideo.user_id == user.id,
+                WorkoutReviewVideo.deleted_at.is_(None),
+            )
+            .order_by(WorkoutReviewVideo.created_at.desc(), WorkoutReviewVideo.id.desc())
+        ).all()
+    )
+    return WorkoutReviewVideoListResponse(
+        review_id=review.id,
+        coach_assigned=coach_assigned,
+        max_bytes=settings.workout_review_video_max_bytes,
+        max_duration_seconds=settings.workout_review_video_max_duration_seconds,
+        items=_video_responses(db, videos),
+    )
+
+
+@member_router.post(
+    "/by-plan/{plan_id}/videos",
+    response_model=WorkoutReviewVideoResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_authenticated_mutation)],
+    openapi_extra=multipart_openapi(_VideoUploadForm),
+)
+async def create_member_plan_video(
+    plan_id: UUID,
+    request: Request,
+    db: DatabaseSession,
+    user: AuthenticatedUser,
+    settings: AppSettings,
+) -> WorkoutReviewVideoResponse:
+    async with bounded_upload_form(
+        request,
+        _VideoUploadForm,
+        max_bytes=settings.workout_review_video_max_bytes,
+        max_files=1,
+        max_fields=8,
+    ) as form:
+        content = await form.file.read()
+        video = upload_review_video(
+            db,
+            settings=settings,
+            user_id=user.id,
+            plan_id=plan_id,
+            workout_plan_exercise_id=form.workout_plan_exercise_id,
+            request_id=form.request_id,
+            content=content,
+            declared_content_type=form.file.content_type,
+            declared_duration_seconds=form.duration_seconds,
+            member_note=form.member_note,
+        )
+    return _video_responses(db, [video])[0]
+
+
+@member_router.delete(
+    "/videos/{video_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_authenticated_mutation)],
+)
+def remove_member_plan_video(
+    video_id: UUID,
+    db: DatabaseSession,
+    user: AuthenticatedUser,
+    settings: AppSettings,
+) -> None:
+    delete_review_video(db, settings=settings, video_id=video_id, user_id=user.id)
+
+
+@member_router.get("/videos/{video_id}/content")
+def read_review_video_content(
+    video_id: UUID,
+    request: Request,
+    db: DatabaseSession,
+    user: AuthenticatedUser,
+    settings: AppSettings,
+) -> Response:
+    video = authorize_video_access(db, video_id=video_id, viewer_id=user.id)
+    return stream_review_video(settings=settings, video=video, request=request)
+
+
+@router.get(
+    "/{review_id}/videos",
+    response_model=list[WorkoutReviewVideoResponse],
+)
+def list_coach_review_videos(
+    review_id: UUID,
+    service: WorkoutReviewServiceDependency,
+    coach: CoachUser,
+    db: DatabaseSession,
+) -> list[WorkoutReviewVideoResponse]:
+    review = _service_call(lambda: service.detail(review_id, coach.id))
+    if assigned_coach_id_for_review(db, review) != coach.id:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"code": WorkoutReviewErrorCode.REVIEW_NOT_FOUND.value},
+        )
+    videos = list(
+        db.scalars(
+            select(WorkoutReviewVideo)
+            .where(
+                WorkoutReviewVideo.review_id == review.id,
+                WorkoutReviewVideo.deleted_at.is_(None),
+            )
+            .order_by(WorkoutReviewVideo.created_at.desc(), WorkoutReviewVideo.id.desc())
+        ).all()
+    )
+    return _video_responses(db, videos)
 
 
 @member_router.post(
@@ -401,6 +748,100 @@ def _coach_display_name(db: Session, coach_id: UUID | None) -> str | None:
     if coach_id is None:
         return None
     return db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == coach_id))
+
+
+def _coach_display_names(db: Session, coach_ids: set[UUID]) -> dict[UUID, str | None]:
+    if not coach_ids:
+        return {}
+    return {
+        uid: name
+        for uid, name in db.execute(
+            select(UserProfile.user_id, UserProfile.display_name).where(
+                UserProfile.user_id.in_(coach_ids)
+            )
+        ).all()
+    }
+
+
+def _video_responses(
+    db: Session,
+    videos: list[WorkoutReviewVideo],
+) -> list[WorkoutReviewVideoResponse]:
+    if not videos:
+        return []
+    video_ids = [video.id for video in videos]
+    plan_exercise_ids = {video.workout_plan_exercise_id for video in videos}
+    exercise_rows = list(
+        db.scalars(
+            select(WorkoutPlanExercise)
+            .where(WorkoutPlanExercise.id.in_(plan_exercise_ids))
+            .options(
+                selectinload(WorkoutPlanExercise.exercise),
+                selectinload(WorkoutPlanExercise.workout_day),
+            )
+        ).all()
+    )
+    exercise_meta: dict[UUID, tuple[str, str, int]] = {}
+    for row in exercise_rows:
+        exercise_meta[row.id] = (
+            row.exercise.name_fa,
+            row.exercise.name_en,
+            row.workout_day.day_number,
+        )
+    replies = list(
+        db.scalars(
+            select(ProgramMessage)
+            .where(
+                ProgramMessage.video_submission_id.in_(video_ids),
+            )
+            .order_by(ProgramMessage.created_at.asc(), ProgramMessage.id.asc())
+        ).all()
+    )
+    coach_names = _coach_display_names(db, {msg.sender_id for msg in replies})
+    replies_by_video: dict[UUID, list[CoachReviewReplyMessageResponse]] = {}
+    video_owners = {video.id: video.user_id for video in videos}
+    for msg in replies:
+        if msg.video_submission_id is None:
+            continue
+        if msg.sender_id == video_owners.get(msg.video_submission_id):
+            continue
+        replies_by_video.setdefault(msg.video_submission_id, []).append(
+            CoachReviewReplyMessageResponse(
+                id=msg.id,
+                body=msg.body,
+                created_at=msg.created_at,
+                coach_display_name=coach_names.get(msg.sender_id),
+            )
+        )
+    items: list[WorkoutReviewVideoResponse] = []
+    for video in videos:
+        name_fa, name_en, day_number = exercise_meta.get(
+            video.workout_plan_exercise_id, ("حرکت", "Exercise", 1)
+        )
+        video_status: Literal["pending_review", "reviewed"] = (
+            "reviewed" if video.status == "reviewed" else "pending_review"
+        )
+        items.append(
+            WorkoutReviewVideoResponse(
+                id=video.id,
+                review_id=video.review_id,
+                plan_id=video.plan_id,
+                workout_plan_exercise_id=video.workout_plan_exercise_id,
+                exercise_name_fa=name_fa,
+                exercise_name_en=name_en,
+                day_number=day_number,
+                content_type=video.content_type,
+                size_bytes=video.size_bytes,
+                duration_seconds=video.duration_seconds,
+                member_note=video.member_note,
+                status=video_status,
+                reviewed_at=video.reviewed_at,
+                created_at=video.created_at,
+                content_path=f"/api/v1/workout-reviews/videos/{video.id}/content",
+                coach_replies=replies_by_video.get(video.id, []),
+            )
+        )
+    return items
 
 
 def _uuid_text(value: object) -> str | None:

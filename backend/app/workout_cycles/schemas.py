@@ -58,6 +58,15 @@ class WorkoutCycleWeeklyCheckInPainFollowUpResponse(BaseModel):
     created_at: datetime
 
 
+class WorkoutCycleWeeklyCheckInCoachReplyResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    body: str
+    created_at: datetime
+    coach_display_name: str | None = None
+
+
 class WorkoutCycleWeeklyCheckInResponse(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -74,6 +83,8 @@ class WorkoutCycleWeeklyCheckInResponse(BaseModel):
     submitted_at: datetime
     created_at: datetime
     updated_at: datetime
+    coach_reply: WorkoutCycleWeeklyCheckInCoachReplyResponse | None = None
+    coach_replies: list[WorkoutCycleWeeklyCheckInCoachReplyResponse] = Field(default_factory=list)
 
 
 class WorkoutExerciseReplacementCreateRequest(BaseModel):

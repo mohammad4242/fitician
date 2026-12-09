@@ -1,4 +1,13 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+
+vi.mock("expo-file-system", () => ({
+  File: class MockFile {
+    exists = true;
+    async arrayBuffer() {
+      return new Uint8Array([1, 2, 3]).buffer;
+    }
+  },
+}));
 
 import type { TransportRequest } from "@fitician/core";
 

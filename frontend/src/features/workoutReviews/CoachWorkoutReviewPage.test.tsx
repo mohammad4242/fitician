@@ -18,6 +18,8 @@ const api = vi.hoisted(() => ({
   saveWorkoutReviewDraft: vi.fn(),
   approveWorkoutReview: vi.fn(),
   rejectWorkoutReview: vi.fn(),
+  listCoachReviewCheckIns: vi.fn(),
+  listCoachReviewVideos: vi.fn(),
 }));
 
 vi.mock("./api", () => api);
@@ -190,6 +192,8 @@ const detail: WorkoutReviewDetail = {
 beforeEach(() => {
   Object.values(api).forEach((mock) => mock.mockReset());
   api.listWorkoutReviews.mockResolvedValue([queueItem]);
+  api.listCoachReviewCheckIns.mockResolvedValue([]);
+  api.listCoachReviewVideos.mockResolvedValue([]);
   api.claimWorkoutReview.mockResolvedValue(detail);
   api.getWorkoutReview.mockResolvedValue(detail);
   api.renewWorkoutReview.mockResolvedValue(detail);

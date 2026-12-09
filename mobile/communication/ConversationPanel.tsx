@@ -5,7 +5,25 @@ import { useMobileAuth } from "../auth/MobileAuthProvider";
 import { AppIcon, Button, Card, TextField } from "../ui/components";
 import { getTextDirectionStyle, languageForDirection } from "../ui/rtl";
 import { fiticianTokens } from "../ui/tokens";
-export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = false }: { initiallyOpen?: boolean; kind: ConversationKind; reviewId?: string; planId?: string }) {
+export function ConversationPanel({
+  kind,
+  reviewId,
+  planId,
+  initiallyOpen = false,
+  embedded = false,
+  unavailableMessage,
+  refreshKey = 0,
+  onConversationChange,
+}: {
+  initiallyOpen?: boolean;
+  embedded?: boolean;
+  kind: ConversationKind;
+  reviewId?: string;
+  planId?: string;
+  unavailableMessage?: string;
+  refreshKey?: number;
+  onConversationChange?: (data: Conversation) => void;
+}) {
   const auth = useMobileAuth();
   const api = useMemo(() => createCommunicationApi(auth.request), [auth.request]);
   const identity = auth.user?.id;
@@ -15,7 +33,7 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
   const textStyle = { ...getTextDirectionStyle(direction), fontFamily: en ? fiticianTokens.typography.fontFamily.bodyEnglish : fiticianTokens.typography.fontFamily.bodyPersian };
   const [data, setData] = useState<Conversation | null>(null);
   const [draft, setDraft] = useState("");
-  const [open, setOpen] = useState(initiallyOpen);
+  const [open, setOpen] = useState(embedded || initiallyOpen);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -23,6 +41,14 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
   const sending = useRef(false);
   const epoch = useRef(0);
   const target = useRef("");
+  const onConversationChangeRef = useRef(onConversationChange);
+  onConversationChangeRef.current = onConversationChange;
+  useEffect(() => {
+    if (data !== null) onConversationChangeRef.current?.(data);
+  }, [data]);
+  useEffect(() => {
+    if (embedded) setOpen(true);
+  }, [embedded]);
   useEffect(() => {
     const current = ++epoch.current;
     const key = JSON.stringify([identity, kind, reviewId, planId]);
@@ -40,7 +66,7 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
     void load();
     const timer = setInterval(() => { if (AppState.currentState === "active") void load(); }, 10000);
     return () => { epoch.current = current + 1; clearInterval(timer); };
-  }, [api, identity, kind, reviewId, planId, attempt, en]);
+  }, [api, identity, kind, reviewId, planId, attempt, en, refreshKey]);
   useEffect(() => {
     const last = data?.messages.at(-1);
     const current = epoch.current;
@@ -75,27 +101,17 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
     } catch { if (epoch.current === current) setError(l("دریافت پیام‌های قبلی ناموفق بود.", "Could not load older messages.")); }
   }
   if (!identity) return null;
-  return <Card direction={direction} style={styles.container} testID="conversation-panel">
-    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
-      accessibilityLabel={l("گفت‌وگو درباره برنامه", "Program conversation")}
-      accessibilityHint={data?.unread_count ? l(`${data.unread_count} پیام خوانده‌نشده`, `${data.unread_count} unread messages`) : undefined}
-      onPress={() => setOpen(value => !value)} style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
-      <View style={styles.icon}><AppIcon name="feedback" color={fiticianTokens.colors.aqua} size={20} /></View>
-      <Text style={[styles.title, textStyle]}>{l("گفت‌وگو درباره برنامه", "Program conversation")}</Text>
-      {!!data?.unread_count && <View style={styles.unreadBadge}><Text style={[styles.unreadText, textStyle]}>{data.unread_count.toLocaleString(en ? "en-US" : "fa-IR")}</Text></View>}
-      <AppIcon name={open ? "chevronUp" : "chevronDown"} color={fiticianTokens.colors.muted} size={20} style={styles.chevron} />
-    </Pressable>
-    {open && <View style={styles.content}>
+  const content = <View style={embedded ? styles.embeddedContent : styles.content}>
       {error && <View style={styles.error}><Text accessibilityRole="alert" style={[styles.errorText, textStyle]}>{error}</Text><Button variant="ghost" label={l("تلاش دوباره", "Retry")} onPress={() => setAttempt(value => value + 1)} /></View>}
       {!data && !error && <Text accessibilityRole="text" style={[styles.noticeText, textStyle]}>{l("در حال دریافت گفت‌وگو…", "Loading conversation…")}</Text>}
-      {data?.available === false && <View style={styles.locked}><AppIcon name="feedback" size={20} color={fiticianTokens.colors.muted} /><Text style={[styles.noticeText, styles.lockedText, textStyle]}>{kind === "workout"
+      {data?.available === false && <View style={styles.locked}><AppIcon name="feedback" size={20} color={fiticianTokens.colors.muted} /><Text style={[styles.noticeText, styles.lockedText, textStyle]}>{unavailableMessage ?? (kind === "workout"
         ? l("ارسال پیام پس از تخصیص مربی برای برنامه‌ی شما فعال می‌شود.", "Messaging is available when a coach is assigned to your program.")
-        : l("ارسال پیام پس از تخصیص متخصص این برنامه فعال می‌شود.", "Messaging is available when a specialist is assigned to this program.")}</Text></View>}
+        : l("ارسال پیام پس از تخصیص متخصص این برنامه فعال می‌شود.", "Messaging is available when a specialist is assigned to this program."))}</Text></View>}
       {data?.available && <>
         {data.older_cursor && <Button variant="ghost" label={l("پیام‌های قبلی", "Older messages")} onPress={() => void older()} />}
         {data.messages.length > 0 ? <ScrollView nestedScrollEnabled style={styles.messagesRegion} contentContainerStyle={styles.messages}>
           {data.messages.map(message => <View key={message.id} style={[styles.bubble, message.sender_id === data.viewer_id ? styles.ownBubble : styles.otherBubble]}>
-            <Text style={[styles.sender, textStyle]}>{message.sender_id === data.viewer_id ? l("شما", "You") : l("طرف گفت‌وگو", "Participant")}</Text>
+            <Text style={[styles.sender, textStyle]}>{message.sender_id === data.viewer_id ? l("شما", "You") : (data.specialist_display_name || l("طرف گفت‌وگو", "Participant"))}</Text>
             <Text style={[styles.messageText, { fontFamily: textStyle.fontFamily, writingDirection: "auto", textAlign: "auto" }]}>{message.body}</Text>
             <Text style={[styles.timestamp, textStyle]}>{new Date(message.created_at).toLocaleString(en ? "en-US" : "fa-IR")}</Text>
           </View>)}
@@ -106,13 +122,29 @@ export function ConversationPanel({ kind, reviewId, planId, initiallyOpen = fals
           <View style={styles.sendAction}><Button label={busy ? l("در حال ارسال…", "Sending…") : l("ارسال", "Send")} disabled={busy || !draft.trim()} onPress={() => void send()} /></View>
         </View>
       </>}
-    </View>}
+    </View>;
+  if (embedded) {
+    return <View style={styles.embeddedContainer} testID="conversation-panel">{content}</View>;
+  }
+  return <Card direction={direction} style={styles.container} testID="conversation-panel">
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }}
+      accessibilityLabel={l("گفت‌وگو درباره برنامه", "Program conversation")}
+      accessibilityHint={data?.unread_count ? l(`${data.unread_count} پیام خوانده‌نشده`, `${data.unread_count} unread messages`) : undefined}
+      onPress={() => setOpen(value => !value)} style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
+      <View style={styles.icon}><AppIcon name="feedback" color={fiticianTokens.colors.aqua} size={20} /></View>
+      <Text style={[styles.title, textStyle]}>{l("گفت‌وگو درباره برنامه", "Program conversation")}</Text>
+      {!!data?.unread_count && <View style={styles.unreadBadge}><Text style={[styles.unreadText, textStyle]}>{data.unread_count.toLocaleString(en ? "en-US" : "fa-IR")}</Text></View>}
+      <AppIcon name={open ? "chevronUp" : "chevronDown"} color={fiticianTokens.colors.muted} size={20} style={styles.chevron} />
+    </Pressable>
+    {open && content}
   </Card>;
 }
 
 const t = fiticianTokens;
 const styles = StyleSheet.create({
   container: { padding: 0, minWidth: 0, overflow: "hidden" },
+  embeddedContainer: { minWidth: 0 },
+  embeddedContent: { gap: t.spacing[3] },
   toggle: { flexDirection: "row", alignItems: "center", gap: t.spacing[3], padding: t.spacing[4], minHeight: 64 },
   pressed: { backgroundColor: t.colors.surfaceInteractive },
   icon: { width: 36, height: 36, alignItems: "center", justifyContent: "center", backgroundColor: t.colors.aquaAtmosphere, borderRadius: t.radii.small },

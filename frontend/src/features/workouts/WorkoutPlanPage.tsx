@@ -44,13 +44,14 @@ import {
 import { WorkoutGenerationNotice } from "./WorkoutGenerationNotice";
 import { WeeklyCheckInCard } from "./WeeklyCheckInCard";
 import { EndCycleFeedbackCard } from "./EndCycleFeedbackCard";
+import { CoachVideoReviewSection } from "./CoachVideoReviewSection";
 import { formatPrescriptionTarget } from "./prescriptionFormatter";
 import {
   acceptMemberWorkoutReview,
   getCurrentMemberWorkoutReview,
   rejectMemberWorkoutReview,
 } from "../workoutReviews/api";
-import { MemberWorkoutReviewCard } from "../workoutReviews/MemberWorkoutReviewCard";
+import { ApprovedCoachChangesRow, MemberWorkoutReviewCard } from "../workoutReviews/MemberWorkoutReviewCard";
 import type { WorkoutReviewMemberDetail } from "../workoutReviews/types";
 import type {
   WorkoutExerciseReplacementReason,
@@ -179,6 +180,8 @@ function WorkoutPlanPageContent({
   const [deleteDialogVersion, setDeleteDialogVersion] = useState<WorkoutPlanVersionSummary | null>(null);
   const [state, setState] = useState<PlanState>("loading");
   const [loadError, setLoadError] = useState<unknown | null>(null);
+  const [historyError, setHistoryError] = useState<unknown | null>(null);
+  const [pendingPlanError, setPendingPlanError] = useState<unknown | null>(null);
   const [generating, setGenerating] = useState(false);
   const [generationStage, setGenerationStage] = useState<"idle" | GenerationProgressCardStatus>("idle");
   const generationLockRef = useRef(false);
@@ -216,6 +219,7 @@ function WorkoutPlanPageContent({
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const isAdmin = useAuthIsAdmin();
   const hasFullAccess = isAdmin || hasEntitlement("training.plan.generate");
+  const hasCoachReview = hasEntitlement("training.coach_review");
   const isEnglish = i18n.resolvedLanguage === "en";
   const l = (fa: string, en: string) => isEnglish ? en : fa;
   useEffect(() => {
@@ -253,7 +257,11 @@ function WorkoutPlanPageContent({
       window.clearInterval(interval);
     };
   }, [generationNotice]);
-  const pendingVersionId = history.find((version) => version.status === "pending_review")?.id ?? null;
+  const pendingVersion = history.find((version) => version.status === "pending_review") ?? null;
+  const pendingVersionId = pendingVersion?.id
+    ?? (pendingPlan !== null && (pendingPlan.status === "pending_review" || pendingPlan.coach_review?.state === "pending_coach_review")
+      ? pendingPlan.id
+      : null);
   const loadedCurrentPlan = activePlan ?? (
     pendingVersionId !== null && pendingPlan?.id === pendingVersionId
       ? pendingPlan
@@ -265,6 +273,18 @@ function WorkoutPlanPageContent({
   const isViewingHistorical = selectedHistoricalPlan !== null;
   const displayedPlanDuration = displayedPlan?.plan_duration_weeks ?? planDurationWeeks;
   const hasPendingReview = pendingVersionId !== null;
+  const showPendingReviewCard = hasFullAccess
+    && pendingVersionId !== null
+    && pendingPlan?.is_preview !== true;
+  const videoTargetPlan = activePlan !== null && activePlan.coach_review?.state !== "none"
+    ? activePlan
+    : (pendingPlan ?? activePlan);
+  const showCoachVideoRow = hasFullAccess
+    && hasCoachReview
+    && videoTargetPlan !== null
+    && !videoTargetPlan.is_preview;
+  const reviewStatusLoading = entitlementsLoading || state === "loading";
+  const reviewStatusError = historyError !== null || pendingPlanError !== null;
   const memberHistory = history.filter(
     (version) => version.status !== "pending_review" && version.id !== currentPlan?.id,
   );
@@ -283,18 +303,31 @@ function WorkoutPlanPageContent({
 
   function applyMemberPlans(loaded: MemberPlans) {
     setActivePlan(loaded.activePlan);
-    setPendingPlan(loaded.pendingPlan);
-    setHistory(loaded.versions);
+    setHistoryError(loaded.historyError);
+    setPendingPlanError(loaded.pendingPlanError);
+    if (loaded.historyError === null) {
+      setPendingPlan(loaded.pendingPlan);
+      setHistory(loaded.versions);
+    }
+    const nextPendingId = loaded.historyError === null
+      ? (loaded.versions.find((version) => version.status === "pending_review")?.id ?? loaded.pendingPlan?.id ?? null)
+      : pendingVersionId;
     setLoadError(loaded.historyError ?? loaded.pendingPlanError);
     setMemberReview(loaded.memberReview);
     setMemberReviewError(loaded.memberReviewError);
-    setState(loaded.activePlan === null && loaded.pendingPlan === null ? "empty" : "ready");
+    if (loaded.activePlan === null && loaded.pendingPlan === null && nextPendingId === null) {
+      setState(loaded.historyError !== null ? "error" : "empty");
+    } else {
+      setState("ready");
+    }
   }
 
   useEffect(() => {
     let active = true;
     setState("loading");
     setLoadError(null);
+    setHistoryError(null);
+    setPendingPlanError(null);
     void loadMemberPlans()
       .then(async (loaded) => {
         if (!active) return;
@@ -457,8 +490,17 @@ function WorkoutPlanPageContent({
       shouldScrollNoticeRef.current = false;
       setSelectedHistoricalPlan(null);
       if (!result.reused) setFreshPlanId(result.plan.id);
-      setActivePlan(result.plan.status === "active" ? result.plan : null);
-      setPendingPlan(result.plan.status === "pending_review" ? result.plan : null);
+      if (result.plan.status === "active") {
+        setActivePlan(result.plan);
+        setPendingPlan(null);
+      } else if (result.plan.status === "pending_review" || result.plan.coach_review?.state === "pending_coach_review") {
+        setPendingPlan(result.plan);
+      } else {
+        setActivePlan(null);
+        setPendingPlan(null);
+      }
+      setHistoryError(null);
+      setPendingPlanError(null);
       setState("ready");
       setReused(result.reused);
       try {
@@ -834,6 +876,28 @@ function WorkoutPlanPageContent({
           />
         )}
 
+        {showPendingReviewCard && pendingVersionId !== null && (
+          <PendingCoachReviewCard
+            pendingPlanId={pendingVersionId}
+            hasActivePlan={activePlan !== null}
+            isEnglish={isEnglish}
+            detailError={pendingPlan === null ? pendingPlanError : null}
+            onRetry={() => setLoadAttempt((attempt) => attempt + 1)}
+          />
+        )}
+
+        {state === "ready" && historyError !== null && (
+          <section className="workout-status" role="alert">
+            <AppErrorNotice
+              audience="member"
+              context="workout"
+              error={historyError}
+              locale={isEnglish ? "en" : "fa"}
+            />
+            <button type="button" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("common.retry")}</button>
+          </section>
+        )}
+
         {displayedPlan !== null
           ? <WorkoutPlanOverview plan={displayedPlan} historical={isViewingHistorical} isEnglish={isEnglish} />
           : (
@@ -853,7 +917,16 @@ function WorkoutPlanPageContent({
         {displayedPlan !== null && (
           <>
             <WorkoutExecutionGuide plan={displayedPlan} isEnglish={isEnglish} />
-            <CoachReviewBanner plan={displayedPlan} isEnglish={isEnglish} historical={isViewingHistorical} />
+            <CoachReviewBanner
+              plan={displayedPlan}
+              isEnglish={isEnglish}
+              historical={isViewingHistorical}
+              statusLoading={reviewStatusLoading}
+              statusError={reviewStatusError && (hasCoachReview || pendingVersionId !== null)}
+            />
+            {hasFullAccess && !displayedPlan.is_preview && displayedPlan.coach_review?.state === "coach_approved" && (
+              <ApprovedCoachChangesRow planId={displayedPlan.id} isEnglish={isEnglish} />
+            )}
           </>
         )}
 
@@ -1002,6 +1075,12 @@ function WorkoutPlanPageContent({
             <div><p>{t("workoutPlan.aiCoach")}</p><strong>{displayedPlan.ai_coach_program_explanation_fa}</strong></div>
           </aside>
         )}
+        {activePlan !== null && activePlan.id !== pendingVersionId && (
+          <ConversationPanel key={`active-${activePlan.id}`} kind="workout" planId={activePlan.id} />
+        )}
+        {showCoachVideoRow && videoTargetPlan !== null && (
+          <CoachVideoReviewSection isEnglish={isEnglish} plan={videoTargetPlan} />
+        )}
         {(memberHistory.length > 0 || isViewingHistorical) && (
           <section className="workout-version-history" aria-labelledby="workout-version-history-title">
             <div><p className="eyebrow eyebrow--accent">{l("نسخه‌های برنامه", "Plan versions")}</p><h2 id="workout-version-history-title">{l("تاریخچه برنامه", "Plan history")}</h2></div>
@@ -1054,6 +1133,9 @@ function WorkoutPlanPageContent({
                         {detail !== undefined && (
                           <>
                             <WorkoutPlanHistoryOverview plan={detail} isEnglish={isEnglish} />
+                            {hasFullAccess && !detail.is_preview && detail.coach_review?.state === "coach_approved" && (
+                              <ApprovedCoachChangesRow planId={detail.id} isEnglish={isEnglish} />
+                            )}
                             <div className="workout-version-history__actions">
                               <button
                                 type="button"
@@ -1086,7 +1168,6 @@ function WorkoutPlanPageContent({
             </div>
           </section>
         )}
-        {activePlan !== null && <ConversationPanel kind="workout" planId={activePlan.id} />}
       </main>
       {deleteDialogVersion !== null && versionDetails[deleteDialogVersion.id] !== undefined && (
         <WorkoutPlanDeleteDialog
@@ -1287,7 +1368,86 @@ function WorkoutPlanOverview({
   );
 }
 
-function CoachReviewBanner({ plan, isEnglish, historical }: { plan: WorkoutPlan; isEnglish: boolean; historical: boolean }) {
+function PendingCoachReviewCard({
+  pendingPlanId,
+  hasActivePlan,
+  isEnglish,
+  detailError,
+  onRetry,
+}: {
+  pendingPlanId: string;
+  hasActivePlan: boolean;
+  isEnglish: boolean;
+  detailError: unknown | null;
+  onRetry: () => void;
+}) {
+  const { t } = useTranslation();
+  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  return (
+    <section
+      className="workout-pending-review-card"
+      data-testid="pending-coach-review-card"
+      aria-labelledby="workout-pending-review-title"
+    >
+      <div className="workout-pending-review-card__header">
+        <span className="workout-review-indicator workout-pending-review-card__indicator" aria-hidden="true">
+          <AppIcon name="clock" />
+        </span>
+        <div className="workout-pending-review-card__copy">
+          <h2 id="workout-pending-review-title">
+            {l("برنامهٔ جدید: در انتظار تأیید مربی", "New plan: Waiting for coach approval")}
+          </h2>
+          <p>
+            {hasActivePlan
+              ? l(
+                  "نسخهٔ جدیدت در صف بررسی مربی است. تا تأیید نهایی مربی، برنامهٔ فعلی‌ات همچنان فعال است و بدون محدودیت در دسترس تو می‌ماند.",
+                  "Your new plan is queued for coach review. Until your coach approves it, your current active plan remains available.",
+                )
+              : l(
+                  "نسخهٔ جدیدت در صف بررسی مربی است. پس از بررسی و تأیید مربی، نسخهٔ تأییدشده برای تو فعال می‌شود.",
+                  "Your new plan is queued for coach review. Once your coach approves it, the approved version will become active.",
+                )}
+          </p>
+        </div>
+      </div>
+      {detailError !== null && (
+        <div className="workout-pending-review-card__error" role="alert">
+          <AppErrorNotice
+            audience="member"
+            context="workout"
+            error={detailError}
+            locale={isEnglish ? "en" : "fa"}
+          />
+          <button type="button" onClick={onRetry}>{t("common.retry")}</button>
+        </div>
+      )}
+      <ConversationPanel
+        key={`pending-${pendingPlanId}`}
+        kind="workout"
+        planId={pendingPlanId}
+        initiallyOpen
+        unavailableMessage={l(
+          "هنوز مربی به برنامه‌ات اختصاص داده نشده. بعد از تخصیص، می‌تونی همین‌جا پیام بدی.",
+          "No coach has been assigned to your program yet. Once assigned, you can message here.",
+        )}
+      />
+    </section>
+  );
+}
+
+function CoachReviewBanner({
+  plan,
+  isEnglish,
+  historical,
+  statusLoading = false,
+  statusError = false,
+}: {
+  plan: WorkoutPlan;
+  isEnglish: boolean;
+  historical: boolean;
+  statusLoading?: boolean;
+  statusError?: boolean;
+}) {
   const review = plan.coach_review;
   const l = (fa: string, en: string) => isEnglish ? en : fa;
   if (historical) {
@@ -1322,6 +1482,25 @@ function CoachReviewBanner({ plan, isEnglish, historical }: { plan: WorkoutPlan;
           <strong>{l("نیاز به اصلاح طبق نظر مربی", "Returned for coach corrections")}</strong>
           {review.coach_note && <p>{review.coach_note}</p>}
         </div>
+      </aside>
+    );
+  }
+  if (plan.status !== "active") {
+    return null;
+  }
+  if (statusLoading) {
+    return (
+      <aside className="workout-review-banner workout-review-banner--pending" role="status">
+        <span className="workout-review-indicator" aria-hidden="true" />
+        <strong>{l("در حال بررسی وضعیت برنامه…", "Checking plan status…")}</strong>
+      </aside>
+    );
+  }
+  if (statusError) {
+    return (
+      <aside className="workout-review-banner workout-review-banner--pending" role="status">
+        <span className="workout-review-indicator" aria-hidden="true">!</span>
+        <strong>{l("وضعیت تأیید برنامه فعلاً در دسترس نیست.", "Program review status is currently unavailable.")}</strong>
       </aside>
     );
   }

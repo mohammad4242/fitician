@@ -33,6 +33,11 @@
 .weekly-check-in__complete-message, .weekly-check-in__summary { margin: 0; color: var(--fitician-muted); font-size: .75rem; line-height: 1.55; }
 .weekly-check-in__complete-message { color: var(--fitician-success); font-weight: 850; }
 .weekly-check-in__edit { justify-self: start; }
+.weekly-check-in__coach-replies { display: grid; gap: .45rem; }
+.weekly-check-in__coach-reply { display: grid; gap: .25rem; padding: .55rem .7rem; border: 1px solid var(--fitician-line); border-inline-start: .2rem solid var(--fitician-aqua); border-radius: .65rem; background: var(--fitician-surface-subtle); }
+.weekly-check-in__coach-reply p { margin: 0; color: var(--fitician-ink); font-size: .76rem; line-height: 1.6; }
+.weekly-check-in__coach-badge { justify-self: start; padding: .12rem .5rem; border: 1px solid var(--fitician-accent-border, var(--fitician-line)); border-radius: 99rem; color: var(--fitician-accent-ink); background: var(--fitician-accent-surface, transparent); font-size: .65rem; font-weight: 800; }
+.weekly-check-in__coach-name { color: var(--fitician-muted); font-size: .66rem; }
 
 @media (max-width: 430px) {
   .weekly-check-in { padding: .85rem; }

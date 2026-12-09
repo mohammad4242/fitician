@@ -38,6 +38,17 @@ test("the direct production APK enables external billing without enabling it for
   assert.equal(storeConfig.extra.externalBillingEnabled, false);
   assert.equal(storeConfig.extra.billingDistribution, "store");
   assert.equal(readConfig("production-device").extra.externalBillingEnabled, false);
+  assert.equal(build["production-direct-arm64"]?.extends, "production-direct");
+  const arm64Config = readConfig("production-direct-arm64");
+  assert.equal(arm64Config.android.package, directConfig.android.package);
+  assert.equal(arm64Config.extra.externalBillingEnabled, true);
+  assert.equal(arm64Config.extra.billingDistribution, "direct");
+  const buildProperties = ({ plugins }) =>
+    plugins.find((plugin) => plugin[0] === "expo-build-properties")[1].android;
+  assert.deepEqual(buildProperties(arm64Config).buildArchs, ["arm64-v8a"]);
+  assert.equal(buildProperties(arm64Config).useLegacyPackaging, true);
+  assert.equal(buildProperties(directConfig).buildArchs, undefined);
+  assert.equal(buildProperties(directConfig).useLegacyPackaging, undefined);
 });
 
 test("the Android DEV build uses its own identity and local services", () => {

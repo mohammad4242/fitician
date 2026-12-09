@@ -2,6 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.auth.cookies import require_trusted_origin
@@ -28,6 +29,7 @@ from app.workout_cycles.schemas import (
     WorkoutCycleSessionRescheduleRequest,
     WorkoutCycleSessionResponse,
     WorkoutCycleStartRequest,
+    WorkoutCycleWeeklyCheckInCoachReplyResponse,
     WorkoutCycleWeeklyCheckInPainFollowUpResponse,
     WorkoutCycleWeeklyCheckInResponse,
     WorkoutCycleWeeklyCheckInUpsertRequest,
@@ -358,10 +360,71 @@ def submit_current_completion_feedback_route(
     )
 
 
+def _weekly_check_in_coach_replies(
+    db: Session,
+    check_in: WorkoutCycleWeeklyCheckIn,
+) -> list[WorkoutCycleWeeklyCheckInCoachReplyResponse]:
+    from app.profile.models import UserProfile
+    from app.program_conversations.models import ProgramMessage
+    from app.workout_reviews.models import WorkoutPlanReview
+
+    cycle = db.get(WorkoutCycle, check_in.cycle_id)
+    if cycle is None:
+        return []
+    review_ids = list(
+        db.scalars(
+            select(WorkoutPlanReview.id).where(
+                WorkoutPlanReview.user_id == check_in.user_id,
+                or_(
+                    WorkoutPlanReview.approved_plan_id == cycle.workout_plan_id,
+                    WorkoutPlanReview.source_plan_id == cycle.workout_plan_id,
+                    WorkoutPlanReview.proposed_plan_id == cycle.workout_plan_id,
+                ),
+            )
+        ).all()
+    )
+    if not review_ids:
+        return []
+    messages = list(
+        db.scalars(
+            select(ProgramMessage)
+            .where(
+                ProgramMessage.workout_review_id.in_(review_ids),
+                ProgramMessage.check_in_id == check_in.id,
+                ProgramMessage.sender_id != check_in.user_id,
+            )
+            .order_by(ProgramMessage.created_at.asc(), ProgramMessage.id.asc())
+        ).all()
+    )
+    if not messages:
+        return []
+    coach_ids = {msg.sender_id for msg in messages}
+    coach_names: dict[UUID, str | None] = {
+        uid: name
+        for uid, name in db.execute(
+            select(UserProfile.user_id, UserProfile.display_name).where(
+                UserProfile.user_id.in_(coach_ids)
+            )
+        ).all()
+    }
+    return [
+        WorkoutCycleWeeklyCheckInCoachReplyResponse(
+            id=msg.id,
+            body=msg.body,
+            created_at=msg.created_at,
+            coach_display_name=coach_names.get(msg.sender_id),
+        )
+        for msg in messages
+    ]
+
+
 def _weekly_check_in_response(
     check_in: WorkoutCycleWeeklyCheckIn,
+    *,
+    db: Session | None = None,
 ) -> WorkoutCycleWeeklyCheckInResponse:
     pain_follow_up = check_in.pain_limitation
+    replies = _weekly_check_in_coach_replies(db, check_in) if db is not None else []
     return WorkoutCycleWeeklyCheckInResponse(
         id=check_in.id,
         user_id=check_in.user_id,
@@ -380,6 +443,8 @@ def _weekly_check_in_response(
         submitted_at=check_in.submitted_at,
         created_at=check_in.created_at,
         updated_at=check_in.updated_at,
+        coach_reply=replies[-1] if replies else None,
+        coach_replies=replies,
     )
 
 
@@ -404,7 +469,7 @@ def read_current_weekly_check_in(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "WORKOUT_WEEKLY_CHECKIN_NOT_FOUND"},
         ) from None
-    return _weekly_check_in_response(check_in)
+    return _weekly_check_in_response(check_in, db=db)
 
 
 @router.put(
@@ -460,7 +525,7 @@ def upsert_current_weekly_check_in_route(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail={"code": "WORKOUT_CHECKIN_INVALID"},
         ) from None
-    return _weekly_check_in_response(check_in)
+    return _weekly_check_in_response(check_in, db=db)
 
 
 @router.post(

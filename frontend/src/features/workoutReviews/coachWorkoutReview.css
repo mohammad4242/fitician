@@ -678,3 +678,23 @@
   .coach-review-actions > div { flex-direction: column; }
   .coach-review-actions > div button { width: 100%; }
 }
+
+.coach-feedback-list { display: grid; gap: .75rem; }
+.coach-feedback-item { display: grid; gap: .5rem; padding: .75rem; border: 1px solid var(--fitician-line); border-radius: .75rem; background: var(--fitician-surface-subtle); }
+.coach-feedback-item__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .45rem; font-size: .78rem; }
+.coach-feedback-item__head span { color: var(--fitician-muted); font-size: .72rem; }
+.coach-feedback-item__warning { margin: 0; color: var(--fitician-amber); font-size: .74rem; line-height: 1.55; }
+.coach-feedback-item__note { margin: 0; color: var(--fitician-muted); font-size: .75rem; line-height: 1.55; }
+.coach-feedback-video { width: 100%; max-height: 22rem; border-radius: .65rem; background: #000; }
+.coach-video-status { padding: .15rem .55rem; border-radius: 99rem; font-size: .68rem; font-weight: 700; }
+.coach-video-status--pending_review { border: 1px solid var(--fitician-warning-border, var(--fitician-amber)); color: var(--fitician-amber); }
+.coach-video-status--reviewed { border: 1px solid var(--fitician-success-border, var(--fitician-aqua)); color: var(--fitician-accent-ink); }
+.coach-feedback-replies { display: grid; gap: .4rem; }
+.coach-feedback-reply { display: grid; gap: .2rem; padding: .5rem .65rem; border: 1px solid var(--fitician-line); border-inline-start: .2rem solid var(--fitician-aqua); border-radius: .55rem; background: var(--fitician-surface); }
+.coach-feedback-reply p { margin: 0; font-size: .75rem; line-height: 1.55; color: var(--fitician-ink); }
+.coach-feedback-reply__badge { justify-self: start; font-size: .65rem; font-weight: 800; color: var(--fitician-accent-ink); }
+.coach-feedback-composer { display: grid; gap: .4rem; }
+.coach-feedback-composer textarea { width: 100%; box-sizing: border-box; padding: .5rem .6rem; border: 1px solid var(--fitician-line-strong); border-radius: .55rem; background: var(--fitician-surface); color: var(--fitician-ink); font: inherit; font-size: .75rem; resize: vertical; }
+.coach-feedback-composer button { justify-self: start; min-height: 2.25rem; padding: .35rem .8rem; border: 0; border-radius: 99rem; background: var(--fitician-aqua); color: var(--fitician-on-accent); font: inherit; font-size: .72rem; font-weight: 800; cursor: pointer; }
+.coach-feedback-composer button:disabled { opacity: .55; cursor: not-allowed; }
+.coach-review-inline-error { display: flex; align-items: center; justify-content: space-between; gap: .5rem; font-size: .76rem; color: var(--fitician-coral); }

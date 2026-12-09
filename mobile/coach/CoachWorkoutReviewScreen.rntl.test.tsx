@@ -359,3 +359,109 @@ test("shows the coach workflow cause when the review relationship is unavailable
   expect(await screen.findByText("این متخصص به پرونده موردنظر دسترسی ندارد.")).toBeTruthy();
   expect(screen.queryByText("private access detail")).toBeNull();
 });
+
+test("lists case check-ins and videos and sends replies with explicit check_in_id and video_submission_id", async () => {
+  const request = jest.fn<(req: { body?: Record<string, unknown>; path: string }) => Promise<unknown>>().mockResolvedValue({
+    body: "پاسخ ثبت‌شده",
+    check_in_id: "ci-1",
+    created_at: "2026-09-14T08:05:00Z",
+    id: "msg-1",
+    sender_role: "coach",
+    video_submission_id: null,
+  });
+  mockUseMobileAuth.mockReturnValue({
+    download: jest.fn(),
+    request,
+    user: { id: "coach-1" },
+  } as never);
+  const claimedDetail = { ...detail, claimed_by_user_id: "coach-1" };
+  mockUseQuery.mockImplementation(({ queryKey }) => {
+    const key = queryKey as readonly unknown[];
+    if (key[1] === "detail") return key[2] === "selected" ? queryResult(undefined) : queryResult(claimedDetail);
+    return queryResult([queueItem]);
+  });
+  const listCheckIns = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      adherence_level: "good",
+      coach_replies: [],
+      coach_reply: null,
+      created_at: "2026-09-10T10:00:00Z",
+      cycle_id: "cycle-1",
+      difficulty_rating: "hard",
+      has_pain_or_limitation: false,
+      id: "ci-1",
+      note_optional: "ست آخر سخت بود",
+      pain_exercise_id: null,
+      pain_exercise_name_fa: null,
+      pain_note: null,
+      recovery_rating: "average",
+      sessions_completed: 3,
+      updated_at: "2026-09-10T10:00:00Z",
+      week_number: 2,
+    },
+  ]);
+  const listVideos = jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
+    {
+      coach_replies: [],
+      content_path: "/api/v1/workout-reviews/videos/vid-1/content",
+      content_type: "video/mp4",
+      created_at: "2026-09-11T10:00:00Z",
+      day_number: 1,
+      duration_seconds: 8,
+      exercise_name_en: "Bench Press",
+      exercise_name_fa: "پرس سینه",
+      id: "vid-1",
+      member_note: "فرم آرنج",
+      plan_id: "plan-1",
+      review_id: "review-1",
+      reviewed_at: null,
+      size_bytes: 2048,
+      status: "submitted",
+      workout_plan_exercise_id: "wpe-1",
+    },
+  ]);
+  mockCreateApi.mockReturnValue({
+    claim: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue(claimedDetail),
+    get: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue(claimedDetail),
+    getAccess: jest.fn<() => Promise<{ authorized: true }>>().mockResolvedValue({ authorized: true }),
+    list: jest.fn<() => Promise<Array<typeof queueItem>>>().mockResolvedValue([queueItem]),
+    listCheckIns,
+    listVideos,
+    reject: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue(claimedDetail),
+    renew: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue(claimedDetail),
+    saveDraft: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue({ ...claimedDetail, draft_revision: 2 }),
+    submitForMember: jest.fn<() => Promise<typeof claimedDetail>>().mockResolvedValue({ ...claimedDetail, status: "awaiting_member_acceptance" }),
+  } as never);
+
+  renderScreen();
+  fireEvent.press(await screen.findByRole("button", { name: "۵ هفته قبل" }));
+  fireEvent.press(await screen.findByRole("button", { name: "شروع بازبینی" }));
+
+  expect(await screen.findByTestId("coach-checkin-ci-1")).toBeTruthy();
+  expect(await screen.findByTestId("coach-video-vid-1")).toBeTruthy();
+
+  fireEvent.changeText(screen.getByLabelText("پاسخ به چک‌این هفتهٔ ۲"), "استراحت را ۹۰ ثانیه کن.");
+  const sendButtons = screen.getAllByRole("button", { name: "ثبت پاسخ" });
+  fireEvent.press(sendButtons[0]);
+
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      body: expect.objectContaining({
+        body: "استراحت را ۹۰ ثانیه کن.",
+        check_in_id: "ci-1",
+      }),
+    }));
+  });
+
+  fireEvent.changeText(screen.getByLabelText("پاسخ به ویدئوی پرس سینه"), "آرنج کمی جمع‌تر باشد.");
+  fireEvent.press(sendButtons[1]);
+
+  await waitFor(() => {
+    expect(request).toHaveBeenCalledWith(expect.objectContaining({
+      body: expect.objectContaining({
+        body: "آرنج کمی جمع‌تر باشد.",
+        video_submission_id: "vid-1",
+      }),
+    }));
+  });
+});

@@ -63,3 +63,13 @@
   .member-workout-review__actions { justify-content: stretch; }
   .member-workout-review__actions button { flex: 1 1 10rem; }
 }
+
+.approved-coach-changes { margin: .4rem 0 .65rem; border: 1px solid var(--fitician-line); border-radius: .85rem; background: var(--fitician-surface-subtle); overflow: hidden; }
+.approved-coach-changes__toggle { width: 100%; min-height: 2.75rem; display: flex; align-items: center; justify-content: space-between; gap: .6rem; padding: .55rem .85rem; border: 0; background: transparent; color: var(--fitician-ink); font: inherit; font-size: .78rem; font-weight: 700; text-align: start; cursor: pointer; }
+.approved-coach-changes__toggle:hover, .approved-coach-changes__toggle:focus-visible { background: var(--fitician-surface-interactive, rgb(255 255 255 / 4%)); }
+.approved-coach-changes__chevron { display: inline-flex; width: 1rem; height: 1rem; color: var(--fitician-muted); transition: transform .15s ease; }
+.approved-coach-changes__chevron.is-open { transform: rotate(180deg); }
+.approved-coach-changes__body { display: grid; gap: .65rem; padding: .75rem .85rem; border-top: 1px solid var(--fitician-line); }
+.approved-coach-changes__status { margin: 0; color: var(--fitician-muted); font-size: .76rem; }
+.approved-coach-changes__error { display: grid; gap: .45rem; justify-items: start; }
+.approved-coach-changes__retry { min-height: 2.25rem; padding: .3rem .75rem; border: 1px solid var(--fitician-line-strong); border-radius: 99rem; background: var(--fitician-surface); color: var(--fitician-ink); font: inherit; font-size: .72rem; font-weight: 700; cursor: pointer; }

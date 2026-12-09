@@ -8,7 +8,44 @@ import {
   type ShoppingListResponse,
 } from "./nutritionShoppingList";
 
-export type WeeklyPlan = components["schemas"]["WeeklyPlanResponse"];
+export type WeeklyPlan = components["schemas"]["WeeklyPlanResponse"] & {
+  readonly physician_supervision_eligible?: boolean;
+};
+
+export type PhysicianPlanChangeItem = {
+  readonly change_type:
+    | "quantity_changed"
+    | "food_replaced"
+    | "food_added"
+    | "food_removed"
+    | "meal_removed"
+    | "meal_added";
+  readonly day_index: number;
+  readonly day_label_fa: string;
+  readonly day_label_en: string;
+  readonly meal_label_fa: string;
+  readonly meal_label_en: string;
+  readonly before_food_name_fa?: string | null;
+  readonly before_food_name_en?: string | null;
+  readonly after_food_name_fa?: string | null;
+  readonly after_food_name_en?: string | null;
+  readonly before_amount?: number | null;
+  readonly after_amount?: number | null;
+  readonly unit_fa?: string | null;
+  readonly unit_en?: string | null;
+  readonly summary_fa: string;
+  readonly summary_en: string;
+};
+
+export type PhysicianPlanChanges = {
+  readonly plan_id: string;
+  readonly baseline_plan_id?: string | null;
+  readonly status: "pending_approval" | "changed" | "no_changes" | "baseline_unavailable";
+  readonly physician_display_name?: string | null;
+  readonly approved_at?: string | null;
+  readonly physician_note?: string | null;
+  readonly changes: readonly PhysicianPlanChangeItem[];
+};
 export type WeeklyPlanDay = components["schemas"]["WeeklyPlanDayResponse"];
 export type WeeklyPlanMeal = components["schemas"]["WeeklyPlanMealResponse"];
 export type WeeklyPlanFood = components["schemas"]["WeeklyPlanFoodResponse"];
@@ -33,6 +70,7 @@ export interface NutritionPlanApi {
   getHistory(): Promise<WeeklyPlanHistoryItem[]>;
   getLatest(): Promise<WeeklyPlan | null>;
   getLatestBundle(): Promise<WeeklyPlanGeneration | null>;
+  getPhysicianChanges?(planId: string): Promise<PhysicianPlanChanges>;
   getShoppingList(planId: string): Promise<ShoppingList>;
   partialRegenerate(planId: string, dayIndexes: readonly number[]): Promise<WeeklyPlan>;
   selectBundle(bundleId: string, input: PlanBundleSelectionInput): Promise<PlanBundleSelectResponse>;
@@ -104,6 +142,13 @@ export function createNutritionPlanApi(
 
     getLatestBundle() {
       return optional<WeeklyPlanGeneration>(request, `${nutritionBundlesPath}/latest`);
+    },
+
+    getPhysicianChanges(planId) {
+      return request<PhysicianPlanChanges>({
+        method: "GET",
+        path: `${nutritionPlansPath}/${encodeURIComponent(planId)}/physician-changes`,
+      });
     },
 
     partialRegenerate(planId, dayIndexes) {

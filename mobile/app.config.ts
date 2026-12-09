@@ -123,7 +123,9 @@ function resolveAppLinkHost(rawHost: string | undefined, isProduction: boolean):
 const isProduction = appVariant === "production";
 const runtimeEnvironment = appVariant as MobileRuntimeEnvironment;
 const buildProfile = process.env.EAS_BUILD_PROFILE;
+const isArm64DirectBuild = buildProfile === "production-direct-arm64";
 const isDirectBillingBuild = buildProfile === "production-direct"
+  || isArm64DirectBuild
   || (isAndroidDev && buildProfile !== "production");
 const billingDistribution = isDirectBillingBuild
   && process.env.FITICIAN_DISTRIBUTION_CHANNEL === "direct" ? "direct" : "store";
@@ -266,6 +268,10 @@ const config: ExpoConfig = {
           minSdkVersion: 24,
           compileSdkVersion: 36,
           targetSdkVersion: 36,
+          ...(isArm64DirectBuild ? {
+            buildArchs: ["arm64-v8a"],
+            useLegacyPackaging: true,
+          } : {}),
         },
       },
     ],

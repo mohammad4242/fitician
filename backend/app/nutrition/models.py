@@ -1563,7 +1563,10 @@ class NutritionWeeklyPlan(Base):
         order_by="NutritionWeeklyPlanNutrient.nutrient_code",
     )
     review: Mapped[NutritionPlanPhysicianReview | None] = relationship(
-        cascade="all, delete-orphan", passive_deletes=True, uselist=False
+        cascade="all, delete-orphan",
+        foreign_keys="[NutritionPlanPhysicianReview.plan_id]",
+        passive_deletes=True,
+        uselist=False,
     )
     generation: Mapped[NutritionPlanGeneration] = relationship()
 
@@ -1686,6 +1689,11 @@ class NutritionPlanPhysicianReview(Base):
         ForeignKey("nutrition_weekly_plans.id", ondelete="CASCADE"),
         nullable=False,
         unique=True,
+    )
+    baseline_plan_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("nutrition_weekly_plans.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
     )
     status: Mapped[NutritionPlanReviewStatus] = mapped_column(
         enum_column(NutritionPlanReviewStatus, "ck_nutrition_plan_review_status_values"),

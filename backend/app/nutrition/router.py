@@ -150,6 +150,7 @@ from app.nutrition.models import (
     NutritionSupplementCatalogue,
 )
 from app.nutrition.pdf import render_nutrition_plan_pdf
+from app.nutrition.physician_changes import get_member_physician_plan_changes
 from app.nutrition.plan_editing import (
     PlanEditError,
     confirm_remove_meal,
@@ -266,6 +267,7 @@ from app.nutrition.schemas import (
     PhysicianLabReviewInput,
     PhysicianMedicalContextResponse,
     PhysicianPlanActionInput,
+    PhysicianPlanChangesResponse,
     PhysicianQueueView,
     PhysicianReviewQueueItemResponse,
     PhysicianReviewRequirementResponse,
@@ -1994,6 +1996,26 @@ def read_plan_revision(
             detail={"code": error.code, "message": error.message},
         ) from None
     except (ValueError, WeeklyPlanNotFoundError):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={
+                "code": "NUTRITION_PLAN_NOT_FOUND",
+                "message": "نسخه برنامه غذایی پیدا نشد.",
+            },
+        ) from None
+
+
+@router.get("/plans/{plan_id}/physician-changes", response_model=PhysicianPlanChangesResponse)
+def read_plan_physician_changes(
+    plan_id: str,
+    db: DatabaseSession,
+    user: CurrentUser,
+) -> PhysicianPlanChangesResponse:
+    try:
+        return get_member_physician_plan_changes(db, user.id, UUID(plan_id))
+    except PlanEditError as error:
+        raise _plan_edit_error(error) from None
+    except ValueError:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={

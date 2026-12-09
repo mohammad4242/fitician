@@ -226,3 +226,77 @@ class WorkoutReviewMemberDetailResponse(BaseModel):
     proposed_plan: WorkoutPlanResponse | None
     difference_summary: list[dict[str, object]]
     coach_display_name: str | None = None
+
+
+class WorkoutPlanApprovedReviewSummaryResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    review_id: UUID
+    plan_id: UUID
+    source_plan_id: UUID
+    reviewed: Literal[True] = True
+    coach_display_name: str | None = None
+    coach_note: str | None = None
+    approved_at: datetime | None = None
+    source_plan: WorkoutPlanResponse
+    approved_plan: WorkoutPlanResponse
+    difference_summary: list[dict[str, object]]
+
+
+class CoachReviewReplyMessageResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    body: str
+    created_at: datetime
+    coach_display_name: str | None = None
+
+
+class CoachReviewWeeklyCheckInResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    cycle_id: UUID
+    workout_plan_id: UUID
+    week_number: int
+    sessions_completed: int
+    perceived_difficulty: str
+    recovery_rating: str
+    has_pain_or_limitation: bool
+    pain_exercise_name_fa: str | None = None
+    pain_exercise_name_en: str | None = None
+    pain_note: str | None = None
+    note_optional: str | None = None
+    submitted_at: datetime
+    coach_replies: list[CoachReviewReplyMessageResponse] = Field(default_factory=list)
+
+
+class WorkoutReviewVideoResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    id: UUID
+    review_id: UUID
+    plan_id: UUID
+    workout_plan_exercise_id: UUID
+    exercise_name_fa: str
+    exercise_name_en: str
+    day_number: int
+    content_type: str
+    size_bytes: int
+    duration_seconds: int | None = None
+    member_note: str | None = None
+    status: Literal["pending_review", "reviewed"]
+    reviewed_at: datetime | None = None
+    created_at: datetime
+    content_path: str
+    coach_replies: list[CoachReviewReplyMessageResponse] = Field(default_factory=list)
+
+
+class WorkoutReviewVideoListResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    review_id: UUID | None = None
+    coach_assigned: bool
+    max_bytes: int
+    max_duration_seconds: int
+    items: list[WorkoutReviewVideoResponse] = Field(default_factory=list)

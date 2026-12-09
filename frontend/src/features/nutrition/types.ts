@@ -183,6 +183,41 @@ export type MealFeedbackType =
   | "too_large"
   | "too_small";
 
+export type PhysicianPlanChangeItem = {
+  change_type:
+    | "quantity_changed"
+    | "food_replaced"
+    | "food_added"
+    | "food_removed"
+    | "meal_removed"
+    | "meal_added";
+  day_index: number;
+  day_label_fa: string;
+  day_label_en: string;
+  meal_label_fa: string;
+  meal_label_en: string;
+  before_food_name_fa?: string | null;
+  before_food_name_en?: string | null;
+  after_food_name_fa?: string | null;
+  after_food_name_en?: string | null;
+  before_amount?: number | null;
+  after_amount?: number | null;
+  unit_fa?: string | null;
+  unit_en?: string | null;
+  summary_fa: string;
+  summary_en: string;
+};
+
+export type PhysicianPlanChanges = {
+  plan_id: string;
+  baseline_plan_id?: string | null;
+  status: "pending_approval" | "changed" | "no_changes" | "baseline_unavailable";
+  physician_display_name?: string | null;
+  approved_at?: string | null;
+  physician_note?: string | null;
+  changes: PhysicianPlanChangeItem[];
+};
+
 export type WeeklyPlan = {
   is_preview?: boolean;
   locked_day_indexes?: number[];
@@ -193,6 +228,7 @@ export type WeeklyPlan = {
   plan_role?: "budget" | "ideal" | string | null;
   physician_approved: boolean;
   physician_review_required: boolean;
+  physician_supervision_eligible?: boolean;
   physician_review_status: string | null;
   review_status: string;
   physician_approved_at: string | null;

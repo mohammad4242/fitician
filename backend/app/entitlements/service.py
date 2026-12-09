@@ -29,6 +29,33 @@ from app.entitlements.models import (
 from app.observability.tracing import traced
 
 VALID_ACCESS_TERM_WEEKS = frozenset({4, 6, 8})
+ELIGIBLE_NUTRITION_PHYSICIAN_PACKAGES = frozenset(
+    {
+        AccessPackageCode.NUTRITION_PHYSICIAN,
+        AccessPackageCode.COMPLETE_CARE,
+    }
+)
+
+
+def has_eligible_nutrition_physician_package(snapshot: AccessSnapshot) -> bool:
+    """True only for the 6 paid physician-supervised nutrition plans (4/6/8w)."""
+    if not snapshot.has(EntitlementCode.NUTRITION_PHYSICIAN_REVIEW):
+        return False
+    return any(
+        AccessPackageCode(grant.package_code) in ELIGIBLE_NUTRITION_PHYSICIAN_PACKAGES
+        and grant.term_weeks in VALID_ACCESS_TERM_WEEKS
+        and grant.source is not GrantSource.LAUNCH_TRIAL
+        for grant in snapshot.grants
+    )
+
+
+def user_has_eligible_nutrition_physician_package(
+    db: Session,
+    user_id: UUID,
+    *,
+    now: datetime | None = None,
+) -> bool:
+    return has_eligible_nutrition_physician_package(resolve_access_snapshot(db, user_id, now=now))
 
 
 @dataclass(frozen=True, slots=True)

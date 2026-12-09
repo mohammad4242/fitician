@@ -248,6 +248,15 @@ function WeeklyCheckInPanel({
   }
   if (checkIn === undefined) return null;
   if (checkIn !== null && !editing) {
+    const checkInWithReplies = checkIn as typeof checkIn & {
+      readonly coach_reply?: { readonly id: string; readonly body: string; readonly coach_display_name?: string | null } | null;
+      readonly coach_replies?: readonly { readonly id: string; readonly body: string; readonly coach_display_name?: string | null }[];
+    };
+    const replies = checkInWithReplies.coach_replies && checkInWithReplies.coach_replies.length > 0
+      ? checkInWithReplies.coach_replies
+      : checkInWithReplies.coach_reply
+        ? [checkInWithReplies.coach_reply]
+        : [];
     return (
       <Card style={styles.feedbackCard}>
         <Text style={styles.sectionTitle}>چک‌این هفتگی</Text>
@@ -256,6 +265,19 @@ function WeeklyCheckInPanel({
           {checkIn.sessions_completed} جلسه · {difficultyLabel(checkIn.perceived_difficulty)} · ریکاوری {recoveryLabel(checkIn.recovery_rating)}
         </Text>
         {checkIn.has_pain_or_limitation ? <Notice message="محدودیت یا درد ثبت شده است؛ قبل از ادامه با دقت تمرین کن." variant="warning" /> : null}
+        {replies.length > 0 ? (
+          <View style={styles.coachReplies} testID="weekly-check-in-coach-replies">
+            {replies.map((reply) => (
+              <View key={reply.id} style={styles.coachReplyBox}>
+                <View style={styles.coachReplyHeader}>
+                  <Text style={styles.coachReplyBadge}>پاسخ مربی</Text>
+                  {reply.coach_display_name ? <Text style={styles.coachReplyName}>{reply.coach_display_name}</Text> : null}
+                </View>
+                <Text style={styles.coachReplyBody}>{reply.body}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
         <Button label="ویرایش چک‌این" onPress={() => setEditing(true)} variant="ghost" />
       </Card>
     );
@@ -891,6 +913,47 @@ const styles = StyleSheet.create({
   },
   feedbackCard: {
     gap: fiticianTokens.spacing[3],
+  },
+  coachReplies: {
+    gap: fiticianTokens.spacing[2],
+  },
+  coachReplyBox: {
+    backgroundColor: fiticianTokens.colors.surfaceSubtle,
+    borderColor: fiticianTokens.colors.line,
+    borderRadius: fiticianTokens.radii.medium,
+    borderRightColor: fiticianTokens.colors.aqua,
+    borderRightWidth: 3,
+    borderWidth: 1,
+    gap: fiticianTokens.spacing[1],
+    padding: fiticianTokens.spacing[3],
+  },
+  coachReplyHeader: {
+    alignItems: "center",
+    flexDirection: "row",
+    gap: fiticianTokens.spacing[2],
+  },
+  coachReplyBadge: {
+    backgroundColor: fiticianTokens.colors.aquaAtmosphere,
+    borderRadius: fiticianTokens.radii.pill,
+    color: fiticianTokens.colors.aqua,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.xs,
+    fontWeight: fiticianTokens.typography.fontWeight.bold,
+    paddingHorizontal: fiticianTokens.spacing[2],
+    paddingVertical: 2,
+  },
+  coachReplyName: {
+    color: fiticianTokens.colors.muted,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.xs,
+  },
+  coachReplyBody: {
+    color: fiticianTokens.colors.ink,
+    fontFamily: fiticianTokens.typography.fontFamily.bodyPersian,
+    fontSize: fiticianTokens.typography.fontSize.sm,
+    lineHeight: 22,
+    textAlign: "auto",
+    writingDirection: "rtl",
   },
   feedbackIconFrame: {
     alignItems: "center",

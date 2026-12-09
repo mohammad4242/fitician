@@ -68,6 +68,7 @@ const exerciseSourceLabels: Readonly<Record<string, string>> = {
 export function NutritionFoundationScreen() {
   const pickerScroll = usePlanPickerScroll();
   const auth = useMobileAuth();
+  const entitlements = useMobileEntitlements();
   const router = useRouter();
   const queryClient = useQueryClient();
   const connectivityStatus = useConnectivityStatus();
@@ -175,7 +176,9 @@ export function NutritionFoundationScreen() {
            plan={plan}
          />
        ) : null}
-      {estimateAvailable && planDataReady ? <NutritionDoctorSupervision plan={plan} /> : null}
+      {estimateAvailable && planDataReady ? (
+        <NutritionDoctorSupervision entitlementSnapshot={entitlements.snapshot} plan={plan} />
+      ) : null}
       {estimateAvailable ? (
         <NutritionWeightRateCard estimate={estimate} onRefresh={() => void estimateQuery.refetch()} />
       ) : null}
