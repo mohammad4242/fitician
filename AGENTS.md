@@ -2,10 +2,16 @@
 
 ## Project
 
-Fitician is an AI-powered fitness and nutrition companion. Monorepo with two packages:
+Fitician is an AI-powered fitness and nutrition companion. The monorepo contains the following components.
 
 - `backend/` — Python 3.12, FastAPI, SQLAlchemy, Alembic, PostgreSQL
 - `frontend/` — React 19, TypeScript, Vite, Vitest, Oxlint
+- `mobile/` — Expo, React Native, native platform builds
+- `packages/fitician-core/` — platform-neutral shared client package
+- `agent-service/` — provider execution and diagnostics
+- `ops/` and `contracts/` — CI, operations, and API contract artifacts
+
+See the [engineering guide](docs/engineering/guide.md) for service boundaries and verification commands.
 
 ## Setup
 
@@ -20,8 +26,8 @@ cp ../.env.example .env   # edit values; keep OPENCODE_ZEN_API_KEY out of git
 ### Frontend
 
 ```bash
-cd frontend
-npm install
+npm ci
+npm run build:core
 ```
 
 ### Services (PostgreSQL + backend)
@@ -75,9 +81,9 @@ database used by the test suite.
 
 ## Persistent Development Branch & Local-First Policy
 
-- Use `dev/fitician-workbench` for all frontend and backend development. Stay on this branch
-  between tasks. Create or switch branches only with the user's explicit permission. Do not
-  develop directly on `main`.
+- Use `dev/fitician-workbench` for regular frontend and backend development. For an explicitly
+  scoped task, stay in the Worktree and branch named by the user. Create or switch branches only
+  with the user's explicit permission. Do not develop directly on `main`.
 - Implement and verify changes locally first. Local commits are allowed. For hot reload, run
   `npm run dev --workspace frontend` from the repository root and open the URL printed by Vite.
   Use the local Compose backend or run `uv run uvicorn app.main:app --reload --port 8001` from
@@ -98,7 +104,9 @@ database used by the test suite.
 - **App entrypoint** (`app/main.py`): `app = create_app()`. The lifespan handler
   creates an `httpx.AsyncClient` stored on `app.state.zen_http_client` for the
   OpenCode Zen API.
-- **Modules**: `auth`, `profile`, `workouts`, `exercises`, `admin`, `ai`, `database`.
+- **Modules** include `auth`, `profile`, `workouts`, `nutrition`, and `program_conversations`.
+  Nutrition routers are assembled in `app/nutrition/router.py`. Program conversations keep HTTP
+  handlers, schemas, and service logic in separate modules.
 - **Exercise import** (`app/exercises/free_exercise_db_import.py`): requires
   `--source-root` pointing to a directory containing `data/exercises.json`,
   `videos/male`, `videos/female`, `thumbnails/male`, `thumbnails/female`.
@@ -112,7 +120,9 @@ database used by the test suite.
 - **Test DB** (`tests/conftest.py`): uses `TEST_DATABASE_URL` env var
   (default `postgresql+psycopg://fitician:fitician@localhost:5432/fitician_test`).
   A session-scoped fixture runs `alembic upgrade head` automatically. Each test
-  gets a transaction that rolls back, so tests don't pollute each other.
+  gets a transaction that rolls back. The fixture recreates the test schema at session start.
+  For work on the isolated `clean` Worktree, set URLs for test, development, and benchmark
+  databases to port `15432` and Redis to port `16379` before running checks.
 - **Media**: stored in `var/media/` (gitignored). Served at `/media` via
   `StaticFiles`. Import copies files by SHA-256 hash into `var/media/free-exercise-db/`.
 - **AI provider**: `app/ai/provider.py` defines the `WorkoutPlanModelProvider`
