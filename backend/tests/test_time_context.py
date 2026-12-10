@@ -78,3 +78,7 @@ def test_utc_today_and_member_today_stay_independent_of_host_timezone_at_midnigh
     assert member_today("Asia/Tehran", now=skew_instant) == date(2026, 12, 11)
     assert member_today(None, now=skew_instant) == date(2026, 12, 11)
     assert member_today("Invalid/Zone", "UTC", now=skew_instant) == date(2026, 12, 10)
+
+    utc_midnight = datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    assert utc_today(now=utc_midnight) == date(2026, 12, 11)
+    assert member_today("America/Los_Angeles", now=utc_midnight) == date(2026, 12, 10)

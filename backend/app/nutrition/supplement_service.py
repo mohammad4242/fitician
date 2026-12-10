@@ -22,6 +22,8 @@ from app.nutrition.models import (
     NutritionSupplementOrderAudit,
     NutritionWeeklyPlan,
 )
+from app.profile.models import UserProfile
+from app.time_context import member_today
 
 
 class SupplementError(Exception):
@@ -200,6 +202,11 @@ def _audit_snapshot(row: NutritionSupplementOrder) -> dict[str, object]:
     return cast(dict[str, object], json.loads(json.dumps(order_response(row), default=str)))
 
 
+def _member_start_date(db: Session, user_id: UUID) -> date:
+    timezone = db.scalar(select(UserProfile.timezone).where(UserProfile.user_id == user_id))
+    return member_today(timezone)
+
+
 def create_order(
     db: Session,
     physician_id: UUID,
@@ -230,9 +237,7 @@ def create_order(
     daily_units = Decimal(str(payload["daily_units"]))
     exposure = _safety_check(db, plan, supplement, daily_units)
     contribution = _daily_contribution(supplement, daily_units)
-    from app.time_context import utc_today
-
-    starts_on = cast(date | None, payload.get("starts_on")) or utc_today()
+    starts_on = cast(date | None, payload.get("starts_on")) or _member_start_date(db, plan.user_id)
     duration_days = int(str(payload["duration_days"]))
     linked_gap_codes = cast(list[str], payload.get("linked_gap_codes", []))
     linked_lab_document_ids = cast(list[UUID], payload.get("linked_lab_document_ids", []))
@@ -392,9 +397,11 @@ def update_order(
         raise SupplementError("VERIFIED_SUPPLEMENT_OR_PLAN_NOT_FOUND")
     daily_units = Decimal(str(payload["daily_units"]))
     exposure = _safety_check(db, plan, supplement, daily_units, excluding_order_id=row.id)
-    from app.time_context import utc_today
-
-    starts_on = cast(date | None, payload.get("starts_on")) or row.starts_on or utc_today()
+    starts_on = (
+        cast(date | None, payload.get("starts_on"))
+        or row.starts_on
+        or _member_start_date(db, plan.user_id)
+    )
     duration_days = int(str(payload["duration_days"]))
     row.supplement_id = supplement.id
     row.name = supplement.name_fa
