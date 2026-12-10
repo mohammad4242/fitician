@@ -44,6 +44,10 @@ dist/
 /reports/
 /scripts/
 /var/
+/app.json
+/*.dump
+/*.age
+/*.sql
 /*.html
 /*.jpg
 !/logo.jpg
