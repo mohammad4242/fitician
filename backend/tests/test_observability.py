@@ -3,8 +3,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.main import create_app
+from app.observability import queue_metrics
 from app.observability.metrics import MetricsRegistry, route_label_from_scope
 
 
@@ -29,9 +31,25 @@ def test_metrics_are_prometheus_compatible_and_do_not_include_request_content(
 
     assert response.status_code == 200
     assert "fitician_http_requests_total" in response.text
-    assert 'route=\"/livez\"' in response.text
+    assert 'route="/livez"' in response.text
     assert "password" not in response.text.lower()
     assert "# TYPE fitician_http_requests_total counter" in response.text
+
+
+def test_queue_availability_recovers_after_a_failed_scrape(client: TestClient, monkeypatch) -> None:
+    def unavailable(*args) -> None:
+        raise SQLAlchemyError("queue unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(queue_metrics, "collect_queue_metrics", unavailable)
+        failed = client.get("/metrics")
+
+    recovered = client.get("/metrics")
+
+    assert "fitician_queue_metrics_available 0" in failed.text
+    assert "fitician_queue_metrics_available 1" in recovered.text
+    for queue in ("body_analysis", "food_photo", "notification_delivery"):
+        assert f'fitician_queue_depth{{queue="{queue}"}} 0' in recovered.text
 
 
 def test_http_metrics_use_the_matched_route_template(client: TestClient) -> None:
@@ -41,7 +59,7 @@ def test_http_metrics_use_the_matched_route_template(client: TestClient) -> None
     metrics = client.get("/metrics")
 
     assert response.status_code == 401
-    assert 'route=\"/api/v1/nutrition/plans/{plan_id}\"' in metrics.text
+    assert 'route="/api/v1/nutrition/plans/{plan_id}"' in metrics.text
     assert plan_id not in metrics.text
 
 
@@ -59,7 +77,7 @@ def test_unmatched_http_paths_share_one_registry_series() -> None:
 
     assert len(metrics._http_count) == 1
     assert next(iter(metrics._http_count)) == ("GET", "/__unmatched__", 404)
-    assert 'route=\"/__unmatched__\"' in metrics.render()
+    assert 'route="/__unmatched__"' in metrics.render()
 
 
 def test_http_metrics_bound_arbitrary_method_labels() -> None:

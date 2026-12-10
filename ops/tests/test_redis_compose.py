@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -14,32 +16,23 @@ class RedisComposeContractTests(unittest.TestCase):
         "sha256:becdda6c7f4b3fb42e42fd7f120bbf5c54c4caaaf16f26da24e4563d2c1f0576"
     )
 
-    def setUp(self) -> None:
-        self._created_env_files: list[Path] = []
-        for relative in (".env", "backend/.env"):
-            env_path = self.workspace / relative
-            if not env_path.exists():
-                env_path.write_text(
-                    "DATABASE_URL=postgresql+psycopg://fitician:placeholder@db:5432/fitician\n",
-                    encoding="utf-8",
-                )
-                self._created_env_files.append(env_path)
-
-    def tearDown(self) -> None:
-        for env_path in self._created_env_files:
-            env_path.unlink(missing_ok=True)
-
     def _compose_config(self, compose_file: str, **values: str) -> dict[str, object]:
         environment = os.environ.copy()
         environment.update(values)
-        result = subprocess.run(
-            ["docker", "compose", "-f", compose_file, "config", "--format", "json"],
-            cwd=self.workspace,
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            shutil.copyfile(self.workspace / compose_file, workspace / compose_file)
+            (workspace / ".env").touch()
+            (workspace / "backend").mkdir()
+            (workspace / "backend/.env").touch()
+            result = subprocess.run(
+                ["docker", "compose", "-f", compose_file, "config", "--format", "json"],
+                cwd=workspace,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 

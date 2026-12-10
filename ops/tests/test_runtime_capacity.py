@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,25 +15,14 @@ SCRIPT = ROOT / "ops/check-runtime-capacity.py"
 
 class RuntimeCapacityTests(unittest.TestCase):
     def setUp(self) -> None:
-        self._created_env_files: list[Path] = []
-        (ROOT / ".codex-tmp").mkdir(exist_ok=True)
-        for relative in (".env", "backend/.env"):
-            env_path = ROOT / relative
-            if not env_path.exists():
-                env_path.write_text(
-                    "DATABASE_URL=postgresql+psycopg://fitician:placeholder@db:5432/fitician\n",
-                    encoding="utf-8",
-                )
-                self._created_env_files.append(env_path)
-
-    def tearDown(self) -> None:
-        for env_path in self._created_env_files:
-            env_path.unlink(missing_ok=True)
+        self.workspace = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        shutil.copyfile(ROOT / "compose.prod.yaml", self.workspace / "compose.prod.yaml")
+        (self.workspace / ".env").touch()
 
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
-            cwd=ROOT,
+            cwd=self.workspace,
             capture_output=True,
             text=True,
             check=False,
@@ -96,7 +86,7 @@ class RuntimeCapacityTests(unittest.TestCase):
         )
         rendered = subprocess.run(
             ["docker", "compose", "-f", "compose.prod.yaml", "config", "--format", "json"],
-            cwd=ROOT,
+            cwd=self.workspace,
             env=environment,
             capture_output=True,
             text=True,
@@ -135,7 +125,7 @@ class RuntimeCapacityTests(unittest.TestCase):
         )
         result = subprocess.run(
             [sys.executable, str(SCRIPT), "--replicas", "2", "--compose-file", "compose.prod.yaml"],
-            cwd=ROOT,
+            cwd=self.workspace,
             env=environment,
             capture_output=True,
             text=True,
@@ -147,7 +137,7 @@ class RuntimeCapacityTests(unittest.TestCase):
         self.assertEqual(payload["services"]["backend"]["cpus_each"], 0.05)
 
     def test_rendered_preflight_loads_required_values_from_explicit_env_file(self) -> None:
-        with tempfile.NamedTemporaryFile("w", dir=ROOT / ".codex-tmp") as env_file:
+        with tempfile.NamedTemporaryFile("w", dir=self.workspace) as env_file:
             env_file.write(
                 "DOCKERHUB_USERNAME=example\n"
                 f"IMAGE_TAG={'0' * 40}\n"

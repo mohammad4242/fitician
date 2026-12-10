@@ -265,6 +265,8 @@ def create_app(
             await run_in_threadpool(refresh_queue_metrics)
         except SQLAlchemyError:
             metrics.set_gauge("fitician_queue_metrics_available", 0)
+        else:
+            metrics.set_gauge("fitician_queue_metrics_available", 1)
         return Response(metrics.render(), media_type="text/plain; version=0.0.4")
 
     app.add_middleware(
