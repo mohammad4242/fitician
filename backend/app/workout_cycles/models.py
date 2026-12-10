@@ -163,7 +163,7 @@ class WorkoutCycleSession(Base):
         ForeignKey("workout_cycles.id", ondelete="CASCADE"), nullable=False
     )
     workout_day_id: Mapped[UUID] = mapped_column(
-        ForeignKey("workout_days.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("workout_days.id", ondelete="CASCADE"), nullable=False, index=True
     )
     week_number: Mapped[int] = mapped_column(Integer, nullable=False)
     session_number: Mapped[int] = mapped_column(Integer, nullable=False)

@@ -1,12 +1,14 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy import select, tuple_
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session, selectinload
 
+from app.observability.tracing import traced
 from app.profile.models import UserProfile
 from app.time_context import member_timezone_or_default
 from app.workout_cycles.enums import WorkoutCycleStatus
@@ -21,7 +23,6 @@ from app.workouts.models import WorkoutPlan
 
 from .content import build_notification_payload
 from .models import NotificationOutboxEvent
-from .outbox import enqueue_notification_event
 
 
 @dataclass(frozen=True)
@@ -79,68 +80,74 @@ def due_cycle_reminders(candidate: CycleReminderCandidate) -> tuple[CycleReminde
     return tuple(reminders)
 
 
+@traced("notification_schedule", component="notifications")
 def enqueue_due_cycle_reminders(db: Session, *, now: datetime | None = None) -> int:
     current = now or datetime.now(UTC)
-    cycles = db.scalars(
-        select(WorkoutCycle)
+    cycles = db.execute(
+        select(WorkoutCycle, UserProfile.timezone)
+        .options(selectinload(WorkoutCycle.sessions))
         .join(WorkoutPlan, WorkoutCycle.workout_plan_id == WorkoutPlan.id)
+        .outerjoin(UserProfile, UserProfile.user_id == WorkoutCycle.user_id)
         .where(
             WorkoutCycle.status == WorkoutCycleStatus.ACTIVE,
             WorkoutPlan.status == WorkoutPlanStatus.ACTIVE,
             WorkoutPlan.deleted_at.is_(None),
         )
-    ).all()
+    )
+    started: list[tuple[WorkoutCycle, str, int]] = []
+    for cycle, profile_timezone in cycles:
+        timezone_name = member_timezone_or_default(profile_timezone, cycle.start_timezone)
+        if workout_cycle_has_started(cycle, timezone_name=timezone_name, now=current):
+            week = calculate_cycle_current_week(cycle, timezone_name=timezone_name, now=current)
+            started.append((cycle, timezone_name, week))
+
+    if not started:
+        db.commit()
+        return 0
+
+    check_ins = set(
+        db.execute(
+            select(WorkoutCycleWeeklyCheckIn.cycle_id, WorkoutCycleWeeklyCheckIn.week_number).where(
+                tuple_(
+                    WorkoutCycleWeeklyCheckIn.cycle_id, WorkoutCycleWeeklyCheckIn.week_number
+                ).in_([(cycle.id, week) for cycle, _, week in started])
+            )
+        ).tuples()
+    )
+    feedback = set(
+        db.scalars(
+            select(WorkoutCycleFeedback.cycle_id).where(
+                WorkoutCycleFeedback.cycle_id.in_([cycle.id for cycle, _, _ in started])
+            )
+        )
+    )
+    reminders = [
+        asdict(reminder)
+        for cycle, timezone_name, week in started
+        for reminder in due_cycle_reminders(
+            CycleReminderCandidate(
+                cycle_id=cycle.id,
+                user_id=cycle.user_id,
+                current_week=week,
+                has_current_week_check_in=(cycle.id, week) in check_ins,
+                reached_nominal_end=cycle_has_reached_nominal_end(
+                    cycle, now=current, timezone_name=timezone_name
+                ),
+                has_completion_feedback=cycle.id in feedback,
+            )
+        )
+    ]
     enqueued = 0
-    for cycle in cycles:
-        timezone_name = db.scalar(
-            select(UserProfile.timezone).where(UserProfile.user_id == cycle.user_id)
-        )
-        timezone_name = member_timezone_or_default(timezone_name, cycle.start_timezone)
-        if not workout_cycle_has_started(cycle, timezone_name=timezone_name, now=current):
-            continue
-        current_week = calculate_cycle_current_week(cycle, timezone_name=timezone_name, now=current)
-        has_check_in = (
-            db.scalar(
-                select(WorkoutCycleWeeklyCheckIn.id).where(
-                    WorkoutCycleWeeklyCheckIn.cycle_id == cycle.id,
-                    WorkoutCycleWeeklyCheckIn.week_number == current_week,
+    if reminders:
+        enqueued = len(
+            db.scalars(
+                insert(NotificationOutboxEvent)
+                .on_conflict_do_nothing(
+                    constraint="uq_notification_outbox_events_user_deduplication"
                 )
-            )
-            is not None
+                .returning(NotificationOutboxEvent.id),
+                reminders,
+            ).all()
         )
-        has_feedback = (
-            db.scalar(
-                select(WorkoutCycleFeedback.id).where(WorkoutCycleFeedback.cycle_id == cycle.id)
-            )
-            is not None
-        )
-        candidate = CycleReminderCandidate(
-            cycle_id=cycle.id,
-            user_id=cycle.user_id,
-            current_week=current_week,
-            has_current_week_check_in=has_check_in,
-            reached_nominal_end=cycle_has_reached_nominal_end(
-                cycle, now=current, timezone_name=timezone_name
-            ),
-            has_completion_feedback=has_feedback,
-        )
-        for reminder in due_cycle_reminders(candidate):
-            existing = db.scalar(
-                select(NotificationOutboxEvent).where(
-                    NotificationOutboxEvent.user_id == reminder.user_id,
-                    NotificationOutboxEvent.deduplication_key == reminder.deduplication_key,
-                )
-            )
-            if existing is not None:
-                continue
-            enqueue_notification_event(
-                db,
-                user_id=reminder.user_id,
-                event_type=reminder.event_type,
-                category=reminder.category,
-                deduplication_key=reminder.deduplication_key,
-                payload=reminder.payload,
-            )
-            enqueued += 1
     db.commit()
     return enqueued

@@ -152,7 +152,7 @@ class WorkoutReviewVideo(Base):
         ForeignKey("workout_plans.id", ondelete="CASCADE"), nullable=False
     )
     workout_plan_exercise_id: Mapped[UUID] = mapped_column(
-        ForeignKey("workout_plan_exercises.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("workout_plan_exercises.id", ondelete="CASCADE"), nullable=False, index=True
     )
     user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False

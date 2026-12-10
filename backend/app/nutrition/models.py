@@ -826,7 +826,7 @@ class NutritionCatalogueMealItem(Base):
         ForeignKey("nutrition_catalogue_meals.id", ondelete="CASCADE"), nullable=False, index=True
     )
     food_id: Mapped[UUID] = mapped_column(
-        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT"), nullable=False
+        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     reference_grams: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
     min_grams: Mapped[Decimal] = mapped_column(Numeric(20, 8), nullable=False)
@@ -1410,7 +1410,14 @@ class NutritionPlanBundle(Base):
         ForeignKey("nutrition_estimates.id", ondelete="RESTRICT"), nullable=True
     )
     selected_plan_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("nutrition_weekly_plans.id", ondelete="SET NULL"), nullable=True, index=True
+        ForeignKey(
+            "nutrition_weekly_plans.id",
+            name="fk_nutrition_plan_bundles_selected_plan_id",
+            ondelete="SET NULL",
+            use_alter=True,
+        ),
+        nullable=True,
+        index=True,
     )
     selected_plan_role: Mapped[str | None] = mapped_column(String(32), nullable=True)
     selected_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
@@ -1642,7 +1649,7 @@ class NutritionWeeklyPlanFood(Base):
         index=True,
     )
     food_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT"), nullable=True
+        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT"), nullable=True, index=True
     )
     item_kind: Mapped[str] = mapped_column(String(32), nullable=False, default="food")
     food_slug: Mapped[str] = mapped_column(String(120), nullable=False)
@@ -1703,7 +1710,7 @@ class NutritionPlanPhysicianReview(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
     physician_user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL")
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     user_visible_notes: Mapped[str | None] = mapped_column(String(2000))
@@ -1821,10 +1828,10 @@ class NutritionLabRequest(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     plan_id: Mapped[UUID] = mapped_column(
-        ForeignKey("nutrition_weekly_plans.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("nutrition_weekly_plans.id", ondelete="CASCADE"), nullable=False, index=True
     )
     physician_user_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     status: Mapped[NutritionLabRequestStatus] = mapped_column(
         enum_column(NutritionLabRequestStatus, "ck_nutrition_lab_request_status_values"),
@@ -1853,7 +1860,7 @@ class NutritionSupplementOrder(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
     )
     plan_id: Mapped[UUID] = mapped_column(
-        ForeignKey("nutrition_weekly_plans.id", ondelete="RESTRICT"), nullable=False
+        ForeignKey("nutrition_weekly_plans.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     supplement_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("nutrition_supplement_catalogue.id", ondelete="RESTRICT")
@@ -1923,7 +1930,7 @@ class NutritionSupplementOrderAudit(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     order_id: Mapped[UUID] = mapped_column(
-        ForeignKey("nutrition_supplement_orders.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("nutrition_supplement_orders.id", ondelete="CASCADE"), nullable=False, index=True
     )
     actor_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True
@@ -1978,13 +1985,13 @@ class NutritionConsumptionEntry(Base):
     )
     entry_date: Mapped[date] = mapped_column(nullable=False)
     plan_revision_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("nutrition_weekly_plans.id", ondelete="RESTRICT")
+        ForeignKey("nutrition_weekly_plans.id", ondelete="RESTRICT"), index=True
     )
     planned_meal_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("nutrition_weekly_plan_meals.id", ondelete="SET NULL")
+        ForeignKey("nutrition_weekly_plan_meals.id", ondelete="SET NULL"), index=True
     )
     food_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT")
+        ForeignKey("nutrition_catalogue_foods.id", ondelete="RESTRICT"), index=True
     )
     display_name: Mapped[str] = mapped_column(String(160), nullable=False)
     quantity_grams: Mapped[Decimal | None] = mapped_column(Numeric(20, 8))
@@ -2181,7 +2188,9 @@ class NutritionReviewAuditEvent(Base):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     review_id: Mapped[UUID] = mapped_column(
-        ForeignKey("nutrition_plan_physician_reviews.id", ondelete="CASCADE"), nullable=False
+        ForeignKey("nutrition_plan_physician_reviews.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     actor_user_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"), nullable=True

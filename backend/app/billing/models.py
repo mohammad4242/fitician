@@ -165,7 +165,7 @@ class BillingOrder(Base):
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     access_grant_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user_access_grants.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("user_access_grants.id", ondelete="SET NULL"), nullable=True, index=True
     )
     transactions: Mapped[list[BillingTransaction]] = relationship(
         back_populates="order", cascade="all, delete-orphan", passive_deletes=True

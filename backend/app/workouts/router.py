@@ -5,7 +5,7 @@ from uuid import UUID, uuid5
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import Response
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.ai.schemas import ProviderErrorCode
 from app.auth.cookies import require_trusted_origin
@@ -287,6 +287,26 @@ def read_plan_history(
     user: CurrentUser,
 ) -> list[WorkoutPlanVersionSummaryResponse]:
     full = has_full_plan_access(db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE)
+    plans = list_plans_for_user(db, user.id)
+    coach_ids = {
+        review.claimed_by_user_id
+        for plan in plans
+        for review in (plan.approval_review, plan.source_review)
+        if review is not None and review.claimed_by_user_id is not None
+    }
+    coach_names = (
+        dict(
+            db.execute(
+                select(UserProfile.user_id, UserProfile.display_name).where(
+                    UserProfile.user_id.in_(coach_ids)
+                )
+            )
+            .tuples()
+            .all()
+        )
+        if coach_ids
+        else {}
+    )
     return [
         WorkoutPlanVersionSummaryResponse(
             id=plan.id,
@@ -294,9 +314,11 @@ def read_plan_history(
             created_at=plan.created_at,
             activated_at=plan.activated_at,
             is_active=plan.status.value == "active",
-            coach_review=_coach_review_response(plan, db, include_note=full),
+            coach_review=_coach_review_response(
+                plan, db, include_note=full, coach_names=coach_names
+            ),
         )
-        for plan in list_plans_for_user(db, user.id)
+        for plan in plans
     ]
 
 
@@ -445,7 +467,8 @@ def to_plan_response(
                 ],
             )
             for day in plan.days
-        ] + [
+        ]
+        + [
             WorkoutDayResponse(
                 id=uuid5(plan.id, f"weekly-day-{number}"),
                 day_number=number,
@@ -481,22 +504,30 @@ def _generation_source(
     plan: WorkoutPlan,
     db: Session | None,
 ) -> Literal["internal_engine", "ai"] | None:
-    current = plan
-    visited: set[UUID] = set()
-    while True:
-        if current.generation_method == "ai":
-            return "ai"
-        if current.generation_method == "deterministic_domain":
-            return "internal_engine"
-        if current.generation_method != "coach_review" or current.previous_program_id is None:
-            return None
-        if db is None or current.id in visited:
-            return None
-        visited.add(current.id)
-        source = db.get(WorkoutPlan, current.previous_program_id)
-        if source is None:
-            return None
-        current = source
+    method: str | None = plan.generation_method
+    if method == "coach_review" and plan.previous_program_id is not None and db is not None:
+        source = aliased(WorkoutPlan)
+        lineage = (
+            select(source.id, source.generation_method, source.previous_program_id)
+            .where(source.id == plan.previous_program_id)
+            .cte(recursive=True)
+        )
+        # UNION deduplicates visited rows and terminates if a historical lineage contains a cycle.
+        lineage = lineage.union(
+            select(source.id, source.generation_method, source.previous_program_id)
+            .join(lineage, source.id == lineage.c.previous_program_id)
+            .where(lineage.c.generation_method == "coach_review")
+        )
+        method = db.scalar(
+            select(lineage.c.generation_method)
+            .where(lineage.c.generation_method.in_(("ai", "deterministic_domain")))
+            .limit(1)
+        )
+    if method == "ai":
+        return "ai"
+    if method == "deterministic_domain":
+        return "internal_engine"
+    return None
 
 
 def _day_count_fields(exercises: list[WorkoutPlanExercise]) -> dict[str, int]:
@@ -517,12 +548,13 @@ def _coach_review_response(
     db: Session | None,
     *,
     include_note: bool = True,
+    coach_names: dict[UUID, str | None] | None = None,
 ) -> WorkoutPlanCoachReviewResponse:
     approval = plan.approval_review
     if approval is not None and approval.status is WorkoutReviewStatus.APPROVED:
         return WorkoutPlanCoachReviewResponse(
             state="coach_approved",
-            coach_display_name=_coach_display_name(db, approval.claimed_by_user_id),
+            coach_display_name=_coach_display_name(db, approval.claimed_by_user_id, coach_names),
             coach_note=approval.coach_note if include_note else None,
             approved_at=approval.approved_at,
         )
@@ -534,20 +566,26 @@ def _coach_review_response(
     if source.status is WorkoutReviewStatus.APPROVED:
         return WorkoutPlanCoachReviewResponse(
             state="initial_generated",
-            coach_display_name=_coach_display_name(db, source.claimed_by_user_id),
+            coach_display_name=_coach_display_name(db, source.claimed_by_user_id, coach_names),
             approved_at=source.approved_at,
         )
     if source.status is WorkoutReviewStatus.REJECTED:
         return WorkoutPlanCoachReviewResponse(
             state="coach_rejected",
-            coach_display_name=_coach_display_name(db, source.claimed_by_user_id),
+            coach_display_name=_coach_display_name(db, source.claimed_by_user_id, coach_names),
             coach_note=source.coach_note if include_note else None,
         )
     return WorkoutPlanCoachReviewResponse(state="none")
 
 
-def _coach_display_name(db: Session | None, coach_id: UUID | None) -> str | None:
-    if db is None or coach_id is None:
+def _coach_display_name(
+    db: Session | None, coach_id: UUID | None, coach_names: dict[UUID, str | None] | None
+) -> str | None:
+    if coach_id is None:
+        return None
+    if coach_names is not None:
+        return coach_names.get(coach_id)
+    if db is None:
         return None
     return db.scalar(select(UserProfile.display_name).where(UserProfile.user_id == coach_id))
 
