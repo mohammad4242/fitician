@@ -13,8 +13,7 @@ def test_claude_uses_the_pinned_subscription_login_command_without_a_pty() -> No
 def test_claude_parser_returns_only_allowlisted_https_handoff() -> None:
     adapter = ClaudeAuthAdapter()
     update = adapter.parse_output(
-        "Sign in at https://claude.com/oauth/authorize?state=opaque\n"
-        "private authorization token"
+        "Sign in at https://claude.com/oauth/authorize?state=opaque\nprivate authorization token"
     )
 
     assert update.verification_url == "https://claude.com/oauth/authorize?state=opaque"

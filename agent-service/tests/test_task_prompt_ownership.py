@@ -4,10 +4,7 @@ APP_ROOT = Path(__file__).parents[1] / "app"
 
 
 def test_agent_service_contains_no_production_task_prompts() -> None:
-    source = "\n".join(
-        path.read_text(encoding="utf-8")
-        for path in sorted(APP_ROOT.rglob("*.py"))
-    )
+    source = "\n".join(path.read_text(encoding="utf-8") for path in sorted(APP_ROOT.rglob("*.py")))
     forbidden_markers = (
         "_ANALYSIS_PROMPT",
         "AGENT_BODY_ANALYSIS_PROMPT",

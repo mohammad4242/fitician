@@ -45,11 +45,7 @@ class FakeAuthAdapter:
 
     def classify_exit(self, returncode: int, final_text: str) -> AuthSessionStatus:
         del final_text
-        return (
-            AuthSessionStatus.AUTHENTICATED
-            if returncode == 0
-            else AuthSessionStatus.FAILED
-        )
+        return AuthSessionStatus.AUTHENTICATED if returncode == 0 else AuthSessionStatus.FAILED
 
 
 class FakePtyAuthAdapter:
@@ -299,9 +295,7 @@ def test_manager_completes_when_saved_credentials_appear_after_code_submission(
 ) -> None:
     script = write_script(
         tmp_path,
-        "import time\n"
-        "print('READY', flush=True)\n"
-        "time.sleep(60)\n",
+        "import time\nprint('READY', flush=True)\ntime.sleep(60)\n",
     )
     adapter = CredentialCompletingPtyAuthAdapter(script)
 
@@ -366,9 +360,7 @@ def test_manager_keeps_antigravity_verifying_after_pty_echoes_the_code(
             submitted = await manager.submit_input(view.session_id, "CODE")
             assert submitted.status is AuthSessionStatus.VERIFYING
             await asyncio.sleep(0.05)
-            assert (
-                await manager.get(view.session_id)
-            ).status is AuthSessionStatus.VERIFYING
+            assert (await manager.get(view.session_id)).status is AuthSessionStatus.VERIFYING
         finally:
             await manager.shutdown()
 
@@ -378,9 +370,7 @@ def test_manager_keeps_antigravity_verifying_after_pty_echoes_the_code(
 def test_manager_waits_for_a_new_saved_credential_marker(tmp_path: Path) -> None:
     script = write_script(
         tmp_path,
-        "import time\n"
-        "print('READY', flush=True)\n"
-        "time.sleep(60)\n",
+        "import time\nprint('READY', flush=True)\ntime.sleep(60)\n",
     )
     adapter = CredentialCompletingPtyAuthAdapter(script)
     adapter.credentials_ready = True
@@ -541,7 +531,7 @@ def test_manager_cancels_active_pty_auth_with_escape_and_releases_slot(tmp_path:
             process = manager._sessions[view.session_id].process  # noqa: SLF001
             assert process is not None
             assert not process.is_running
-            assert escaped_marker.read_text(encoding='utf-8') == 'yes'
+            assert escaped_marker.read_text(encoding="utf-8") == "yes"
             assert await manager.cancel_active(AgentName.ANTIGRAVITY) is False
         finally:
             await manager.shutdown()

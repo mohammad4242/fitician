@@ -20,9 +20,7 @@ class Settings(BaseSettings):
     agent_antigravity_max_concurrency: int = Field(default=2, ge=1, le=64)
     agent_max_images: int = Field(default=5, ge=1, le=10)
     agent_max_file_bytes: int = Field(default=8 * 1024 * 1024, ge=1024, le=64 * 1024 * 1024)
-    agent_max_total_bytes: int = Field(
-        default=20 * 1024 * 1024, ge=1024, le=128 * 1024 * 1024
-    )
+    agent_max_total_bytes: int = Field(default=20 * 1024 * 1024, ge=1024, le=128 * 1024 * 1024)
     agent_antigravity_executable: str = "agy"
     agent_antigravity_models: tuple[str, ...] = ()
     agent_antigravity_supports_image_input: bool = False

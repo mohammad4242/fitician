@@ -62,11 +62,7 @@ def safe_auth_environment(source: Mapping[str, str] | None = None) -> dict[str, 
     """Copy only runtime values that are safe and necessary for provider login."""
 
     environment = os.environ if source is None else source
-    return {
-        key: value
-        for key, value in environment.items()
-        if key in _SAFE_EXACT_KEYS
-    }
+    return {key: value for key, value in environment.items() if key in _SAFE_EXACT_KEYS}
 
 
 class AuthProcess:

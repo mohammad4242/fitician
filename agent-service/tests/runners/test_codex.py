@@ -226,7 +226,7 @@ def test_high_effort_profile_uses_codex_reasoning_config(
     monkeypatch.setattr(codex, "run_process", fake_run_process)
     run(CodexRunner(workspace=tmp_path).run(make_request(effort="high")))
 
-    assert '-c' in calls[0]
+    assert "-c" in calls[0]
     assert 'model_reasoning_effort="high"' in calls[0]
 
 

@@ -89,14 +89,17 @@ def test_proxy_runtime_preserves_deployment_default_and_can_switch_modes() -> No
         }
     )
     assert disabled.enabled is False
-    assert all(key not in disabled_environment for key in {
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "http_proxy",
-        "https_proxy",
-        "all_proxy",
-    })
+    assert all(
+        key not in disabled_environment
+        for key in {
+            "HTTP_PROXY",
+            "HTTPS_PROXY",
+            "ALL_PROXY",
+            "http_proxy",
+            "https_proxy",
+            "all_proxy",
+        }
+    )
     assert disabled_environment["NO_PROXY"] == "agent-service,db"
 
     custom = runtime.update(

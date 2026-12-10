@@ -161,9 +161,7 @@ def test_antigravity_parser_strips_terminal_hyperlink_controls_from_url() -> Non
 
 def test_antigravity_parser_ignores_terminal_bells_around_redrawn_urls() -> None:
     adapter = AntigravityAuthAdapter()
-    handoff = adapter.parse_output(
-        "\x07https://accounts.google.com/o/oauth2/auth?state=opaque\x07"
-    )
+    handoff = adapter.parse_output("\x07https://accounts.google.com/o/oauth2/auth?state=opaque\x07")
 
     assert handoff.verification_url == "https://accounts.google.com/o/oauth2/auth?state=opaque"
 
