@@ -68,9 +68,9 @@ from app.nutrition.tracking_service import (
     submit_check_in,
 )
 
-from .shared import AppSettings, CurrentUser, DatabaseSession
+from .shared import NUTRITION_PREFIX, AppSettings, CurrentUser, DatabaseSession
 
-router = APIRouter()
+router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 def _tracking_error(error: TrackingError) -> HTTPException:

@@ -27,7 +27,8 @@ from .routers.shared import (
     _invalidate_nutrition_cache as _invalidate_nutrition_cache,
 )
 
-router = APIRouter(prefix="/api/v1/nutrition", tags=["nutrition"])
+# Keep the full prefix on each leaf router so request diagnostics see the registered path.
+router = APIRouter(tags=["nutrition"])
 router.include_router(catalogues.foods_router)
 router.include_router(pricing.food_prices_router)
 router.include_router(catalogues.meals_router)

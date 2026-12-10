@@ -88,6 +88,7 @@ from .shared import (
     _NUTRITION_FOOD_CATALOGUE_CACHE,
     _NUTRITION_FOODS_CACHE,
     _NUTRITION_MEALS_CACHE,
+    NUTRITION_PREFIX,
     AppSettings,
     CurrentUser,
     DatabaseSession,
@@ -97,8 +98,8 @@ from .shared import (
     _nutrition_value_error,
 )
 
-foods_router = APIRouter()
-meals_router = APIRouter()
+foods_router = APIRouter(prefix=NUTRITION_PREFIX)
+meals_router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 def _discard_food_image_if_unreferenced(

@@ -25,6 +25,8 @@ from app.nutrition.security import (
     RateLimitExceeded,
 )
 
+NUTRITION_PREFIX = "/api/v1/nutrition"
+
 DatabaseSession = Annotated[Session, Depends(get_db)]
 
 

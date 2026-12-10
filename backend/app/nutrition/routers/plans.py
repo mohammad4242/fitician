@@ -95,9 +95,9 @@ from app.nutrition.schemas import (
 from app.observability.diagnostics_runtime import set_stage
 
 from .clinical_supplements import _clinical_error
-from .shared import CurrentUser, DatabaseSession, _domain_error
+from .shared import NUTRITION_PREFIX, CurrentUser, DatabaseSession, _domain_error
 
-router = APIRouter()
+router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 def _member_weekly_plan(db: Session, user_id: UUID, plan: WeeklyPlanResponse) -> WeeklyPlanResponse:

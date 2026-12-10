@@ -53,9 +53,9 @@ from app.nutrition.service import (
     save_safety_profile,
 )
 
-from .shared import CurrentUser, DatabaseSession, _domain_error
+from .shared import NUTRITION_PREFIX, CurrentUser, DatabaseSession, _domain_error
 
-router = APIRouter()
+router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 @router.post("/safety/evaluate", response_model=SafetyEvaluationResponse)

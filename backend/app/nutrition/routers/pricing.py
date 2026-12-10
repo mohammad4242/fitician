@@ -44,10 +44,10 @@ from app.nutrition.schemas import (
     SingleFoodPriceResearchResponse,
 )
 
-from .shared import AppSettings, DatabaseSession, _nutrition_value_error
+from .shared import NUTRITION_PREFIX, AppSettings, DatabaseSession, _nutrition_value_error
 
-food_prices_router = APIRouter()
-monitoring_router = APIRouter()
+food_prices_router = APIRouter(prefix=NUTRITION_PREFIX)
+monitoring_router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 @food_prices_router.post(

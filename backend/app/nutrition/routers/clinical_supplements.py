@@ -75,9 +75,9 @@ from app.nutrition.supplement_service import (
 )
 from app.nutrition.uploads import LabUploadForm
 
-from .shared import AppSettings, CurrentUser, DatabaseSession
+from .shared import NUTRITION_PREFIX, AppSettings, CurrentUser, DatabaseSession
 
-router = APIRouter()
+router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 def _clinical_error(error: ClinicalError) -> HTTPException:

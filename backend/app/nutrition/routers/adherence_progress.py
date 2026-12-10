@@ -28,10 +28,10 @@ from app.nutrition.schemas import (
     TargetUpdateConfirmationInput,
 )
 
-from .shared import CurrentUser, DatabaseSession
+from .shared import NUTRITION_PREFIX, CurrentUser, DatabaseSession
 
-adherence_router = APIRouter()
-progress_router = APIRouter()
+adherence_router = APIRouter(prefix=NUTRITION_PREFIX)
+progress_router = APIRouter(prefix=NUTRITION_PREFIX)
 
 
 @adherence_router.get("/adherence", response_model=NutritionAdherenceResponse)
