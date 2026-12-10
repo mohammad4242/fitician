@@ -237,10 +237,13 @@ def test_coach_can_release_claimed_review_back_to_pending_queue(
     first_coach_id = _switch_user(client, f"release-first-coach-{uuid4()}@example.com")
     db.add(UserSpecialistRole(user_id=first_coach_id, role=SpecialistRole.COACH))
     db.commit()
-    assert client.post(
-        f"/api/v1/coach/workout-reviews/{review.id}/claim",
-        headers=ORIGIN,
-    ).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/coach/workout-reviews/{review.id}/claim",
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
 
     released = client.post(
         f"/api/v1/coach/workout-reviews/{review.id}/release",
@@ -320,10 +323,13 @@ def test_second_coach_cannot_read_claimed_review_detail(client: TestClient, db: 
     first_coach_id = _switch_user(client, f"isolated-first-coach-{uuid4()}@example.com")
     db.add(UserSpecialistRole(user_id=first_coach_id, role=SpecialistRole.COACH))
     db.commit()
-    assert client.post(
-        f"/api/v1/coach/workout-reviews/{review.id}/claim",
-        headers=ORIGIN,
-    ).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/coach/workout-reviews/{review.id}/claim",
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
 
     second_coach_id = _switch_user(client, f"isolated-second-coach-{uuid4()}@example.com")
     db.add(UserSpecialistRole(user_id=second_coach_id, role=SpecialistRole.COACH))

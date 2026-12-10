@@ -121,9 +121,7 @@ def test_seed_manifest_uses_only_approved_media() -> None:
     conventional_deadlift = next(
         seed for seed in EXERCISE_SEEDS if seed.slug == "conventional-barbell-deadlift"
     )
-    assert conventional_deadlift.name_en == (
-        "Conventional Barbell Deadlift"
-    )
+    assert conventional_deadlift.name_en == ("Conventional Barbell Deadlift")
 
 
 def test_seed_is_idempotent_and_restores_seed_owned_fields(db: Session) -> None:

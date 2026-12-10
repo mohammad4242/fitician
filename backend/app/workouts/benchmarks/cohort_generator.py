@@ -1,20 +1,12 @@
 from __future__ import annotations
 
-import json
-import os
 import random
 from collections import Counter, defaultdict
 from dataclasses import asdict, dataclass, field
 from datetime import date
 from typing import Any
-from uuid import UUID, uuid4
 
-from sqlalchemy import create_engine, select
-from sqlalchemy.orm import Session
-
-from app.config import get_settings
-from app.exercises.enums import Equipment, ExerciseCautionTag, MuscleGroup
-from app.exercises.models import Exercise
+from app.exercises.enums import MuscleGroup
 from app.profile.enums import (
     ExperienceLevel,
     FitnessGoal,
@@ -23,84 +15,155 @@ from app.profile.enums import (
     TrainingCaution,
     TrainingLocation,
 )
-from app.profile.training_compatibility import (
-    UnsupportedResistanceTrainingCombinationError,
-    require_supported_resistance_training_days,
-)
 from app.profile.training_focus import USER_SELECTABLE_PRIORITY_MUSCLES
-from app.training_templates.bodyweight_reference import load_bodyweight_template
-from app.training_templates.engine_reference import TemplateReference, load_template_references
-from app.workouts.bodyweight_routing import (
-    BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED,
-    BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED,
-    BodyweightRoutingStatus,
-    resolve_fixed_bodyweight_route,
-)
-from app.workouts.bodyweight_template_builder import (
-    BodyweightTemplateBuildError,
-    build_bodyweight_template_program,
-)
-from app.workouts.bodyweight_templates import (
-    BodyweightProgramTemplate,
-    get_bodyweight_template,
-)
-from app.workouts.candidate_selector import caution_tags_for_training_cautions
-from app.workouts.program_engine.duration_policy import (
-    calculate_main_training_minutes,
-    get_session_duration_policy,
-    get_session_exercise_count_policy,
-)
-from app.workouts.program_engine.engine import generate_program
 from app.workouts.program_engine.enums import (
-    ActivityLevel,
-    BalanceAbility,
-    Goal,
-    ImpactLimit,
-    LoadLimit,
-    MedicalClearanceStatus,
     PhysicalJobDemand,
     RecoveryRating,
-    SafetyStatus,
-    TrainingExperience,
 )
 from app.workouts.program_engine.equipment import (
     ordered_available_equipment,
     resolve_available_equipment,
 )
-from app.workouts.program_engine.rulesets.resistance_training_v1 import RULESET, ProgramRuleset
-from app.workouts.program_engine.safety import screen_safety
-from app.workouts.program_engine.schemas import (
-    ExerciseCandidate,
-    NormalizedProgramRequest,
-    ProgramGenerationRequest,
-    RecentTrainingHistory,
-    WorkoutProgram,
-)
-from app.workouts.program_engine.volume_policy import session_hard_volume_cap
-from app.workouts.service import WorkoutGenerationService
 
 BENCHMARK_SEED = 20260902
 
 PERSIAN_FIRST_NAMES_MALE = [
-    "علی", "محمد", "امیرحسین", "رضا", "حسین", "مهدی", "سجاد", "آرمین", "سینا", "نیما",
-    "کامران", "فرزاد", "بهنام", "نوید", "فرهاد", "سهراب", "داریوش", "کسری", "شایان", "مانی",
-    "پوریا", "آرش", "سامان", "میلاد", "پیمان", "احسان", "مسعود", "امید", "شهاب", "پویا",
-    "کیوان", "بابک", "افشین", "یاشار", "سام", "بهرام", "کامبیز", "سیروس", "هومن", "بیژن",
+    "علی",
+    "محمد",
+    "امیرحسین",
+    "رضا",
+    "حسین",
+    "مهدی",
+    "سجاد",
+    "آرمین",
+    "سینا",
+    "نیما",
+    "کامران",
+    "فرزاد",
+    "بهنام",
+    "نوید",
+    "فرهاد",
+    "سهراب",
+    "داریوش",
+    "کسری",
+    "شایان",
+    "مانی",
+    "پوریا",
+    "آرش",
+    "سامان",
+    "میلاد",
+    "پیمان",
+    "احسان",
+    "مسعود",
+    "امید",
+    "شهاب",
+    "پویا",
+    "کیوان",
+    "بابک",
+    "افشین",
+    "یاشار",
+    "سام",
+    "بهرام",
+    "کامبیز",
+    "سیروس",
+    "هومن",
+    "بیژن",
 ]
 
 PERSIAN_FIRST_NAMES_FEMALE = [
-    "سارا", "مریم", "زهرا", "فاطمه", "شیدا", "بهاره", "پروانه", "سوگند", "طناز", "یاسمین",
-    "آیدا", "طاهره", "مونا", "الهام", "نگار", "رویا", "مهسا", "ساناز", "نسیم", "نیلوفر",
-    "صبا", "گلناز", "پریناز", "یلدا", "ترانه", "ستاره", "سیمین", "مینا", "سمیرا", "غزاله",
-    "شیوا", "آتوسا", "دنیا", "سحر", "مرجان", "شادی", "کتایون", "پانته‌آ", "هستی", "نسترن",
+    "سارا",
+    "مریم",
+    "زهرا",
+    "فاطمه",
+    "شیدا",
+    "بهاره",
+    "پروانه",
+    "سوگند",
+    "طناز",
+    "یاسمین",
+    "آیدا",
+    "طاهره",
+    "مونا",
+    "الهام",
+    "نگار",
+    "رویا",
+    "مهسا",
+    "ساناز",
+    "نسیم",
+    "نیلوفر",
+    "صبا",
+    "گلناز",
+    "پریناز",
+    "یلدا",
+    "ترانه",
+    "ستاره",
+    "سیمین",
+    "مینا",
+    "سمیرا",
+    "غزاله",
+    "شیوا",
+    "آتوسا",
+    "دنیا",
+    "سحر",
+    "مرجان",
+    "شادی",
+    "کتایون",
+    "پانته‌آ",
+    "هستی",
+    "نسترن",
 ]
 
 PERSIAN_LAST_NAMES = [
-    "احمدی", "رضایی", "کاظمی", "مرادی", "حسینی", "محمدی", "کریمی", "موسوی", "جعفری", "قاسمی",
-    "نوری", "صبوری", "محمودی", "سلطانی", "زمانی", "ابراهیمی", "فراهانی", "یوسفی", "راد", "جلالی",
-    "فتوحی", "معتمدی", "صادقی", "داوودی", "رستگار", "افشار", "اکبری", "قادری", "انصاری", "طاهری",
-    "حیدری", "نجفی", "بیات", "شریفی", "فرهادی", "جمشیدی", "صالحی", "باقری", "مظفری", "خسروی",
-    "امینی", "رحیمی", "یزدانی", "مقدم", "وفایی", "سعیدی", "عباسی", "صادقیان", "طالبی", "کمالی",
+    "احمدی",
+    "رضایی",
+    "کاظمی",
+    "مرادی",
+    "حسینی",
+    "محمدی",
+    "کریمی",
+    "موسوی",
+    "جعفری",
+    "قاسمی",
+    "نوری",
+    "صبوری",
+    "محمودی",
+    "سلطانی",
+    "زمانی",
+    "ابراهیمی",
+    "فراهانی",
+    "یوسفی",
+    "راد",
+    "جلالی",
+    "فتوحی",
+    "معتمدی",
+    "صادقی",
+    "داوودی",
+    "رستگار",
+    "افشار",
+    "اکبری",
+    "قادری",
+    "انصاری",
+    "طاهری",
+    "حیدری",
+    "نجفی",
+    "بیات",
+    "شریفی",
+    "فرهادی",
+    "جمشیدی",
+    "صالحی",
+    "باقری",
+    "مظفری",
+    "خسروی",
+    "امینی",
+    "رحیمی",
+    "یزدانی",
+    "مقدم",
+    "وفایی",
+    "سعیدی",
+    "عباسی",
+    "صادقیان",
+    "طالبی",
+    "کمالی",
 ]
 
 FA_TRANSLATIONS = {
@@ -199,9 +262,7 @@ class ProfileSpec:
         d["home_training_setup"] = (
             self.home_training_setup.value if self.home_training_setup else None
         )
-        d["priority_muscle"] = (
-            self.priority_muscle.value if self.priority_muscle else None
-        )
+        d["priority_muscle"] = self.priority_muscle.value if self.priority_muscle else None
         d["training_cautions"] = [c.value for c in self.training_cautions]
         d["sleep_quality"] = self.sleep_quality.value
         d["stress_level"] = self.stress_level.value
@@ -361,9 +422,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             elif subtype == "FIRST_MONTH_BAD_DAYS":
                 exp_level = ExperienceLevel.FIRST_MONTH
                 training_age_months = 0
-                training_location = rng.choice(
-                    [TrainingLocation.GYM, TrainingLocation.HOME]
-                )
+                training_location = rng.choice([TrainingLocation.GYM, TrainingLocation.HOME])
                 home_setup = (
                     rng.choice(
                         [
@@ -379,9 +438,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             elif subtype == "BEGINNER_BAD_DAYS":
                 exp_level = ExperienceLevel.BEGINNER
                 training_age_months = rng.randint(1, 6)
-                training_location = rng.choice(
-                    [TrainingLocation.GYM, TrainingLocation.HOME]
-                )
+                training_location = rng.choice([TrainingLocation.GYM, TrainingLocation.HOME])
                 home_setup = (
                     rng.choice(
                         [
@@ -397,9 +454,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             elif subtype == "ADVANCED_BAD_DAYS":
                 exp_level = ExperienceLevel.ADVANCED
                 training_age_months = rng.randint(37, 100)
-                training_location = rng.choice(
-                    [TrainingLocation.GYM, TrainingLocation.HOME]
-                )
+                training_location = rng.choice([TrainingLocation.GYM, TrainingLocation.HOME])
                 home_setup = (
                     rng.choice(tuple(HomeTrainingSetup))
                     if training_location is TrainingLocation.HOME
@@ -411,9 +466,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             elif subtype == "SAFETY_RED_FLAGS":
                 exp_level = rng.choice(experience_options)
                 training_age_months = _sample_training_age(exp_level, rng)
-                training_location, home_setup = _sample_supported_location(
-                    exp_level, rng
-                )
+                training_location, home_setup = _sample_supported_location(exp_level, rng)
                 training_days = _sample_supported_days(
                     exp_level, training_location, home_setup, rng
                 )
@@ -423,9 +476,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             elif subtype == "SAFETY_UNCONTROLLED":
                 exp_level = rng.choice(experience_options)
                 training_age_months = _sample_training_age(exp_level, rng)
-                training_location, home_setup = _sample_supported_location(
-                    exp_level, rng
-                )
+                training_location, home_setup = _sample_supported_location(exp_level, rng)
                 training_days = _sample_supported_days(
                     exp_level, training_location, home_setup, rng
                 )
@@ -438,9 +489,7 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
                 name = f"{first_name} {last_name}"
                 exp_level = rng.choice(experience_options)
                 training_age_months = _sample_training_age(exp_level, rng)
-                training_location, home_setup = _sample_supported_location(
-                    exp_level, rng
-                )
+                training_location, home_setup = _sample_supported_location(exp_level, rng)
                 training_days = _sample_supported_days(
                     exp_level, training_location, home_setup, rng
                 )
@@ -452,16 +501,10 @@ def generate_1000_profiles(seed: int = BENCHMARK_SEED) -> list[ProfileSpec]:
             exp_level = rng.choice(experience_options)
             training_age_months = _sample_training_age(exp_level, rng)
             training_location, home_setup = _sample_supported_location(exp_level, rng)
-            training_days = _sample_supported_days(
-                exp_level, training_location, home_setup, rng
-            )
+            training_days = _sample_supported_days(exp_level, training_location, home_setup, rng)
 
-        equipment_set = resolve_available_equipment(
-            training_location, home_setup, None
-        )
-        resolved_equipment = [
-            item.value for item in ordered_available_equipment(equipment_set)
-        ]
+        equipment_set = resolve_available_equipment(training_location, home_setup, None)
+        resolved_equipment = [item.value for item in ordered_available_equipment(equipment_set)]
 
         profiles.append(
             ProfileSpec(
@@ -540,10 +583,7 @@ def _sample_supported_days(
     home_setup: HomeTrainingSetup | None,
     rng: random.Random,
 ) -> int:
-    if (
-        location is TrainingLocation.HOME
-        and home_setup is HomeTrainingSetup.BODYWEIGHT_ONLY
-    ):
+    if location is TrainingLocation.HOME and home_setup is HomeTrainingSetup.BODYWEIGHT_ONLY:
         return rng.choice([2, 3, 4])
 
     if exp_level is ExperienceLevel.FIRST_MONTH:
@@ -584,7 +624,9 @@ def validate_dataset_sanity(profiles: list[ProfileSpec]) -> dict[str, Any]:
         if counter[0] == 0:
             raise ValueError(f"Sanity Check Failure: {group_name} has 0% healthy profiles!")
         if counter[0] == total_group:
-            raise ValueError(f"Sanity Check Failure: {group_name} has 100% healthy (0 cautions) profiles!")
+            raise ValueError(
+                f"Sanity Check Failure: {group_name} has 100% healthy (0 cautions) profiles!"
+            )
         if counter[1] == total_group or counter[2] == total_group:
             raise ValueError(f"Sanity Check Failure: {group_name} has 100% caution prevalence!")
 
@@ -597,11 +639,18 @@ def validate_dataset_sanity(profiles: list[ProfileSpec]) -> dict[str, Any]:
     two_pct = (total_two_caution / total) * 100
 
     if not (45.0 <= zero_pct <= 65.0):
-        raise ValueError(f"Sanity Check Failure: Zero-caution percentage out of realistic range: {zero_pct:.1f}%")
+        raise ValueError(
+            f"Sanity Check Failure: Zero-caution percentage out of realistic range: {zero_pct:.1f}%"
+        )
     if not (20.0 <= one_pct <= 40.0):
-        raise ValueError(f"Sanity Check Failure: Single-caution percentage out of realistic range: {one_pct:.1f}%")
+        raise ValueError(
+            "Sanity Check Failure: Single-caution percentage out of realistic range: "
+            f"{one_pct:.1f}%"
+        )
     if not (5.0 <= two_pct <= 25.0):
-        raise ValueError(f"Sanity Check Failure: Two-caution percentage out of realistic range: {two_pct:.1f}%")
+        raise ValueError(
+            f"Sanity Check Failure: Two-caution percentage out of realistic range: {two_pct:.1f}%"
+        )
 
     return {
         "total": total,

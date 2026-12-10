@@ -1075,15 +1075,11 @@ def test_seed_uses_only_active_programmable_exercise_library_records(db: Session
             .join(TrainingProgramTemplateDay)
             .join(TrainingProgramTemplate)
             .where(TrainingProgramTemplate.category == TrainingProgramTemplateCategory.GENERIC)
-            .options(
-                selectinload(TrainingProgramTemplateSlot.exercise)
-            )
+            .options(selectinload(TrainingProgramTemplateSlot.exercise))
         )
     )
     assert all(
-        slot.exercise is not None
-        and slot.exercise.is_active
-        and slot.exercise.is_programmable
+        slot.exercise is not None and slot.exercise.is_active and slot.exercise.is_programmable
         for slot in slots
     )
     assert db.scalar(select(func.count()).select_from(Exercise)) == before

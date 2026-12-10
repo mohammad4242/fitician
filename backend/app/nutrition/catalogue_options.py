@@ -46,9 +46,8 @@ def search_catalogue_options(
         .where(NutritionCatalogueFood.verification_status == FoodVerificationStatus.VERIFIED)
         .options(selectinload(NutritionCatalogueFood.aliases))
     )
-    meal_query = (
-        select(NutritionCatalogueMeal)
-        .where(NutritionCatalogueMeal.verification_status == FoodVerificationStatus.VERIFIED)
+    meal_query = select(NutritionCatalogueMeal).where(
+        NutritionCatalogueMeal.verification_status == FoodVerificationStatus.VERIFIED
     )
     if normalized_query:
         food_fields = (
@@ -100,13 +99,9 @@ def search_catalogue_options(
     meal_query = meal_query.limit(limit)
 
     options = [
-        _food_option(food, normalized_query)
-        for food in db.scalars(food_query).unique().all()
+        _food_option(food, normalized_query) for food in db.scalars(food_query).unique().all()
     ]
-    options.extend(
-        _meal_option(meal, normalized_query)
-        for meal in db.scalars(meal_query).all()
-    )
+    options.extend(_meal_option(meal, normalized_query) for meal in db.scalars(meal_query).all())
     options.sort(
         key=lambda item: (
             item.rank,

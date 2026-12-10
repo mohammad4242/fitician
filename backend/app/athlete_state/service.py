@@ -156,11 +156,7 @@ class AthleteStateBuilder:
     ) -> list[WorkoutCycle]:
         if current is None:
             latest_completed = next(
-                (
-                    cycle
-                    for cycle in cycles
-                    if cycle.status is WorkoutCycleStatus.COMPLETED
-                ),
+                (cycle for cycle in cycles if cycle.status is WorkoutCycleStatus.COMPLETED),
                 None,
             )
             return [latest_completed] if latest_completed is not None else []

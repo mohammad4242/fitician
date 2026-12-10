@@ -15,9 +15,7 @@ from app.workouts.program_engine.template_sessions import build_template_session
 from tests.workouts.program_engine.golden_fixtures import full_catalog, request
 
 
-def _slot(
-    candidate: ExerciseCandidate, focus: tuple[MuscleGroup, ...]
-) -> TemplateReferenceSlot:
+def _slot(candidate: ExerciseCandidate, focus: tuple[MuscleGroup, ...]) -> TemplateReferenceSlot:
     return TemplateReferenceSlot(
         exercise_id=candidate.id,
         exercise_slug_hint=candidate.name,

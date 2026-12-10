@@ -266,9 +266,7 @@ def _nutrition_summary(
         weight_rate_mode=_enum_value(profile.weight_rate_mode),
         cooking_equipment=[_enum_value(item.equipment) for item in equipment],
         food_items=[
-            ReviewProfileFoodItem(
-                kind=_enum_value(item.kind), name=item.name, details=item.details
-            )
+            ReviewProfileFoodItem(kind=_enum_value(item.kind), name=item.name, details=item.details)
             for item in food_items
         ],
         structured_exercise=(
@@ -323,9 +321,7 @@ def _medical_summary(db: Session, user_id: UUID) -> ReviewProfileMedical | None:
         physician_dietary_restrictions=profile.physician_dietary_restrictions,
         other_relevant_condition=profile.other_relevant_condition,
         conditions=[
-            ReviewProfileMedicalCondition(
-                code=_enum_value(item.code), details=item.details
-            )
+            ReviewProfileMedicalCondition(code=_enum_value(item.code), details=item.details)
             for item in conditions
         ],
         medications=[

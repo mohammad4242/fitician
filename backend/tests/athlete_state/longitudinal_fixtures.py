@@ -403,9 +403,7 @@ def longitudinal_scenarios() -> tuple[LongitudinalScenario, ...]:
                 HomeTrainingSetup.RESISTANCE_BANDS_AVAILABLE,
                 45,
                 ordered_available_equipment(
-                    equipment_for_home_training_setup(
-                        HomeTrainingSetup.RESISTANCE_BANDS_AVAILABLE
-                    )
+                    equipment_for_home_training_setup(HomeTrainingSetup.RESISTANCE_BANDS_AVAILABLE)
                 ),
             ),
             cycles=(CycleFixture(4), CycleFixture(4)),

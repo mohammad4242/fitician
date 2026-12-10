@@ -483,9 +483,7 @@ class BodyAnalysisEvidenceV4Observation(BaseModel):
             raise ValueError("observation tags must be unique")
         if len(set(self.limitation_codes)) != len(self.limitation_codes):
             raise ValueError("limitation codes must be unique")
-        if len(set(self.suggested_training_emphasis)) != len(
-            self.suggested_training_emphasis
-        ):
+        if len(set(self.suggested_training_emphasis)) != len(self.suggested_training_emphasis):
             raise ValueError("training emphasis values must be unique")
         if self.classification not in {"room_to_grow", "primary_priority"}:
             if self.suggested_training_emphasis:
@@ -540,9 +538,7 @@ class BodyAnalysisEvidenceV4Payload(BaseModel):
     def validate_area_observations(self) -> BodyAnalysisEvidenceV4Payload:
         areas = {observation.area for observation in self.area_observations}
         if areas != _V4_EVIDENCE_AREAS or len(areas) != len(self.area_observations):
-            raise ValueError(
-                "area_observations must contain each v4 anatomical area exactly once"
-            )
+            raise ValueError("area_observations must contain each v4 anatomical area exactly once")
         return self
 
 

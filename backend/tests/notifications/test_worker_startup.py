@@ -33,11 +33,7 @@ def test_worker_starts_heartbeat_before_registering_all_models(
         [
             sys.executable,
             "-c",
-            (
-                f"import {module_name}\n"
-                "import sys\n"
-                "assert 'app.main' not in sys.modules\n"
-            ),
+            (f"import {module_name}\nimport sys\nassert 'app.main' not in sys.modules\n"),
         ],
         cwd=backend_root,
         env=environment,

@@ -153,8 +153,7 @@ def _validate_campaign_values(
         raise CampaignValidationError("term_weeks is required for training access")
     if (
         enforce_training_duration
-        and EntitlementCode.TRAINING_PLAN_GENERATE
-        in package_definition(package_code).entitlements
+        and EntitlementCode.TRAINING_PLAN_GENERATE in package_definition(package_code).entitlements
         and term_weeks is not None
         and duration_days < term_weeks * 7
     ):
@@ -173,14 +172,21 @@ def _validate_campaign_values(
         raise CampaignValidationError("manual_promotion campaigns cannot be public")
     if kind is AccessCampaignKind.SIGNUP_BONUS and (show_on_landing or show_on_register):
         copy = public_copy or {}
-        missing = next((field for field in (
-            "public_title_fa",
-            "public_title_en",
-            "public_message_fa",
-            "public_message_en",
-            "public_cta_fa",
-            "public_cta_en",
-        ) if not copy.get(field)), None)
+        missing = next(
+            (
+                field
+                for field in (
+                    "public_title_fa",
+                    "public_title_en",
+                    "public_message_fa",
+                    "public_message_en",
+                    "public_cta_fa",
+                    "public_cta_en",
+                )
+                if not copy.get(field)
+            ),
+            None,
+        )
         if missing is not None:
             raise CampaignValidationError(f"Public campaign copy is required: {missing}")
 
@@ -859,10 +865,7 @@ def create_admin_grant(
         same_request = (
             AccessPackageCode(existing.package_code) is code
             and existing.term_weeks == term_weeks
-            and (
-                existing.ends_at is not None
-                and utc_now(existing.ends_at) == end
-            )
+            and (existing.ends_at is not None and utc_now(existing.ends_at) == end)
             and (not start_was_provided or utc_now(existing.starts_at) == start)
         )
         if not same_request:

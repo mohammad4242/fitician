@@ -202,24 +202,24 @@ class NutritionProfileInput(BaseModel):
     favourite_foods: list[str] = Field(
         default_factory=list,
         max_length=100,
-        deprecated="Use favourite_catalogue_items instead.",
+        json_schema_extra={"deprecated": True},
     )
     disliked_foods: list[str] = Field(
         default_factory=list,
         max_length=100,
-        deprecated="Use disliked_catalogue_items instead.",
+        json_schema_extra={"deprecated": True},
     )
     never_suggest_foods: list[str] = Field(default_factory=list, max_length=100)
     refused_foods: list[str] = Field(default_factory=list, max_length=100)
     allergies: list[FoodConstraintInput] = Field(
         default_factory=list,
         max_length=100,
-        deprecated="Use allergy_catalogue_items instead.",
+        json_schema_extra={"deprecated": True},
     )
     intolerances: list[FoodConstraintInput] = Field(
         default_factory=list,
         max_length=100,
-        deprecated="Use intolerance_catalogue_items instead.",
+        json_schema_extra={"deprecated": True},
     )
     favourite_catalogue_items: list[NutritionCatalogueTargetInput] = Field(
         default_factory=list, max_length=100

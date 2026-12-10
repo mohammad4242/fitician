@@ -52,8 +52,7 @@ def _safe_metadata(
         ):
             raise UnsafeActivityMetadataError("Unsupported authentication platform")
         if key == "auth_method" and (
-            not isinstance(value, str)
-            or value not in {"password", "google", "apple", "phone_otp"}
+            not isinstance(value, str) or value not in {"password", "google", "apple", "phone_otp"}
         ):
             raise UnsafeActivityMetadataError("Unsupported authentication method")
         if isinstance(value, str):

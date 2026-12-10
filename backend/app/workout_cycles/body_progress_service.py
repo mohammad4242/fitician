@@ -263,7 +263,7 @@ def _analysis_comparison(
 ) -> NormalizedBodyProgressComparison | None:
     if start_analysis is None or end_analysis is None:
         return None
-    return BodyProgressComparisonService(db).compare_result_versions(
+    return BodyProgressComparisonService(db).compare_cycle_result_versions(
         start_analysis.version.id,
         end_analysis.version.id,
         user_id,

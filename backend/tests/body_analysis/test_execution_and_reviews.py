@@ -308,9 +308,7 @@ def test_v4_queue_rejects_each_missing_required_input(
     if missing_field in {"sex", "height_cm", "fitness_goal"}:
         setattr(profile, missing_field, None)
     else:
-        measurement = db.scalar(
-            select(BodyMeasurement).where(BodyMeasurement.user_id == user.id)
-        )
+        measurement = db.scalar(select(BodyMeasurement).where(BodyMeasurement.user_id == user.id))
         assert measurement is not None
         if missing_field == "weight_kg":
             db.delete(measurement)
@@ -353,9 +351,7 @@ def test_v4_execution_uses_the_queued_snapshot_after_profile_changes(db: Session
         _v4_config(),
         confirm_measurements_current=True,
     )
-    measurement = db.scalar(
-        select(BodyMeasurement).where(BodyMeasurement.user_id == user.id)
-    )
+    measurement = db.scalar(select(BodyMeasurement).where(BodyMeasurement.user_id == user.id))
     assert measurement is not None
     profile.height_cm = 190
     measurement.weight_kg = Decimal("91.0")
@@ -632,9 +628,7 @@ def test_body_requests_and_processed_image_labels_are_backend_independent(
             assert [
                 (image.label, image.mime_type, image.storage_scope, image.storage_key)
                 for image in image_batch
-            ] == [
-                (view, "image/jpeg", "body", keys[view]) for view in expected_views
-            ]
+            ] == [(view, "image/jpeg", "body", keys[view]) for view in expected_views]
     assert api_requests[0].system_prompt == _ANALYSIS_PROMPT
     assert api_requests[0].input_payload["profile_context"] == profile_context
 
@@ -688,11 +682,14 @@ def test_progress_comparison_failure_does_not_discard_valid_analysis(
     result = asyncio.run(service.execute(analysis.id, _Provider()))
 
     assert result.status is BodyAnalysisStatus.REVIEW_PENDING
-    assert db.scalar(
-        select(BodyAnalysisResultVersion).where(
-            BodyAnalysisResultVersion.analysis_id == analysis.id
+    assert (
+        db.scalar(
+            select(BodyAnalysisResultVersion).where(
+                BodyAnalysisResultVersion.analysis_id == analysis.id
+            )
         )
-    ) is not None
+        is not None
+    )
 
 
 def test_completed_analysis_cannot_be_retried(db: Session) -> None:
@@ -893,9 +890,7 @@ def test_unauthorized_provider_error_tells_admin_to_update_configured_credential
     user, session = _submitted_session(db)
     analysis = BodyAnalysisService(db).queue(session.id, user.id, _config())
 
-    failed = asyncio.run(
-        BodyAnalysisService(db).execute(analysis.id, _FailingProvider())
-    )
+    failed = asyncio.run(BodyAnalysisService(db).execute(analysis.id, _FailingProvider()))
 
     assert failed.status is BodyAnalysisStatus.FAILED
     assert failed.error_code == "unauthorized"
@@ -921,12 +916,15 @@ def test_transient_provider_error_is_requeued_before_terminal_failure(db: Sessio
     assert queued.error_code == ProviderErrorCode.TIMEOUT.value
     assert queued.completed_at is None
     assert queued.available_at > datetime.now(UTC)
-    assert db.scalar(
-        select(NotificationOutboxEvent).where(
-            NotificationOutboxEvent.event_type == "body_analysis_failed",
-            NotificationOutboxEvent.user_id == user.id,
+    assert (
+        db.scalar(
+            select(NotificationOutboxEvent).where(
+                NotificationOutboxEvent.event_type == "body_analysis_failed",
+                NotificationOutboxEvent.user_id == user.id,
+            )
         )
-    ) is None
+        is None
+    )
 
     queued.available_at = datetime.now(UTC)
     db.commit()

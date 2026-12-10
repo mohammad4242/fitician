@@ -230,9 +230,7 @@ def test_coach_submission_waits_for_member_acceptance(db: Session) -> None:
     assert submitted.approved_plan_id is None
 
     with pytest.raises(ReviewConflict) as error:
-        service.submit_for_member(
-            review.id, coach.id, expected_revision=saved.draft_revision - 1
-        )
+        service.submit_for_member(review.id, coach.id, expected_revision=saved.draft_revision - 1)
 
     assert error.value.code is WorkoutReviewErrorCode.STALE_DRAFT_REVISION
 
@@ -285,12 +283,15 @@ def test_member_acceptance_activates_proposal_atomically_and_is_idempotent(db: S
     assert approved.status is WorkoutPlanStatus.ACTIVE
     assert source.status is WorkoutPlanStatus.SUPERSEDED
     assert review.status is WorkoutReviewStatus.APPROVED
-    assert db.scalar(
-        select(WorkoutPlan).where(
-            WorkoutPlan.user_id == member.id,
-            WorkoutPlan.status == WorkoutPlanStatus.ACTIVE,
-        )
-    ).id == approved.id
+    assert (
+        db.scalar(
+            select(WorkoutPlan).where(
+                WorkoutPlan.user_id == member.id,
+                WorkoutPlan.status == WorkoutPlanStatus.ACTIVE,
+            )
+        ).id
+        == approved.id
+    )
 
 
 def test_member_acceptance_revalidates_current_exercise_eligibility(db: Session) -> None:

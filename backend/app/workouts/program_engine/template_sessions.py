@@ -50,7 +50,7 @@ class TemplateSlotResolution:
     adaptation_priority: str
     intensity_method: str
     superset_group: str | None
-    original_prescription: tuple[int, int, int, int, int]
+    original_prescription: tuple[int, int | None, int | None, int | None, int]
     is_template_slot: bool
 
     @property

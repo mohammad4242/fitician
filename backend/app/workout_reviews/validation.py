@@ -229,7 +229,9 @@ class WorkoutReviewDraftValidator:
                             if item.prescription_mode is PrescriptionMode.DURATION
                             else item.rir
                             if item.rir is not None
-                            else source_item.rir if source_item is not None else 2
+                            else source_item.rir
+                            if source_item is not None
+                            else 2
                         ),
                         estimated_minutes=calculate_exercise_minutes(timing),
                         notes_en=item.notes_en,

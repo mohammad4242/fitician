@@ -87,9 +87,11 @@ class ApnsProvider:
             signing_input = f"{header}.{claims}".encode("ascii")
             der_signature = self._private_key.sign(signing_input, ec.ECDSA(hashes.SHA256()))
             r, s = decode_dss_signature(der_signature)
-            signature = base64.urlsafe_b64encode(
-                r.to_bytes(32, "big") + s.to_bytes(32, "big")
-            ).rstrip(b"=").decode("ascii")
+            signature = (
+                base64.urlsafe_b64encode(r.to_bytes(32, "big") + s.to_bytes(32, "big"))
+                .rstrip(b"=")
+                .decode("ascii")
+            )
             self._jwt = f"{header}.{claims}.{signature}"
             self._jwt_issued_at = now
             return self._jwt
@@ -185,11 +187,16 @@ def _classify_response(response: httpx.Response) -> ApnsSendOutcome:
         "UNREGISTERED",
     }:
         return ApnsSendOutcome.invalid_token(error_code)
-    if response.status_code in {408, 425, 429} or response.status_code >= 500 or error_code in {
-        "SHUTDOWN",
-        "SERVICENOTAVAILABLE",
-        "TOOMANYREQUESTS",
-    }:
+    if (
+        response.status_code in {408, 425, 429}
+        or response.status_code >= 500
+        or error_code
+        in {
+            "SHUTDOWN",
+            "SERVICENOTAVAILABLE",
+            "TOOMANYREQUESTS",
+        }
+    ):
         return ApnsSendOutcome.retryable(error_code)
     return ApnsSendOutcome.permanent(error_code)
 

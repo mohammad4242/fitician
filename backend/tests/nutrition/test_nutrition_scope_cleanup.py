@@ -90,9 +90,7 @@ def test_ordinary_preferences_persist_only_canonical_food_targets(
         user_id,
         NutritionProfileInput(
             **profile_payload(
-                favourite_catalogue_items=[
-                    {"target_type": "food", "target_id": str(chicken.id)}
-                ],
+                favourite_catalogue_items=[{"target_type": "food", "target_id": str(chicken.id)}],
                 disliked_catalogue_items=[
                     {
                         "target_type": "food",

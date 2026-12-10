@@ -228,9 +228,7 @@ def build_final_selection_trace(
         ),
         "warning_burden": _warning_summary(selected_quality),
         "repair_burden": _repair_summary(selected_quality),
-        "substitution_burden": (
-            selected.actual_substitution_count if selected is not None else 0
-        ),
+        "substitution_burden": (selected.actual_substitution_count if selected is not None else 0),
         "failure_reason_codes": _deduplicate_failure_summaries(rejected_summaries),
         "reason_codes": (
             "FINAL_PROGRAM_SELECTION_APPLIED",

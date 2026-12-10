@@ -1,6 +1,5 @@
 import json
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from typing import Literal

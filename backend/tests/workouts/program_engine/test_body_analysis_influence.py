@@ -158,10 +158,13 @@ def test_clear_lag_volume_boost_stays_inside_hard_ruleset_limit() -> None:
 
     assert target.target_sets > baseline_plan.direct_sets_for(MuscleGroup.SHOULDERS)
     assert target.target_sets <= target.maximum_hard
-    assert target.maximum_hard <= weekly_direct_volume_range(
-        MuscleGroup.SHOULDERS,
-        normalized.source.training_age_months,
-    ).maximum
+    assert (
+        target.maximum_hard
+        <= weekly_direct_volume_range(
+            MuscleGroup.SHOULDERS,
+            normalized.source.training_age_months,
+        ).maximum
+    )
     assert "VOLUME_INCREASED_FOR_BODY_ANALYSIS" in plan.reason_codes
 
 
@@ -315,7 +318,8 @@ def test_reference_template_cannot_relax_configured_weekly_hard_maximum(monkeypa
     assert result.program is not None, result.errors
     assert result.program.aggregate_metrics.get("reference_template") == oversized.slug
     assert all(
-        values["maximum_hard"] <= weekly_direct_volume_range(
+        values["maximum_hard"]
+        <= weekly_direct_volume_range(
             MuscleGroup(muscle),
             source.training_age_months,
         ).maximum

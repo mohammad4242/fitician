@@ -167,16 +167,16 @@ class BodyProgressComparisonService:
             return existing
         return comparison
 
-    def compare_result_versions(
+    def compare_cycle_result_versions(
         self,
         previous_result_version_id: UUID,
         current_result_version_id: UUID,
         user_id: UUID,
-    ) -> NormalizedBodyProgressComparison | NormalizedBodyProgressComparisonV2:
-        """Reuse the normalized analysis comparison for an explicit start/end pair."""
+    ) -> NormalizedBodyProgressComparison:
+        """Compare an explicit start/end pair using the cycle endpoint’s schema."""
         previous = self._result_input(previous_result_version_id, user_id)
         current = self._result_input(current_result_version_id, user_id)
-        return self._comparison_for_results(previous, current)
+        return self._compare(previous, current)
 
     def _owner_session(
         self,
@@ -333,9 +333,7 @@ class BodyProgressComparisonService:
                 "waist_circumference_cm": self._measurement_value(
                     measurement.waist_circumference_cm
                 ),
-                "hip_circumference_cm": self._measurement_value(
-                    measurement.hip_circumference_cm
-                ),
+                "hip_circumference_cm": self._measurement_value(measurement.hip_circumference_cm),
             },
             reason_code="exact_cycle_measurement",
         )
@@ -392,9 +390,7 @@ class BodyProgressComparisonService:
             if item.state is not BodyProgressState.UNCERTAIN
         ]
         return NormalizedBodyProgressComparisonV2(
-            overall_confidence=round(sum(confident) / len(confident), 4)
-            if confident
-            else 0.0,
+            overall_confidence=round(sum(confident) / len(confident), 4) if confident else 0.0,
             previous_session_id=previous.session.id,
             current_session_id=current.session.id,
             previous_result_version_id=previous.version.id,
@@ -498,10 +494,7 @@ class BodyProgressComparisonService:
             reasons.append("no_common_supporting_view")
         if comparison.change_confidence < self._policy.minimum_change_confidence:
             reasons.append("low_confidence")
-        if (
-            previous.version.source.value != "ai"
-            or current.version.source.value != "ai"
-        ):
+        if previous.version.source.value != "ai" or current.version.source.value != "ai":
             reasons.append("specialist_corrected_result")
         return BodyProgressVisualTransition(
             body_area=area,

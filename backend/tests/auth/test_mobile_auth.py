@@ -164,12 +164,15 @@ def test_mobile_refresh_replay_revokes_the_family_and_records_an_audit_event(
     family = db.get(MobileTokenFamily, old.family_id)
     assert family is not None
     assert family.revoked_at is not None
-    assert db.scalar(
-        select(MobileAuthEvent).where(
-            MobileAuthEvent.family_id == family.id,
-            MobileAuthEvent.event_type == "refresh_replay_detected",
+    assert (
+        db.scalar(
+            select(MobileAuthEvent).where(
+                MobileAuthEvent.family_id == family.id,
+                MobileAuthEvent.event_type == "refresh_replay_detected",
+            )
         )
-    ) is not None
+        is not None
+    )
 
 
 def test_mobile_refresh_updates_device_last_seen(client: TestClient, db: Session) -> None:

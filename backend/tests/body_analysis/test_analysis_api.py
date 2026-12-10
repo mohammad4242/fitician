@@ -482,9 +482,7 @@ def test_admin_retry_rejects_completed_and_nonlatest_revisions(
     assert nonlatest_response.status_code == 409
 
 
-def test_retry_limit_exposes_distinct_error_code(
-    client: TestClient, db: Session
-) -> None:
+def test_retry_limit_exposes_distinct_error_code(client: TestClient, db: Session) -> None:
     _runtime_override(client)
     email = f"member-retry-limit-{uuid4()}@example.com"
     _register(client, email, db)

@@ -1020,7 +1020,8 @@ class FreeExerciseDbImporter:
         admin_assets = [asset for asset in exercise.media_assets if asset.source == "admin"]
         admin_paths = {asset.media_path for asset in admin_assets}
         admin_primary = exercise.media_path in admin_paths or (
-            exercise.media_attribution in {"Provided by Fitician project owner", "Provided by Fitsho project owner"}
+            exercise.media_attribution
+            in {"Provided by Fitician project owner", "Provided by Fitsho project owner"}
             and exercise.media_path.startswith("/media/exercises/")
         )
         if not admin_primary:

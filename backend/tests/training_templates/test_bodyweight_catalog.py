@@ -90,9 +90,7 @@ def test_bodyweight_catalog_preserves_upper_lower_day_labels(db: Session) -> Non
     _seed_catalog(db)
 
     template = db.scalar(
-        select(TrainingProgramTemplate).where(
-            TrainingProgramTemplate.slug == "bw-beginner-4d-v1"
-        )
+        select(TrainingProgramTemplate).where(TrainingProgramTemplate.slug == "bw-beginner-4d-v1")
     )
     assert template is not None
     assert [day.title_en for day in template.days] == [

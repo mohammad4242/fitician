@@ -55,15 +55,19 @@ def seed_training_program_templates(db: Session) -> TrainingTemplateSeedResult:
     _ensure_approved_structures(db)
     _link_bodyweight_template_exercises(db)
     state = db.get(TrainingTemplateCatalogState, _CATALOG_STATE_KEY)
-    has_canonical_catalog = db.scalar(
+    canonical_catalog_count = db.scalar(
         select(func.count())
         .select_from(TrainingProgramTemplate)
         .where(
             TrainingProgramTemplate.source_name == SOURCE_NAME,
             TrainingProgramTemplate.source_url == SOURCE_URL,
         )
-    ) > 0
-    if state is not None and state.catalog_revision >= _CATALOG_REVISION and has_canonical_catalog:
+    )
+    if (
+        state is not None
+        and state.catalog_revision >= _CATALOG_REVISION
+        and canonical_catalog_count
+    ):
         db.commit()
         return _current_seed_result(db)
 

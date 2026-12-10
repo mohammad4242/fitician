@@ -96,12 +96,8 @@ def build_preference_snapshot(
 
     liked_meals = _sorted_ids((*liked_meal_ids, *ids_for("liked")))
     disliked_meals = _sorted_ids((*disliked_meal_ids, *ids_for("disliked")))
-    prefer_more_often = _sorted_ids(
-        (*prefer_more_often_meal_ids, *ids_for("prefer_more_often"))
-    )
-    feedback_excluded = _sorted_ids(
-        (*feedback_excluded_meal_ids, *ids_for("do_not_suggest_again"))
-    )
+    prefer_more_often = _sorted_ids((*prefer_more_often_meal_ids, *ids_for("prefer_more_often")))
+    feedback_excluded = _sorted_ids((*feedback_excluded_meal_ids, *ids_for("do_not_suggest_again")))
 
     adherence = tuple(sorted((str(meal_id), score) for meal_id, score in historical_meal_adherence))
     return PreferenceSnapshot(

@@ -111,12 +111,12 @@ def test_free_user_cannot_start_a_new_body_analysis_session(
         meta={
             "entitlement": "body_analysis.run",
             "eligible_packages": [
-            "training",
-            "training_coach",
-            "nutrition",
-            "nutrition_physician",
-            "complete",
-            "complete_care",
+                "training",
+                "training_coach",
+                "nutrition",
+                "nutrition_physician",
+                "complete",
+                "complete_care",
             ],
         },
     )
@@ -280,9 +280,7 @@ def test_upload_accepts_standardized_photo_without_obsolete_crop_evidence(
     assert "server_geometry_checked" not in photo
 
 
-def test_owner_can_create_list_and_read_safe_session_dtos(
-    client: TestClient, db: Session
-) -> None:
+def test_owner_can_create_list_and_read_safe_session_dtos(client: TestClient, db: Session) -> None:
     _register(client, "photo-owner@example.com", db)
     created = _create_session(client, "progress_check")
 

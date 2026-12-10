@@ -1,22 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import date
 from typing import Any
 from uuid import UUID, uuid4
 
-import app.main  # Ensure all SQLAlchemy models and relationships are registered
-from app.workout_reviews.models import WorkoutPlanReview  # Ensure models loaded
-
-from app.exercises.enums import Equipment, ExerciseCautionTag, MuscleGroup
 from app.exercises.models import Exercise
 from app.profile.enums import (
-    ExperienceLevel,
     FitnessGoal,
-    HomeTrainingSetup,
-    Sex,
-    TrainingCaution,
-    TrainingLocation,
 )
 from app.profile.training_compatibility import (
     UnsupportedResistanceTrainingCombinationError,
@@ -34,7 +23,6 @@ from app.workouts.bodyweight_template_builder import (
     build_bodyweight_template_program,
 )
 from app.workouts.bodyweight_templates import (
-    BodyweightProgramTemplate,
     get_bodyweight_template,
 )
 from app.workouts.candidate_selector import caution_tags_for_training_cautions
@@ -51,8 +39,6 @@ from app.workouts.program_engine.enums import (
     ImpactLimit,
     LoadLimit,
     MedicalClearanceStatus,
-    PhysicalJobDemand,
-    RecoveryRating,
     SafetyStatus,
     TrainingExperience,
 )
@@ -62,7 +48,6 @@ from app.workouts.program_engine.rulesets.resistance_training_v1 import RULESET,
 from app.workouts.program_engine.safety import screen_safety
 from app.workouts.program_engine.schemas import (
     ExerciseCandidate,
-    NormalizedProgramRequest,
     ProgramGenerationRequest,
     RecentTrainingHistory,
     TemplateReference,
@@ -106,7 +91,7 @@ def profile_to_request(spec: ProfileSpec, user_id: UUID | None = None) -> Progra
         current_activity_level=ActivityLevel.MODERATE,
         available_training_days=spec.training_days_per_week,
         preferred_weekdays=(),
-        session_duration_minutes=spec.session_duration_minutes,  # type: ignore[arg-type]
+        session_duration_minutes=spec.session_duration_minutes,
         available_equipment=equipment,
         training_location=spec.training_location,
         preferred_exercises=frozenset(),
@@ -136,7 +121,9 @@ def profile_to_request(spec: ProfileSpec, user_id: UUID | None = None) -> Progra
     )
 
 
-def analyze_program_engine_failure(result: Any, request: ProgramGenerationRequest) -> dict[str, Any]:
+def analyze_program_engine_failure(
+    result: Any, request: ProgramGenerationRequest
+) -> dict[str, Any]:
     error_code = result.error_code.value if (result and result.error_code) else "UNKNOWN_ERROR"
     errors = list(result.errors) if result else []
     trace = (result.decision_trace or ()) if result else ()
@@ -149,7 +136,9 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
     limit_val = "N/A"
     failing_phase = "construction_recovery"
     exact_description_fa = "محدودیت‌های متقاطع در پروفایل، مانع از ساخت چیدمان برنامه پایدار شد."
-    engine_repair_hint_fa = "بررسی کاندیداهای تمرینی، زمان‌بندی جلسات و قوانین جایگزینی حرکات در شرایط سخت."
+    engine_repair_hint_fa = (
+        "بررسی کاندیداهای تمرینی، زمان‌بندی جلسات و قوانین جایگزینی حرکات در شرایط سخت."
+    )
 
     construction_recovery = None
     for step in trace:
@@ -163,8 +152,13 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             actual_val = step.get("status")
             limit_val = "CLEAR / CLEAR_WITH_MODIFICATIONS"
             failing_phase = "safety_screening"
-            exact_description_fa = f"موتور به دلیل تشخیص وضعیت پرخطر پزشکی ({step.get('status')}) مجوز ادامه تولید را لغو کرد."
-            engine_repair_hint_fa = "بررسی متد screen_safety و اضافه کردن استثنا یا نیازمندی تاییدیه پزشکی برای کاربر."
+            exact_description_fa = (
+                f"موتور به دلیل تشخیص وضعیت پرخطر پزشکی ({step.get('status')}"
+                ") مجوز ادامه تولید را لغو کرد."
+            )
+            engine_repair_hint_fa = (
+                "بررسی متد screen_safety و اضافه کردن استثنا یا نیازمندی تاییدیه پزشکی برای کاربر."
+            )
         elif stage == "eligibility" and step.get("eligible_count", 0) == 0:
             root_cause = "INSUFFICIENT_ELIGIBLE_EXERCISES"
             rule_file = "app/workouts/program_engine/eligibility.py"
@@ -172,8 +166,13 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             actual_val = "۰ حرکت واجد شرایط"
             limit_val = "حداقل ۱ حرکت"
             failing_phase = "exercise_eligibility"
-            exact_description_fa = "کاتالوگ تمرینات فاقد حرکات ایمن و قابل‌اجرا با توجه به تداخل آسیب‌ها و تجهیزات است."
-            engine_repair_hint_fa = "توسعه کاتالوگ حرکات بدون تجهیزات / حرکات با دمبل که با برچسب‌های آسیب انتخاب‌شده تداخل نداشته باشند."
+            exact_description_fa = (
+                "کاتالوگ تمرینات فاقد حرکات ایمن و قابل‌اجرا با توجه به تداخل آسیب‌ها و تجهیزات است."
+            )
+            engine_repair_hint_fa = (
+                "توسعه کاتالوگ حرکات بدون تجهیزات / حرکات با دمبل "
+                "که با برچسب‌های آسیب انتخاب‌شده تداخل نداشته باشند."
+            )
 
     if root_cause == "UNSATISFIED_CONSTRAINT" and construction_recovery:
         attempts = construction_recovery.get("attempts", ())
@@ -183,15 +182,22 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             collected_reasons.extend(attempt_reasons)
 
         duration_policy = get_session_duration_policy(request.session_duration_minutes)
-        if "SESSION_DURATION_EXCEEDED" in collected_reasons or "SESSION_DURATION_OVER_TARGET" in collected_reasons:
+        if (
+            "SESSION_DURATION_EXCEEDED" in collected_reasons
+            or "SESSION_DURATION_OVER_TARGET" in collected_reasons
+        ):
             root_cause = "SESSION_DURATION_EXCEEDED"
             actual_val = f"> {duration_policy.maximum_minutes} دقیقه"
-            limit_val = f"{duration_policy.minimum_minutes} الی {duration_policy.maximum_minutes} دقیقه"
+            limit_val = (
+                f"{duration_policy.minimum_minutes} الی {duration_policy.maximum_minutes} دقیقه"
+            )
             exact_description_fa = (
                 f"مدت زمان جلسات از سقف مجاز ({duration_policy.maximum_minutes} دقیقه) فراتر رفت "
                 f"و موتور پس از تلاش برای کاهش ست‌ها، نتوانست زمان جلسه را در بازه مجاز حفظ کند."
             )
-            engine_repair_hint_fa = "تنظیم دقیق‌تر فاز هرس (prune) ست‌ها یا تمرین‌های فرعی در session_duration.py."
+            engine_repair_hint_fa = (
+                "تنظیم دقیق‌تر فاز هرس (prune) ست‌ها یا تمرین‌های فرعی در session_duration.py."
+            )
             rule_file = "app/workouts/program_engine/session_duration.py"
             rule_func = "repair_session_durations()"
             failing_phase = "session_duration_repair_and_validation"
@@ -203,21 +209,31 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
                 "حرکت آغازین انتخاب‌شده برای جلسه با الگوهای اصلی یا تمرینات اولویت‌دار بعدی "
                 "تداخل ترتیبی و خستگی ساختاری ایجاد کرده و قوانین ترتیب‌بندی حرکات را نقض می‌کند."
             )
-            engine_repair_hint_fa = "بررسی رتبه‌بندی حرکات آغازین در session_builder.py و اصلاح ترتیب انتخاب حرکات کامپاند."
+            engine_repair_hint_fa = (
+                "بررسی رتبه‌بندی حرکات آغازین در session_builder.py "
+                "و اصلاح ترتیب انتخاب حرکات کامپاند."
+            )
             rule_file = "app/workouts/program_engine/session_builder.py"
             rule_func = "order_session_exercises()"
             failing_phase = "session_exercise_sequencing"
         elif any("FULL_BODY_COVERAGE_MISSING" in str(r) for r in collected_reasons):
-            missing_cause = next(r for r in collected_reasons if "FULL_BODY_COVERAGE_MISSING" in str(r))
+            missing_cause = next(
+                r for r in collected_reasons if "FULL_BODY_COVERAGE_MISSING" in str(r)
+            )
             root_cause = missing_cause
             muscle_name = missing_cause.split(":")[-1] if ":" in missing_cause else "نامشخص"
             actual_val = f"عدم پوشش عضله {FA_TRANSLATIONS.get(muscle_name, muscle_name)}"
             limit_val = "پوشش تمام گروه‌های عضلانی اصلی فول‌بادی"
             exact_description_fa = (
                 f"در ساختار فول‌بادی، به دلیل محدودیت تجهیزات یا آسیب‌های تعیین‌شده، "
-                f"امکان انتخاب هیچ تمرین ایمنی برای عضله '{FA_TRANSLATIONS.get(muscle_name, muscle_name)}' وجود نداشت."
+                f"امکان انتخاب هیچ تمرین ایمنی "
+                f"برای عضله '{FA_TRANSLATIONS.get(muscle_name, muscle_name)}' "
+                "وجود نداشت."
             )
-            engine_repair_hint_fa = "تعریف حرکات جایگزین بدون نیاز به تجهیزات برای این عضله یا مجاز کردن جایگزینی عضله همکار در شرایط اضطرار."
+            engine_repair_hint_fa = (
+                "تعریف حرکات جایگزین بدون نیاز به تجهیزات برای این عضله "
+                "یا مجاز کردن جایگزینی عضله همکار در شرایط اضطرار."
+            )
             rule_file = "app/workouts/program_engine/rulesets/resistance_training_v1.py"
             rule_func = "verify_full_body_coverage()"
             failing_phase = "full_body_pattern_validation"
@@ -226,17 +242,29 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             cap = session_hard_volume_cap(request.training_age_months)
             actual_val = f"> {cap} ست در هر عضله/جلسه"
             limit_val = f"حداکثر {cap} ست مستقیم"
-            exact_description_fa = f"حجم ست‌های مستقیم برای یک عضله از سقف مجاز سابقه تمرینی کاربر ({cap} ست) تجاوز کرد."
-            engine_repair_hint_fa = "تنظیم سقف ست‌های کاندیداها یا توزیع بهتر ست‌ها بین جلسات مختلف هفته."
+            exact_description_fa = (
+                f"حجم ست‌های مستقیم برای یک عضله از سقف مجاز سابقه تمرینی کاربر ({cap} ست) "
+                "تجاوز کرد."
+            )
+            engine_repair_hint_fa = (
+                "تنظیم سقف ست‌های کاندیداها یا توزیع بهتر ست‌ها بین جلسات مختلف هفته."
+            )
             rule_file = "app/workouts/program_engine/validation.py"
             rule_func = "validate_program()"
             failing_phase = "session_volume_validation"
-        elif "NO_SAFE_EXERCISE_FOR_PATTERN" in collected_reasons or any("NO_SAFE_EXERCISE" in str(r) for r in collected_reasons):
+        elif "NO_SAFE_EXERCISE_FOR_PATTERN" in collected_reasons or any(
+            "NO_SAFE_EXERCISE" in str(r) for r in collected_reasons
+        ):
             root_cause = "NO_SAFE_EXERCISE_FOR_PATTERN"
             actual_val = "عدم وجود حرکت مجاز"
             limit_val = "حداقل ۱ حرکت ایمن"
-            exact_description_fa = "تلاقی آسیب‌های بدنی و تجهیزات باعث شد هیچ حرکت استانداردی برای الگوی حرکتی جلسه باقی نماند."
-            engine_repair_hint_fa = "توسعه کاتالوگ حرکات با وسایل سبک یا اصلاح برچسب‌های احتیاط در دیتابیس."
+            exact_description_fa = (
+                "تلاقی آسیب‌های بدنی و تجهیزات باعث شد هیچ حرکت استانداردی "
+                "برای الگوی حرکتی جلسه باقی نماند."
+            )
+            engine_repair_hint_fa = (
+                "توسعه کاتالوگ حرکات با وسایل سبک یا اصلاح برچسب‌های احتیاط در دیتابیس."
+            )
             rule_file = "app/workouts/program_engine/session_builder.py"
             rule_func = "build_sessions()"
             failing_phase = "session_construction"
@@ -244,24 +272,44 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             root_cause = "SESSION_EXERCISE_COUNT_OUT_OF_RANGE"
             ex_policy = get_session_exercise_count_policy(request.session_duration_minutes)
             actual_val = "خارج از بازه استاندارد حرکات جلسه"
-            limit_val = f"{ex_policy.minimum_main_exercises} الی {ex_policy.maximum_main_exercises} حرکت اصلی در هر جلسه"
+            limit_val = (
+                f"{ex_policy.minimum_main_exercises} الی {ex_policy.maximum_main_exercises} "
+                "حرکت اصلی در هر جلسه"
+            )
             exact_description_fa = (
                 f"تعداد حرکات اصلی تجویزشده در جلسه خارج از بازه مجاز تعیین‌شده برای مدت زمان "
-                f"{request.session_duration_minutes} دقیقه‌ای است (حداقل {ex_policy.minimum_main_exercises} و حداکثر {ex_policy.maximum_main_exercises} حرکت)."
+                f"{request.session_duration_minutes} "
+                f"دقیقه‌ای است (حداقل {ex_policy.minimum_main_exercises} "
+                f"و حداکثر {ex_policy.maximum_main_exercises} حرکت)."
             )
-            engine_repair_hint_fa = "بررسی پالیسی get_session_exercise_count_policy یا تنظیم منطق افزودن/حذف حرکات کمکی در session_duration.py."
+            engine_repair_hint_fa = (
+                "بررسی پالیسی get_session_exercise_count_policy "
+                "یا تنظیم منطق افزودن/حذف حرکات کمکی در session_duration.py."
+            )
             rule_file = "app/workouts/program_engine/duration_policy.py"
             rule_func = "get_session_exercise_count_policy()"
             failing_phase = "session_exercise_count_validation"
-        elif "REQUIRED_SLOT_HARD_IMPOSSIBILITY" in collected_reasons or "SESSION_CONSTRUCTION_FAILED_REQUIRED_SLOT" in collected_reasons:
-            root_cause = "REQUIRED_SLOT_HARD_IMPOSSIBILITY" if "REQUIRED_SLOT_HARD_IMPOSSIBILITY" in collected_reasons else "SESSION_CONSTRUCTION_FAILED_REQUIRED_SLOT"
+        elif (
+            "REQUIRED_SLOT_HARD_IMPOSSIBILITY" in collected_reasons
+            or "SESSION_CONSTRUCTION_FAILED_REQUIRED_SLOT" in collected_reasons
+        ):
+            root_cause = (
+                "REQUIRED_SLOT_HARD_IMPOSSIBILITY"
+                if "REQUIRED_SLOT_HARD_IMPOSSIBILITY" in collected_reasons
+                else "SESSION_CONSTRUCTION_FAILED_REQUIRED_SLOT"
+            )
             actual_val = "۰ حرکت منطبق با اسلات اجباری"
             limit_val = "حداقل ۱ حرکت ایمن و منطبق با تجهیزات"
             exact_description_fa = (
                 "تمپلیت تمرینی جلسه دارای اسلات الزامی برای یک الگوی حرکتی خاص است، "
-                "اما به دلیل تلاقی برچسب‌های آسیب یا تجهیزات محدود، هیچ تمرین مجازی در کاتالوگ برای پر کردن این اسلات وجود ندارد."
+                "اما به دلیل تلاقی برچسب‌های آسیب یا تجهیزات محدود، هیچ تمرین مجازی در کاتالوگ "
+                "برای پر کردن این اسلات وجود ندارد."
             )
-            engine_repair_hint_fa = "انعطاف‌پذیر کردن اسلات‌های اجباری در session_builder.py هنگام تجهیزات خانگی/آسیب‌دیدگی یا گسترش کاتالوگ حرکات جایگزین."
+            engine_repair_hint_fa = (
+                "انعطاف‌پذیر کردن اسلات‌های اجباری در session_builder.py "
+                "هنگام تجهیزات خانگی/آسیب‌دیدگی "
+                "یا گسترش کاتالوگ حرکات جایگزین."
+            )
             rule_file = "app/workouts/program_engine/session_builder.py"
             rule_func = "build_sessions()"
             failing_phase = "required_slot_resolution"
@@ -269,29 +317,50 @@ def analyze_program_engine_failure(result: Any, request: ProgramGenerationReques
             root_cause = "REQUESTED_TRAINING_DAYS_UNSATISFIED"
             actual_val = f"اسپلیت {request.available_training_days} روزه"
             limit_val = f"{request.available_training_days} روز در هفته"
-            exact_description_fa = f"موتور الگوی تقسیم معتبری برای چیدمان {request.available_training_days} روز تمرین در هفته با این شرایط نیافت."
-            engine_repair_hint_fa = "افزودن تمپلیت‌ها یا الگوهای اسپلیت جدید برای این تعداد روز در split_selector.py."
+            exact_description_fa = (
+                f"موتور الگوی تقسیم معتبری برای چیدمان {request.available_training_days} "
+                "روز تمرین در هفته با این شرایط نیافت."
+            )
+            engine_repair_hint_fa = (
+                "افزودن تمپلیت‌ها یا الگوهای اسپلیت جدید برای این تعداد روز در split_selector.py."
+            )
             rule_file = "app/workouts/program_engine/split_selector.py"
             rule_func = "rank_split_candidates()"
             failing_phase = "split_selection"
         else:
             non_generic = [
-                r for r in collected_reasons
-                if r not in ("PROGRAM_CONSTRUCTION_ALTERNATIVES_EXHAUSTED", "EXACT_DAY_SPLIT_ALTERNATIVES_EXHAUSTED", "UNSATISFIED_CONSTRAINT")
+                r
+                for r in collected_reasons
+                if r
+                not in (
+                    "PROGRAM_CONSTRUCTION_ALTERNATIVES_EXHAUSTED",
+                    "EXACT_DAY_SPLIT_ALTERNATIVES_EXHAUSTED",
+                    "UNSATISFIED_CONSTRAINT",
+                )
             ]
             if non_generic:
                 root_cause = non_generic[0]
                 actual_val = root_cause
                 limit_val = "ضابطه طراحی برنامه"
-                exact_description_fa = f"موتور در ارزیابی نهایی برنامه را به دلیل قانون '{root_cause}' رد کرد."
-                engine_repair_hint_fa = f"بررسی متد اعتبارسنجی مرتبط با {root_cause} در validation.py."
+                exact_description_fa = (
+                    f"موتور در ارزیابی نهایی برنامه را به دلیل قانون '{root_cause}' رد کرد."
+                )
+                engine_repair_hint_fa = (
+                    f"بررسی متد اعتبارسنجی مرتبط با {root_cause} در validation.py."
+                )
                 rule_file = "app/workouts/program_engine/validation.py"
                 rule_func = "validate_program()"
                 failing_phase = "validation_phase"
 
         for r in collected_reasons:
-            if r != root_cause and r not in secondary_causes and r not in (
-                "PROGRAM_CONSTRUCTION_ALTERNATIVES_EXHAUSTED", "EXACT_DAY_SPLIT_ALTERNATIVES_EXHAUSTED"
+            if (
+                r != root_cause
+                and r not in secondary_causes
+                and r
+                not in (
+                    "PROGRAM_CONSTRUCTION_ALTERNATIVES_EXHAUSTED",
+                    "EXACT_DAY_SPLIT_ALTERNATIVES_EXHAUSTED",
+                )
             ):
                 secondary_causes.append(r)
 
@@ -332,7 +401,9 @@ def analyze_bodyweight_template_failure(error: BodyweightTemplateBuildError) -> 
         hint = "بررسی علت تداخل آسیب یا ارائه تمپلیت سازگار بدون آسیب برای تمرینات خانگی."
         failing_phase = "bodyweight_exercise_eligibility"
     elif code == "PROGRAM_REJECTED_SAFETY_STATUS":
-        exact_description_fa = f"تمپلیت ثابت '{template_slug}' به دلیل تشخیص ریسک پزشکی کاربر متوقف شد."
+        exact_description_fa = (
+            f"تمپلیت ثابت '{template_slug}' به دلیل تشخیص ریسک پزشکی کاربر متوقف شد."
+        )
         hint = "بررسی غربالگری پزشکی و ارجاع کاربر به پزشک متخصص."
         failing_phase = "safety_screening"
     else:
@@ -366,35 +437,53 @@ def format_program_days(
         for it in day.exercises:
             ex_db = exercise_map.get(it.exercise_id)
             if ex_db is not None:
-                name_fa = getattr(ex_db, "name_fa", None) or (ex_db.get("name_fa") if isinstance(ex_db, dict) else None) or it.exercise_name
-                name_en = getattr(ex_db, "name_en", None) or (ex_db.get("name_en") if isinstance(ex_db, dict) else None) or it.exercise_name
+                name_fa = (
+                    getattr(ex_db, "name_fa", None)
+                    or (ex_db.get("name_fa") if isinstance(ex_db, dict) else None)
+                    or it.exercise_name
+                )
+                name_en = (
+                    getattr(ex_db, "name_en", None)
+                    or (ex_db.get("name_en") if isinstance(ex_db, dict) else None)
+                    or it.exercise_name
+                )
             else:
                 name_fa = it.exercise_name
                 name_en = it.exercise_name
-            ex_list.append({
-                "order": it.order,
-                "name_fa": name_fa,
-                "name_en": name_en,
-                "sets": it.sets,
-                "prescription_mode": it.prescription_mode.value if hasattr(it.prescription_mode, "value") else str(it.prescription_mode),
-                "rep_min": it.rep_min,
-                "rep_max": it.rep_max,
-                "duration_min_seconds": it.duration_min_seconds,
-                "duration_max_seconds": it.duration_max_seconds,
-                "rest_seconds": it.rest_seconds,
-                "rir": it.target_rir,
-                "primary_muscle": it.primary_muscle.value if it.primary_muscle else "-",
-                "primary_muscle_fa": FA_TRANSLATIONS.get(it.primary_muscle.value, it.primary_muscle.value) if it.primary_muscle else "-",
-                "estimated_minutes": it.estimated_minutes,
-            })
-        days_data.append({
-            "day_index": day.day_index,
-            "title": day.title,
-            "focus": day.focus,
-            "estimated_duration_minutes": day.estimated_duration_minutes,
-            "main_training_minutes": main_mins,
-            "exercises": ex_list,
-        })
+            ex_list.append(
+                {
+                    "order": it.order,
+                    "name_fa": name_fa,
+                    "name_en": name_en,
+                    "sets": it.sets,
+                    "prescription_mode": it.prescription_mode.value
+                    if hasattr(it.prescription_mode, "value")
+                    else str(it.prescription_mode),
+                    "rep_min": it.rep_min,
+                    "rep_max": it.rep_max,
+                    "duration_min_seconds": it.duration_min_seconds,
+                    "duration_max_seconds": it.duration_max_seconds,
+                    "rest_seconds": it.rest_seconds,
+                    "rir": it.target_rir,
+                    "primary_muscle": it.primary_muscle.value if it.primary_muscle else "-",
+                    "primary_muscle_fa": FA_TRANSLATIONS.get(
+                        it.primary_muscle.value, it.primary_muscle.value
+                    )
+                    if it.primary_muscle
+                    else "-",
+                    "estimated_minutes": it.estimated_minutes,
+                }
+            )
+        days_data.append(
+            {
+                "day_index": day.day_index,
+                "title": day.title,
+                "focus": day.focus,
+                "estimated_duration_minutes": day.estimated_duration_minutes,
+                "main_training_minutes": main_mins,
+                "exercises": ex_list,
+            }
+        )
     return days_data
 
 
@@ -439,8 +528,14 @@ def evaluate_single_profile(
                 "actual_val": safety_assessment.status.value,
                 "limit_val": "CLEAR / CLEAR_WITH_MODIFICATIONS",
                 "failing_phase": "safety_screening",
-                "exact_description_fa": f"ارجاع پزشکی به دلیل وضعیت ریسک پزشکی ({safety_assessment.status.value}) و رد پیش از صدور برنامه طبق قرارداد ایمنی فیتیشن.",
-                "engine_repair_hint_fa": "این حالت رفتار عمدی و مورد انتظار سیستم ایمنی است و نباید نقص موتور قلمداد شود.",
+                "exact_description_fa": (
+                    f"ارجاع پزشکی به دلیل وضعیت ریسک پزشکی ({safety_assessment.status.value}) "
+                    "و رد پیش از صدور برنامه طبق قرارداد ایمنی فیتیشن."
+                ),
+                "engine_repair_hint_fa": (
+                    "این حالت رفتار عمدی و مورد انتظار سیستم ایمنی است "
+                    "و نباید نقص موتور قلمداد شود."
+                ),
             },
             "program_days": [],
             "warnings": [],
@@ -475,7 +570,8 @@ def evaluate_single_profile(
                 "exercise_count_per_day": [],
                 "estimated_session_duration": [],
                 "failure_info": {
-                    "final_error_code": bw_decision.error_code or BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED,
+                    "final_error_code": bw_decision.error_code
+                    or BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED,
                     "all_errors": [bw_decision.error_code or BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED],
                     "root_cause": "BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED",
                     "secondary_causes": [],
@@ -484,7 +580,10 @@ def evaluate_single_profile(
                     "actual_val": f"سطح سابقه {spec.experience_level.value}",
                     "limit_val": "تنها سطوح ماه اول و مبتدی برای تمرین فقط با وزن بدن",
                     "failing_phase": "bodyweight_route_screening",
-                    "exact_description_fa": "تمرین با وزن بدن در منزل برای سطوح متوسط و پیشرفته در قرارداد محصول فیتیشن پشتیبانی نمی‌شود.",
+                    "exact_description_fa": (
+                        "تمرین با وزن بدن در منزل برای سطوح متوسط و پیشرفته "
+                        "در قرارداد محصول فیتیشن پشتیبانی نمی‌شود."
+                    ),
                     "engine_repair_hint_fa": "این رد عمدی و طبق قرارداد محصول است.",
                 },
                 "program_days": [],
@@ -500,7 +599,8 @@ def evaluate_single_profile(
                 "unsupported_subtype": "BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED",
                 "generation_path": "compatibility_rejection",
                 "template_slug": None,
-                "final_error_code": bw_decision.error_code or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED,
+                "final_error_code": bw_decision.error_code
+                or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED,
                 "root_cause": "BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED",
                 "secondary_causes": [],
                 "safety_status": safety_assessment.status.value,
@@ -509,8 +609,11 @@ def evaluate_single_profile(
                 "exercise_count_per_day": [],
                 "estimated_session_duration": [],
                 "failure_info": {
-                    "final_error_code": bw_decision.error_code or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED,
-                    "all_errors": [bw_decision.error_code or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED],
+                    "final_error_code": bw_decision.error_code
+                    or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED,
+                    "all_errors": [
+                        bw_decision.error_code or BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED
+                    ],
                     "root_cause": "BODYWEIGHT_TEMPLATE_DAYS_NOT_SUPPORTED",
                     "secondary_causes": [],
                     "rule_file": "app/workouts/bodyweight_routing.py",
@@ -518,7 +621,11 @@ def evaluate_single_profile(
                     "actual_val": f"{spec.training_days_per_week} روز در هفته",
                     "limit_val": "۲ الی ۴ روز برای تمپلیت‌های ثابت وزن بدن",
                     "failing_phase": "bodyweight_route_screening",
-                    "exact_description_fa": f"تعداد روزهای درخواستی ({spec.training_days_per_week} روز) برای تمرین وزن بدن خارج از تمپلیت‌های ۲، ۳ و ۴ روزه است.",
+                    "exact_description_fa": (
+                        f"تعداد روزهای درخواستی ({spec.training_days_per_week} روز) "
+                        "برای تمرین وزن بدن "
+                        "خارج از تمپلیت‌های ۲، ۳ و ۴ روزه است."
+                    ),
                     "engine_repair_hint_fa": "این رد عمدی و طبق قرارداد محصول است.",
                 },
                 "program_days": [],
@@ -554,7 +661,9 @@ def evaluate_single_profile(
                     "actual_val": f"{spec.experience_level.value}:{spec.training_days_per_week}d",
                     "limit_val": "تمپلیت معتبر",
                     "failing_phase": "template_lookup",
-                    "exact_description_fa": "تمپلیت ثابت ثبت‌شده‌ای برای این ترکیب روز و سطح سابقه یافت نشد.",
+                    "exact_description_fa": (
+                        "تمپلیت ثابت ثبت‌شده‌ای برای این ترکیب روز و سطح سابقه یافت نشد."
+                    ),
                     "engine_repair_hint_fa": "ثبت تمپلیت ثابت مناسب در کاتالوگ.",
                 },
                 "program_days": [],
@@ -625,6 +734,8 @@ def evaluate_single_profile(
             spec.training_days_per_week,
         )
     except UnsupportedResistanceTrainingCombinationError as err:
+        level = spec.experience_level.value
+        level_fa = FA_TRANSLATIONS.get(level, level)
         return {
             "profile_id": spec.profile_id,
             "seed": spec.seed,
@@ -648,10 +759,15 @@ def evaluate_single_profile(
                 "secondary_causes": [],
                 "rule_file": "app/profile/training_compatibility.py",
                 "rule_func": "require_supported_resistance_training_days()",
-                "actual_val": f"{spec.experience_level.value} با {spec.training_days_per_week} روز در هفته",
+                "actual_val": (
+                    f"{spec.experience_level.value} با {spec.training_days_per_week} روز در هفته"
+                ),
                 "limit_val": "تطابق با ماتریس مجاز تمرین مقاومتی فیتیشن",
                 "failing_phase": "input_compatibility_validation",
-                "exact_description_fa": f"سطح سابقه '{FA_TRANSLATIONS.get(spec.experience_level.value, spec.experience_level.value)}' با {spec.training_days_per_week} روز در هفته طبق ماتریس مجاز فیتیشن ناسازگار است.",
+                "exact_description_fa": (
+                    f"سطح سابقه '{level_fa}' با {spec.training_days_per_week} روز در هفته "
+                    "طبق ماتریس مجاز فیتیشن ناسازگار است."
+                ),
                 "engine_repair_hint_fa": "این رد عمدی و طبق قرارداد محصول است.",
             },
             "program_days": [],

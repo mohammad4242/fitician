@@ -131,12 +131,15 @@ def test_registration_reassigns_token_between_users_without_exposing_it(
     previous_device = db.get(NotificationDevice, response_a.json()["id"])
     assert current_device is not None and token.device_id == current_device.id
     assert previous_device is not None
-    assert db.scalars(
-        select(NotificationDeviceToken.id).where(
-            NotificationDeviceToken.device_id == previous_device.id,
-            NotificationDeviceToken.invalid_at.is_(None),
-        )
-    ).all() == []
+    assert (
+        db.scalars(
+            select(NotificationDeviceToken.id).where(
+                NotificationDeviceToken.device_id == previous_device.id,
+                NotificationDeviceToken.invalid_at.is_(None),
+            )
+        ).all()
+        == []
+    )
     assert db.scalars(
         select(NotificationDeviceToken.id).where(
             NotificationDeviceToken.device_id == current_device.id,
@@ -194,9 +197,12 @@ def test_notification_devices_are_user_scoped_and_delete_cascades_tokens(
     )
     assert deleted.status_code == 204
     assert db.get(NotificationDevice, device_uuid) is None
-    assert db.scalar(
-        select(NotificationDeviceToken).where(NotificationDeviceToken.device_id == device_uuid)
-    ) is None
+    assert (
+        db.scalar(
+            select(NotificationDeviceToken).where(NotificationDeviceToken.device_id == device_uuid)
+        )
+        is None
+    )
 
 
 def test_notification_preferences_are_user_scoped_and_default_to_enabled(

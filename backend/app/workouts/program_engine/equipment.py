@@ -4,9 +4,7 @@ from app.exercises.enums import Equipment, MovementPattern
 from app.profile.enums import HomeTrainingSetup, TrainingLocation
 
 HOME_TRAINING_SETUP_EQUIPMENT: dict[HomeTrainingSetup, frozenset[Equipment]] = {
-    HomeTrainingSetup.BODYWEIGHT_ONLY: frozenset(
-        {Equipment.BODYWEIGHT, Equipment.PULL_UP_BAR}
-    ),
+    HomeTrainingSetup.BODYWEIGHT_ONLY: frozenset({Equipment.BODYWEIGHT, Equipment.PULL_UP_BAR}),
     HomeTrainingSetup.DUMBBELLS_AVAILABLE: frozenset(
         {Equipment.BODYWEIGHT, Equipment.PULL_UP_BAR, Equipment.DUMBBELL}
     ),

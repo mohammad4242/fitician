@@ -320,9 +320,7 @@ def test_google_provider_rejects_malformed_tokens_through_google_verifier(
         raise ValueError("malformed token")
 
     monkeypatch.setattr("google.oauth2.id_token.verify_oauth2_token", fake_verify)
-    provider = providers.GoogleIdTokenProvider(
-        Settings(google_client_id="web-client-for-tests")
-    )
+    provider = providers.GoogleIdTokenProvider(Settings(google_client_id="web-client-for-tests"))
 
     with pytest.raises(ValueError, match="malformed token"):
         provider.verify("malformed-token")

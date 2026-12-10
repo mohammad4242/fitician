@@ -33,12 +33,6 @@ def test_openapi_keeps_mobile_account_and_specialist_boundaries_explicit() -> No
 
     assert paths["/api/v1/account-deletion"]["get"]["security"] == [{"HTTPBearer": []}]
     assert paths["/api/v1/account-deletion"]["post"]["security"] == [{"HTTPBearer": []}]
-    assert paths["/api/v1/account-deletion/cancel"]["post"]["security"] == [
-        {"HTTPBearer": []}
-    ]
-    assert paths["/api/v1/coach/workout-reviews/access"]["get"]["security"] == [
-        {"HTTPBearer": []}
-    ]
-    assert paths["/api/v1/nutrition/physician/access"]["get"]["security"] == [
-        {"HTTPBearer": []}
-    ]
+    assert paths["/api/v1/account-deletion/cancel"]["post"]["security"] == [{"HTTPBearer": []}]
+    assert paths["/api/v1/coach/workout-reviews/access"]["get"]["security"] == [{"HTTPBearer": []}]
+    assert paths["/api/v1/nutrition/physician/access"]["get"]["security"] == [{"HTTPBearer": []}]

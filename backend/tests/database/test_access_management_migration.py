@@ -14,10 +14,7 @@ from app.entitlements.service import grant_package
 
 
 def _load_migration():
-    path = (
-        Path(__file__).parents[2]
-        / "alembic/versions/20260913_145_create_access_management.py"
-    )
+    path = Path(__file__).parents[2] / "alembic/versions/20260913_145_create_access_management.py"
     spec = spec_from_file_location("access_management_migration", path)
     assert spec is not None and spec.loader is not None
     migration = module_from_spec(spec)
@@ -39,8 +36,7 @@ def _load_semantic_migration():
 
 def _load_generalization_migration():
     path = (
-        Path(__file__).parents[2]
-        / "alembic/versions/20260920_160_generalize_signup_campaigns.py"
+        Path(__file__).parents[2] / "alembic/versions/20260920_160_generalize_signup_campaigns.py"
     )
     spec = spec_from_file_location("signup_campaign_generalization_migration", path)
     assert spec is not None and spec.loader is not None
@@ -58,9 +54,7 @@ def test_access_management_migration_has_expected_revision_and_tables(db: Sessio
         "access_campaign_redemptions",
         "admin_audit_events",
     }.issubset(inspect(db.get_bind()).get_table_names())
-    campaign = db.scalar(
-        select(AccessCampaign).where(AccessCampaign.code == "launch_trial_v1")
-    )
+    campaign = db.scalar(select(AccessCampaign).where(AccessCampaign.code == "launch_trial_v1"))
     assert campaign is not None
     assert campaign.package_code.value == "launch_trial"
     assert campaign.duration_days == 30
@@ -68,8 +62,7 @@ def test_access_management_migration_has_expected_revision_and_tables(db: Sessio
     assert campaign.kind is AccessCampaignKind.SIGNUP_BONUS
     assert campaign.is_active is False
     check_names = {
-        check["name"]
-        for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
+        check["name"] for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
     }
     assert {
         "ck_access_campaigns_kind_values",
@@ -107,8 +100,7 @@ def test_campaign_semantic_migration_round_trips_constraints(db: Session) -> Non
     migration.op = Operations(MigrationContext.configure(db.connection()))
     migration.downgrade()
     check_names = {
-        check["name"]
-        for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
+        check["name"] for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
     }
     assert "ck_access_campaigns_signup_trial_package" not in check_names
     assert "ck_access_campaigns_manual_promotion_package" not in check_names
@@ -116,8 +108,7 @@ def test_campaign_semantic_migration_round_trips_constraints(db: Session) -> Non
     migration.op = Operations(MigrationContext.configure(db.connection()))
     migration.upgrade()
     check_names = {
-        check["name"]
-        for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
+        check["name"] for check in inspect(db.get_bind()).get_check_constraints("access_campaigns")
     }
     assert {
         "ck_access_campaigns_signup_trial_package",
@@ -184,20 +175,23 @@ def test_generalization_migration_preserves_history_and_round_trips_generic_camp
     migration.op = Operations(MigrationContext.configure(db.connection()))
     migration.downgrade()
     legacy_state = db.execute(
-        text(
-            "SELECT kind, is_active FROM access_campaigns "
-            "WHERE code = 'migration-generic-bonus'"
-        )
+        text("SELECT kind, is_active FROM access_campaigns WHERE code = 'migration-generic-bonus'")
     ).one()
     assert legacy_state == ("manual_promotion", False)
-    assert db.scalar(
-        text("SELECT count(*) FROM access_campaign_redemptions WHERE campaign_id = :id"),
-        {"id": campaign.id},
-    ) == 1
-    assert db.scalar(
-        text("SELECT count(*) FROM user_access_grants WHERE id = :id"),
-        {"id": grant.id},
-    ) == 1
+    assert (
+        db.scalar(
+            text("SELECT count(*) FROM access_campaign_redemptions WHERE campaign_id = :id"),
+            {"id": campaign.id},
+        )
+        == 1
+    )
+    assert (
+        db.scalar(
+            text("SELECT count(*) FROM user_access_grants WHERE id = :id"),
+            {"id": grant.id},
+        )
+        == 1
+    )
 
     migration.op = Operations(MigrationContext.configure(db.connection()))
     migration.upgrade()

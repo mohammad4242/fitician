@@ -261,9 +261,7 @@ def test_priority_program_reports_measurable_emphasis_and_frequency_for_each_pri
     )
     assert all(policy.within_preferred_range(duration) for duration in workout_durations)
     if any(policy.below_preferred_minimum(duration) for duration in workout_durations):
-        assert "SESSION_DURATION_UNDER_TARGET" in (
-            priority.program.validation_report.warnings
-        )
+        assert "SESSION_DURATION_UNDER_TARGET" in (priority.program.validation_report.warnings)
     assert all(
         item.sets <= RULESET.max_working_sets_per_exercise_absolute
         for day in priority.program.weekly_schedule

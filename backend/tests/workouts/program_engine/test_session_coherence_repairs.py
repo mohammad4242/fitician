@@ -86,9 +86,10 @@ def test_template_chest_triceps_redundancy_replacement_never_adds_shoulder() -> 
     )
     day = build.drafts[0]
     assert set(day.template_target_muscles) == {MuscleGroup.CHEST, MuscleGroup.TRICEPS}
-    assert {
-        item.primary_muscle for item in day.exercises if item.primary_muscle is not None
-    } <= {MuscleGroup.CHEST, MuscleGroup.TRICEPS}
+    assert {item.primary_muscle for item in day.exercises if item.primary_muscle is not None} <= {
+        MuscleGroup.CHEST,
+        MuscleGroup.TRICEPS,
+    }
 
 
 def test_validation_rejects_template_back_biceps_direct_shoulder_work() -> None:
@@ -97,7 +98,10 @@ def test_validation_rejects_template_back_biceps_direct_shoulder_work() -> None:
         (
             _programmed("Row", MuscleGroup.BACK, MovementPattern.HORIZONTAL_PULL),
             _programmed(
-                "Curl", MuscleGroup.BICEPS, MovementPattern.ELBOW_FLEXION, order=2,
+                "Curl",
+                MuscleGroup.BICEPS,
+                MovementPattern.ELBOW_FLEXION,
+                order=2,
                 exercise_type=ExerciseType.ISOLATION,
             ),
             _programmed("Press", MuscleGroup.SHOULDERS, MovementPattern.VERTICAL_PUSH, order=3),
@@ -105,9 +109,9 @@ def test_validation_rejects_template_back_biceps_direct_shoulder_work() -> None:
         template_target_muscles=(MuscleGroup.BACK, MuscleGroup.BICEPS),
         template_structure_focus="back_biceps",
     )
-    finalized = finalize_session_structure(
-        (day,), normalize_request(request(), RULESET), RULESET
-    )[0]
+    finalized = finalize_session_structure((day,), normalize_request(request(), RULESET), RULESET)[
+        0
+    ]
     baseline = generate_program(
         request(available_training_days=1),
         full_catalog(),
@@ -151,8 +155,11 @@ def test_duration_underfill_adds_only_allowed_direct_muscles_and_prefers_primary
     source = normalize_request(request(session_duration_minutes=45), RULESET)
     chest = _programmed("Bench", MuscleGroup.CHEST, MovementPattern.HORIZONTAL_PUSH)
     triceps = _programmed(
-        "Extension", MuscleGroup.TRICEPS, MovementPattern.ELBOW_EXTENSION,
-        exercise_type=ExerciseType.ISOLATION, order=2,
+        "Extension",
+        MuscleGroup.TRICEPS,
+        MovementPattern.ELBOW_EXTENSION,
+        exercise_type=ExerciseType.ISOLATION,
+        order=2,
     )
     day = _day("chest_triceps", (chest, triceps))
     candidates = (
@@ -163,27 +170,26 @@ def test_duration_underfill_adds_only_allowed_direct_muscles_and_prefers_primary
     direct = {item.primary_muscle for item in result.days[0].exercises if item.primary_muscle}
     assert direct <= {MuscleGroup.CHEST, MuscleGroup.TRICEPS}
     assert sum(
-        item.sets
-        for item in result.days[0].exercises
-        if item.primary_muscle is MuscleGroup.CHEST
+        item.sets for item in result.days[0].exercises if item.primary_muscle is MuscleGroup.CHEST
     ) >= sum(item.sets for item in (chest,))
 
 
 def test_lower_duration_hierarchy_places_major_muscles_before_calves() -> None:
     calves = _programmed(
-        "Calf Raise", MuscleGroup.CALVES, MovementPattern.CALF_RAISE,
+        "Calf Raise",
+        MuscleGroup.CALVES,
+        MovementPattern.CALF_RAISE,
         exercise_type=ExerciseType.ISOLATION,
     )
     quads = _programmed("Squat", MuscleGroup.QUADRICEPS, MovementPattern.SQUAT, order=2)
     hamstrings = _programmed("Hinge", MuscleGroup.HAMSTRINGS, MovementPattern.HIP_HINGE, order=3)
     finalized = finalize_session_structure(
         (_day("lower", (calves, quads, hamstrings)),),
-        normalize_request(request(), RULESET), RULESET
+        normalize_request(request(), RULESET),
+        RULESET,
     )[0]
     calf_index = next(
-        i
-        for i, item in enumerate(finalized.exercises)
-        if item.primary_muscle is MuscleGroup.CALVES
+        i for i, item in enumerate(finalized.exercises) if item.primary_muscle is MuscleGroup.CALVES
     )
     assert all(
         i < calf_index
@@ -214,7 +220,8 @@ def test_volume_repair_deepens_existing_intended_day_before_second_exposure(monk
     )
     assert result.program is not None, result.errors
     chest_days = [
-        day for day in result.program.weekly_schedule
+        day
+        for day in result.program.weekly_schedule
         if any(item.primary_muscle is MuscleGroup.CHEST for item in day.exercises)
     ]
     assert len(chest_days) == 1
@@ -250,13 +257,15 @@ def test_shoulder_priority_may_use_shoulder_push_but_never_back_or_leg(monkeypat
 
 def test_bench_secondary_shoulder_recruitment_is_not_an_illegal_direct_group() -> None:
     bench = _programmed(
-        "Bench", MuscleGroup.CHEST, MovementPattern.HORIZONTAL_PUSH,
+        "Bench",
+        MuscleGroup.CHEST,
+        MovementPattern.HORIZONTAL_PUSH,
         secondary=(MuscleGroup.SHOULDERS, MuscleGroup.TRICEPS),
     )
     day = _day("chest_triceps", (bench,))
-    finalized = finalize_session_structure(
-        (day,), normalize_request(request(), RULESET), RULESET
-    )[0]
+    finalized = finalize_session_structure((day,), normalize_request(request(), RULESET), RULESET)[
+        0
+    ]
     baseline = generate_program(
         request(available_training_days=1),
         full_catalog(),

@@ -581,9 +581,7 @@ def test_meal_allergy_blocks_only_the_exact_meal_not_its_ingredients() -> None:
     )
 
     eligible = _eligible_templates(
-        _input(
-            preference_snapshot=PreferenceSnapshot(hard_excluded_meal_ids=("allergic-meal",))
-        ),
+        _input(preference_snapshot=PreferenceSnapshot(hard_excluded_meal_ids=("allergic-meal",))),
         (food,),
         templates,
     )

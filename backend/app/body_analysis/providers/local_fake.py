@@ -25,8 +25,7 @@ _MAX_DELAY_MILLISECONDS = 600_000
 def local_fake_provider_allowed(settings: Settings) -> bool:
     """Allow deterministic provider execution only in explicitly local/test modes."""
     return (
-        settings.app_env in {"local", "test"}
-        and settings.body_analysis_local_fake_provider_enabled
+        settings.app_env in {"local", "test"} and settings.body_analysis_local_fake_provider_enabled
     )
 
 

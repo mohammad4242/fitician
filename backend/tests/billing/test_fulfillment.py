@@ -121,7 +121,9 @@ def test_failed_fake_payment_does_not_create_paid_grant(client, db: Session) -> 
     assert user is not None
     assert (
         db.scalar(
-            select(func.count()).select_from(UserAccessGrant).where(
+            select(func.count())
+            .select_from(UserAccessGrant)
+            .where(
                 UserAccessGrant.user_id == user.id,
                 UserAccessGrant.source == GrantSource.SUBSCRIPTION,
             )

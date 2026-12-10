@@ -125,12 +125,14 @@ def test_priority_day_key_prefers_existing_intended_exposure() -> None:
         ),
     )
 
-    assert policy.day_priority_key(days, MuscleGroup.CHEST, 0)[0] < policy.day_priority_key(
-        days, MuscleGroup.CHEST, 1
-    )[0]
-    assert policy.day_priority_key(days, MuscleGroup.CHEST, 2)[0] > policy.day_priority_key(
-        days, MuscleGroup.CHEST, 1
-    )[0]
+    assert (
+        policy.day_priority_key(days, MuscleGroup.CHEST, 0)[0]
+        < policy.day_priority_key(days, MuscleGroup.CHEST, 1)[0]
+    )
+    assert (
+        policy.day_priority_key(days, MuscleGroup.CHEST, 2)[0]
+        > policy.day_priority_key(days, MuscleGroup.CHEST, 1)[0]
+    )
 
 
 def test_session_coherence_trace_is_compact_and_deterministic() -> None:

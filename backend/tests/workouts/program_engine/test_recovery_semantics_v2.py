@@ -107,9 +107,9 @@ def test_detailed_exposure_keeps_direct_and_secondary_sets_separate() -> None:
 
 
 def test_six_direct_isolation_sets_are_moderate_without_high_fatigue_evidence() -> None:
-    details = classify_muscle_exposure_details(
-        _day(0, _exercise(sets=6)), RULESET
-    )[MuscleGroup.BICEPS]
+    details = classify_muscle_exposure_details(_day(0, _exercise(sets=6)), RULESET)[
+        MuscleGroup.BICEPS
+    ]
 
     assert details.load is ExposureLoad.MODERATE
 
@@ -236,10 +236,10 @@ def test_recovery_repair_moves_optional_isolation_without_changing_topology() ->
 
     assert recovery_spacing_is_valid(repaired, RULESET)
     assert movable.exercise_id not in {item.exercise_id for item in repaired[1].exercises}
-    assert sum(
-        movable.exercise_id in {item.exercise_id for item in day.exercises}
-        for day in repaired
-    ) == 1
+    assert (
+        sum(movable.exercise_id in {item.exercise_id for item in day.exercises} for day in repaired)
+        == 1
+    )
     assert tuple(day.focus for day in repaired) == ("test", "test", "test")
     assert "RECOVERY_OPTIONAL_ISOLATION_REDISTRIBUTED" in reasons
 
@@ -319,10 +319,10 @@ def test_recovery_repair_prefers_dedicated_recipient_over_earlier_grouped_day() 
     assert movable.exercise_id not in {item.exercise_id for item in repaired[1].exercises}
     assert movable.exercise_id not in {item.exercise_id for item in repaired[2].exercises}
     assert movable.exercise_id in {item.exercise_id for item in repaired[3].exercises}
-    assert sum(
-        movable.exercise_id in {item.exercise_id for item in day.exercises}
-        for day in repaired
-    ) == 1
+    assert (
+        sum(movable.exercise_id in {item.exercise_id for item in day.exercises} for day in repaired)
+        == 1
+    )
     assert recovery_spacing_is_valid(repaired, RULESET)
     assert "RECOVERY_OPTIONAL_ISOLATION_REDISTRIBUTED" in reasons
 

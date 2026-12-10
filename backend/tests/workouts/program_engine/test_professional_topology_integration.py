@@ -321,9 +321,7 @@ def test_generate_program_compares_close_successes_by_real_repair_cost(
         training_location=TrainingLocation.HOME,
     )
     generic = _reference("z-generic-upper-lower", (TemplateFocusTag.UPPER_LOWER,))
-    professional = _reference(
-        "a-professional-body-part", (TemplateFocusTag.BODY_PART_ROTATION,)
-    )
+    professional = _reference("a-professional-body-part", (TemplateFocusTag.BODY_PART_ROTATION,))
 
     def repair_events(result):
         assert result.program is not None
@@ -447,10 +445,7 @@ def test_generate_program_falls_back_to_generic_after_professional_construction_
     ]
     assert attempts[0]["slug"] == professional.slug
     assert attempts[0]["status"] == "rejected"
-    assert (
-        attempts[0]["post_construction_feasibility"]["status"]
-        == "provably_infeasible"
-    )
+    assert attempts[0]["post_construction_feasibility"]["status"] == "provably_infeasible"
     assert attempts[1]["slug"] == generic.slug
     assert attempts[1]["status"] == "succeeded"
     assert result.program.aggregate_metrics["reference_template"] == generic.slug

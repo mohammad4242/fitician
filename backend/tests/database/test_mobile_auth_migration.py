@@ -40,8 +40,7 @@ def test_mobile_auth_token_tables_are_migrated(db: Session) -> None:
 
 def test_mobile_auth_migration_downgrades_and_upgrades_cleanly(db: Session) -> None:
     event_path = (
-        Path(__file__).parents[2]
-        / "alembic/versions/20260907_128_add_mobile_auth_events.py"
+        Path(__file__).parents[2] / "alembic/versions/20260907_128_add_mobile_auth_events.py"
     )
     event_spec = spec_from_file_location("mobile_auth_event_migration_for_tokens", event_path)
     assert event_spec is not None and event_spec.loader is not None

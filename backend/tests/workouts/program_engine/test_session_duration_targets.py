@@ -407,9 +407,8 @@ def test_duration_repair_cannot_add_hidden_or_per_session_volume() -> None:
     repaired_chest = tuple(
         item for item in repaired[0].exercises if item.primary_muscle is chest.primary_muscle
     )
-    assert (
-        sum(item.sets for item in repaired_chest)
-        <= session_hard_volume_cap(source.training_age_months)
+    assert sum(item.sets for item in repaired_chest) <= session_hard_volume_cap(
+        source.training_age_months
     )
     assert all(item.counts_toward_volume for item in repaired[0].exercises)
 
@@ -825,8 +824,7 @@ def test_batch2_profile_underfill_is_hard_volume_constrained(
     assert day.exercises
     assert day.estimated_duration_minutes > 0
     assert all(
-        exercise.sets
-        >= contextual_minimum_working_sets(exercise, RULESET.minimum_working_sets)
+        exercise.sets >= contextual_minimum_working_sets(exercise, RULESET.minimum_working_sets)
         for exercise in day.exercises
     )
     assert all(exercise.exercise.content_type.value == "exercise" for exercise in day.exercises)

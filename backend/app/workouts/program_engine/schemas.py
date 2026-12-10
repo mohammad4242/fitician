@@ -405,9 +405,9 @@ class TemplateReferenceSlot:
     superset_exercise_id: UUID | None
     superset_exercise_slug_hint: str | None
     sets: int
-    rep_min: int
-    rep_max: int
-    target_rir: int
+    rep_min: int | None
+    rep_max: int | None
+    target_rir: int | None
     rest_seconds: int
 
 

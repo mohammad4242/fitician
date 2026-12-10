@@ -61,8 +61,9 @@ def test_preference_snapshot_signature_handles_legacy_nullable_targets() -> None
     assert first == second
 
 
-def test_snapshot_combines_profile_meal_preferences_and_feedback_without_losing_categories(
-) -> None:
+def test_snapshot_combines_profile_meal_preferences_and_feedback_without_losing_categories() -> (
+    None
+):
     snapshot = build_preference_snapshot(
         liked_meal_ids=(UUID(int=20),),
         disliked_meal_ids=(UUID(int=21),),

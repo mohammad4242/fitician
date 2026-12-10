@@ -1,15 +1,10 @@
 from __future__ import annotations
 
-import app.main  # Ensure all SQLAlchemy models and relationships are registered
-from app.workout_reviews.models import WorkoutPlanReview  # Ensure models loaded
-
-from collections import Counter
 import pytest
+
 from app.profile.enums import (
     ExperienceLevel,
-    FitnessGoal,
     HomeTrainingSetup,
-    Sex,
     TrainingCaution,
     TrainingLocation,
 )
@@ -19,7 +14,6 @@ from app.workouts.benchmarks.cohort_generator import (
     generate_1000_profiles,
     validate_dataset_sanity,
 )
-from app.workouts.benchmarks.benchmark_evaluator import evaluate_single_profile
 from app.workouts.bodyweight_routing import (
     BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED,
     BodyweightRoutingStatus,
@@ -29,7 +23,6 @@ from app.workouts.program_engine.equipment import (
     equipment_for_home_training_setup,
     resolve_available_equipment,
 )
-from app.workouts.program_engine.rulesets.resistance_training_v1 import RULESET
 
 
 def test_reproducibility_same_seed_produces_identical_profiles():
@@ -38,7 +31,7 @@ def test_reproducibility_same_seed_produces_identical_profiles():
     cohort_2 = generate_1000_profiles(BENCHMARK_SEED)
     assert len(cohort_1) == 1000
     assert len(cohort_2) == 1000
-    for p1, p2 in zip(cohort_1, cohort_2):
+    for p1, p2 in zip(cohort_1, cohort_2, strict=True):
         assert p1.profile_id == p2.profile_id
         assert p1.name == p2.name
         assert p1.sex == p2.sex
@@ -61,7 +54,8 @@ def test_independent_sampling_no_modulo_correlations():
     profiles = generate_1000_profiles(BENCHMARK_SEED)
     # Check that Beginner + Bodyweight users do NOT all have knee injuries
     beginner_bw = [
-        p for p in profiles
+        p
+        for p in profiles
         if p.experience_level == ExperienceLevel.BEGINNER
         and p.training_location == TrainingLocation.HOME
         and p.home_training_setup == HomeTrainingSetup.BODYWEIGHT_ONLY
@@ -75,15 +69,18 @@ def test_independent_sampling_no_modulo_correlations():
 
     # Check First Month + Bodyweight users do NOT all have wrist/lower back
     first_month_bw = [
-        p for p in profiles
+        p
+        for p in profiles
         if p.experience_level == ExperienceLevel.FIRST_MONTH
         and p.training_location == TrainingLocation.HOME
         and p.home_training_setup == HomeTrainingSetup.BODYWEIGHT_ONLY
     ]
     assert len(first_month_bw) > 10
     wrist_lb = sum(
-        1 for p in first_month_bw
-        if TrainingCaution.WRIST in p.training_cautions or TrainingCaution.LOWER_BACK in p.training_cautions
+        1
+        for p in first_month_bw
+        if TrainingCaution.WRIST in p.training_cautions
+        or TrainingCaution.LOWER_BACK in p.training_cautions
     )
     assert 0 < wrist_lb < len(first_month_bw)
 
@@ -91,7 +88,9 @@ def test_independent_sampling_no_modulo_correlations():
 def test_cohort_covers_all_home_training_presets_with_canonical_equipment():
     profiles = generate_1000_profiles(BENCHMARK_SEED)
 
-    home_profiles = [profile for profile in profiles if profile.training_location is TrainingLocation.HOME]
+    home_profiles = [
+        profile for profile in profiles if profile.training_location is TrainingLocation.HOME
+    ]
     home_setups = {profile.home_training_setup for profile in home_profiles}
 
     assert home_setups == set(HomeTrainingSetup)
@@ -104,7 +103,7 @@ def test_cohort_covers_all_home_training_presets_with_canonical_equipment():
 
 
 def test_unsupported_does_not_count_as_failed():
-    """Requirement: Unsupported does not count as FAILED, and is excluded from supported denominator."""
+    """Unsupported profiles are excluded from the failure count and supported denominator."""
     # Mock evaluation counts
     success_count = 800
     failed_count = 130
@@ -132,9 +131,7 @@ def test_first_month_beginner_bodyweight_use_fixed_templates():
             eq = resolve_available_equipment(
                 TrainingLocation.HOME, HomeTrainingSetup.BODYWEIGHT_ONLY, None
             )
-            decision = resolve_fixed_bodyweight_route(
-                TrainingLocation.HOME, eq, exp, days
-            )
+            decision = resolve_fixed_bodyweight_route(TrainingLocation.HOME, eq, exp, days)
             assert decision.status == BodyweightRoutingStatus.FIXED_TEMPLATE
             assert decision.template_slug is not None
             assert decision.is_fixed_template is True
@@ -148,9 +145,7 @@ def test_intermediate_advanced_bodyweight_classified_unsupported():
             eq = resolve_available_equipment(
                 TrainingLocation.HOME, HomeTrainingSetup.BODYWEIGHT_ONLY, None
             )
-            decision = resolve_fixed_bodyweight_route(
-                TrainingLocation.HOME, eq, exp, days
-            )
+            decision = resolve_fixed_bodyweight_route(TrainingLocation.HOME, eq, exp, days)
             assert decision.status == BodyweightRoutingStatus.UNSUPPORTED_LEVEL
             assert decision.error_code == BODYWEIGHT_ONLY_LEVEL_NOT_SUPPORTED
             assert decision.is_fixed_template is False
@@ -183,9 +178,7 @@ def test_sanity_check_detects_obviously_biased_cohort():
     for p in profiles:
         if p.experience_level == ExperienceLevel.BEGINNER:
             corrupted.append(
-                ProfileSpec(
-                    **{**p.__dict__, "training_cautions": [TrainingCaution.KNEE]}
-                )
+                ProfileSpec(**{**p.__dict__, "training_cautions": [TrainingCaution.KNEE]})
             )
         else:
             corrupted.append(p)

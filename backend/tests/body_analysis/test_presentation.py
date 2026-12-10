@@ -90,8 +90,7 @@ def test_v4_presentation_v2_uses_three_scores_and_balanced_insights() -> None:
     assert experience.indicators.muscle_balance.score_percent == 100
     assert experience.indicators.body_shape.score_percent == 85
     assert all(
-        indicator["score_percent"] is None
-        or 0 <= indicator["score_percent"] <= 100
+        indicator["score_percent"] is None or 0 <= indicator["score_percent"] <= 100
         for indicator in experience.indicators.model_dump().values()
     )
     assert len(experience.regions) == 11

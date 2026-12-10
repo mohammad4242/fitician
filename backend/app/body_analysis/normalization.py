@@ -172,9 +172,11 @@ def _v4_observation_to_finding(
         dict.fromkeys(
             (
                 *observation.limitation_codes,
-                *((AnalysisLimitation.VISIBILITY,)
-                  if classification is BodyAnalysisClassification.UNCERTAIN
-                  else ()),
+                *(
+                    (AnalysisLimitation.VISIBILITY,)
+                    if classification is BodyAnalysisClassification.UNCERTAIN
+                    else ()
+                ),
             )
         )
     )

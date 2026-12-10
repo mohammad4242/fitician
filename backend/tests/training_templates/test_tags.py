@@ -18,9 +18,7 @@ from app.workouts.program_engine import body_analysis
 
 
 def test_focus_tags_have_one_canonical_vocabulary() -> None:
-    assert set(TEMPLATE_FOCUS_TAG_DEFINITIONS) == {
-        tag.value for tag in TemplateFocusTag
-    }
+    assert set(TEMPLATE_FOCUS_TAG_DEFINITIONS) == {tag.value for tag in TemplateFocusTag}
     assert CANONICAL_TEMPLATE_FOCUS_TAGS == {
         "full_body",
         "upper_lower",
@@ -146,9 +144,12 @@ def test_priority_muscles_map_to_one_explicit_canonical_vocabulary() -> None:
 
 
 def test_upper_muscle_priority_has_no_regional_upper_priority_mapping() -> None:
-    assert template_tags.regional_priority_tags_for_muscles(
-        (MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
-    ) == frozenset()
+    assert (
+        template_tags.regional_priority_tags_for_muscles(
+            (MuscleGroup.CHEST, MuscleGroup.BACK, MuscleGroup.SHOULDERS)
+        )
+        == frozenset()
+    )
 
 
 def test_body_analysis_does_not_keep_a_competing_template_tag_mapping() -> None:

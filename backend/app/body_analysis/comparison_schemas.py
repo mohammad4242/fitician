@@ -181,9 +181,7 @@ class NormalizedBodyProgressComparisonV2(BaseModel):
     previous_session_date: datetime
     current_session_date: datetime
     interval_days: int = Field(ge=0)
-    measurement_deltas: tuple[BodyProgressMeasurementDelta, ...] = Field(
-        min_length=4, max_length=4
-    )
+    measurement_deltas: tuple[BodyProgressMeasurementDelta, ...] = Field(min_length=4, max_length=4)
     visual_transitions: tuple[BodyProgressVisualTransition, ...] = Field(min_length=1)
     persistent_priorities: tuple[BodyProgressPersistentPriority, ...] = ()
     measurement_notice_code: Literal["measurements_recorded_by_user"] = (

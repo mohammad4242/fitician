@@ -67,4 +67,3 @@ def consume_rate_limit(
     db.commit()
     if count > limit:
         raise DistributedRateLimitExceeded(window_epoch + window_seconds - epoch)
-

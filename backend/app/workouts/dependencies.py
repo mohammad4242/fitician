@@ -63,9 +63,7 @@ def get_workout_generation_service(
                 task,
                 settings=settings,
                 http_client=client,
-                agent_http_client=(
-                    client if backend is AIExecutionBackend.AGENT_SERVICE else None
-                ),
+                agent_http_client=(client if backend is AIExecutionBackend.AGENT_SERVICE else None),
                 api_key=key,
             )
         except (AIConfigError, ValueError) as error:

@@ -161,6 +161,7 @@ def _first_month_template(days: int) -> BodyweightProgramTemplate:
     glute_bridge = _rep(GLUTE_BRIDGE, 2, 10, 15, 4, 60)
     front_plank = _duration(FRONT_PLANK, 2, 20, 30, 45)
     side_plank = _duration(SIDE_PLANK, 2, 20, 30, 45)
+    template_days: tuple[BodyweightTemplateDay, ...]
     if days == 2:
         template_days = (
             _day(
@@ -286,6 +287,7 @@ def _beginner_template(days: int) -> BodyweightProgramTemplate:
     side_plank = _duration(SIDE_PLANK, 2, 20, 30, 45)
     reverse_crunch = _rep(REVERSE_CRUNCH, 2, 10, 15, 3, 45)
 
+    template_days: tuple[BodyweightTemplateDay, ...]
     if days == 2:
         template_days = (
             _day(

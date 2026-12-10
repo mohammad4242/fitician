@@ -128,9 +128,12 @@ def test_training_term_limit_uses_active_grants_that_provide_generation(db: Sess
         term_weeks=6,
     )
 
-    assert max_active_term_weeks_for_entitlement(
-        db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE, now=now
-    ) == 6
+    assert (
+        max_active_term_weeks_for_entitlement(
+            db, user.id, EntitlementCode.TRAINING_PLAN_GENERATE, now=now
+        )
+        == 6
+    )
     with pytest.raises(AccessTermTooShortError) as error:
         ensure_requested_term_weeks(
             db,
