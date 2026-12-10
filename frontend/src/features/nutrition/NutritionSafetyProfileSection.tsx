@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { ApiError } from "@fitician/core";
 import {
@@ -44,7 +45,7 @@ export function NutritionSafetyProfileSection({
   onSaved,
   focusOnMount = false,
 }: Props) {
-  const l = (fa: string, en: string) => (language === "en" ? en : fa);
+  const l = bilingualCopy(language === "en");
   const sectionRef = useRef<HTMLFieldSetElement>(null);
   const [creatingFromEmpty, setCreatingFromEmpty] = useState(false);
   const [editor, setEditor] = useState<SafetyProfileEditorState>(() =>

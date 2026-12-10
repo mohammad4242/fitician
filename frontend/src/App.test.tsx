@@ -668,8 +668,8 @@ it("lets an admin open the admin nutrition meals route", async () => {
   fetchMock.mockRestore();
 });
 
-it("renders an actual not-found page for an unknown route", () => {
+it("renders an actual not-found page for an unknown route", async () => {
   render(<MemoryRouter initialEntries={["/unknown-seo-url"]}><AppRoutes /></MemoryRouter>);
-  expect(screen.getByRole("heading", { name: "صفحه پیدا نشد" })).toBeInTheDocument();
+  expect(await screen.findByRole("heading", { name: "صفحه پیدا نشد" })).toBeInTheDocument();
   expect(document.querySelector('meta[name="robots"]')).toHaveAttribute("content", "noindex, follow");
 });

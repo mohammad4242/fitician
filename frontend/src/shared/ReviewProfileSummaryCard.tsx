@@ -1,3 +1,4 @@
+import { bilingualCopy } from "./useBilingualCopy";
 import type { ReviewProfileSummary } from "@fitician/core/workout-reviews";
 import {
   formatIsoDate,
@@ -48,7 +49,7 @@ export function ReviewProfileSummaryCard({
   fa: boolean;
 }) {
   if (!summary) return null;
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const limitations = summary.physical_limitations?.trim();
   const trainingCautions = summary.training_cautions ?? [];
 

@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../shared/useBilingualCopy";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +9,7 @@ export function PwaInstallCard() {
   const { state, canPrompt, install } = usePwaInstall();
   const [dismissed, setDismissed] = useState(false);
   const english = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => english ? en : fa;
+  const l = bilingualCopy(english);
 
   if (dismissed || state === "installed" || state === "unsupported") return null;
   if (state === "chromium" && !canPrompt) return null;

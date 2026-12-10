@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useRegisterSW } from "virtual:pwa-register/react";
@@ -8,7 +9,7 @@ export function PwaUpdatePrompt() {
   const [dismissedForCurrentSession, setDismissedForCurrentSession] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const english = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => english ? en : fa;
+  const l = bilingualCopy(english);
 
   useEffect(() => {
     if (!needRefresh) {

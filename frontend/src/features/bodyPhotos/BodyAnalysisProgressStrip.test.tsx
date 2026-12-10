@@ -5,6 +5,8 @@ import i18n from "../../i18n";
 import { BodyAnalysisProgressStrip } from "./BodyAnalysisProgressStrip";
 import type { BodyProgressTimelineItem } from "./types";
 
+const indicator = { status: "unavailable", message_key: "k", parameters: {}, score_percent: null };
+
 const createMockTimelineItem = (
   id: string,
   date: string,
@@ -50,7 +52,20 @@ const createMockTimelineItem = (
       schema_version: "4.0",
       presentation_version: "body-analysis-experience-v2",
       assessment_status: "complete",
-      input_snapshot: {} as any,
+      input_snapshot: {
+        captured_at: date,
+        confirmed_at: date,
+        profile_updated_at: date,
+        measurement_id: "m-1",
+        measurement_measured_at: date,
+        sex: "male",
+        height_cm: 180,
+        weight_kg: weight,
+        shoulder_circumference_cm: 120,
+        waist_circumference_cm: 85,
+        hip_circumference_cm: 100,
+        selected_goal: "build_muscle",
+      },
       body_composition: {
         bmi: 25.0,
         estimated_body_fat_percent: bf,
@@ -59,7 +74,12 @@ const createMockTimelineItem = (
       },
       first_impression: { message_key: "k", parameters: {} },
       direction: { status: "aligned_with_current_goal", goal: "build_muscle", reason_codes: [] },
-      indicators: {} as any,
+      indicators: {
+        upper_lower_balance: indicator,
+        visible_symmetry: indicator,
+        muscle_balance: indicator,
+        body_shape: indicator,
+      },
       regions: [],
       review_notice_code: "approved",
     },

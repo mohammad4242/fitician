@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -46,7 +47,7 @@ export function CoachWorkoutReviewPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const fa = i18n.resolvedLanguage !== "en";
-  const l = useCallback((faText: string, enText: string) => (fa ? faText : enText), [fa]);
+  const l = bilingualCopy(!fa);
   const activeSection = readSection(searchParams.get("section"));
   const [queues, setQueues] = useState<Record<WorkoutReviewQueueView, WorkoutReviewQueueItem[]>>(emptyQueues);
   const [loadingQueues, setLoadingQueues] = useState<Record<WorkoutReviewQueueView, boolean>>(emptyLoading);

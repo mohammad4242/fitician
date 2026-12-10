@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -10,7 +11,7 @@ import "../nutrition/nutritionEstimate.css";
 export function AdminNutritionMonitoringPage() {
   const { i18n } = useTranslation();
   const fa = i18n.resolvedLanguage !== "en";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const [data, setData] = useState<api.NutritionMonitoring | null>(null);
   const [failed, setFailed] = useState<unknown>(null);
   const [refreshing, setRefreshing] = useState(false);

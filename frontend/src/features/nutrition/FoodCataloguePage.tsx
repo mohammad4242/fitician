@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
@@ -32,7 +33,7 @@ export function FoodCataloguePage() {
   const { user } = useAuth();
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const [state, setState] = useState<LoadState>("loading");
   const [loadError, setLoadError] = useState<unknown>(null);
   const [data, setData] = useState<FoodCatalogueResponse | AdminFoodCatalogueResponse | null>(null);
@@ -194,7 +195,7 @@ export function FoodCataloguePage() {
 
 function FoodCard({ food, language, onDetails, onImage, onPrice, onResearchPrice, researchState, onDelete }: { food: FoodCatalogueItem; language: "fa" | "en"; onDetails: () => void; onImage?: () => void; onPrice?: () => void; onResearchPrice?: () => void; researchState?: PriceResearchState; onDelete?: () => void }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const portion = defaultPortion(food);
   const researching = researchState?.status === "researching";
   return <article className="food-shelf-card" role="listitem">
@@ -217,7 +218,7 @@ function FoodCard({ food, language, onDetails, onImage, onPrice, onResearchPrice
 
 function DeleteFoodDialog({ food, language, onClose, onDeleted }: { food: AdminFoodCatalogueItem; language: "fa" | "en"; onClose: () => void; onDeleted: () => void }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
@@ -264,7 +265,7 @@ function FoodImage({ food, language }: { food: FoodCatalogueItem; language: "fa"
 
 function FoodDetails({ food, language, onClose }: { food: FoodCatalogueItem; language: "fa" | "en"; onClose: () => void }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const name = fa ? food.name_fa : food.name_en;
   const [portion, setPortion] = useState(defaultPortion(food));
   return <div className="food-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section aria-label={l(`جزئیات ${food.name_fa}`, `${food.name_en} details`)} aria-modal="true" className="food-dialog" role="dialog"><button className="food-dialog__close" type="button" onClick={onClose} aria-label={l("بستن", "Close")}>×</button><p className="eyebrow eyebrow--accent">{l("ریز‌مغذی‌ها", "Micronutrients")}</p><h2>{name}</h2>{food.portions.length > 0 && <div className="food-basis-selector"><button type="button" className={portion ? "is-selected" : ""} onClick={() => setPortion(defaultPortion(food))}>{l("واحد معمول", "Common portion")}</button><button type="button" className={!portion ? "is-selected" : ""} onClick={() => setPortion(null)}>{l("۱۰۰ گرم", "100 g")}</button></div>}<p className="food-detail-basis">{basisLabel(portion, language)}{portion && ` · ${portionLabel(portion, language)} ≈ ${formatNumber(Number(portion.grams), language)} ${l("گرم", "g")}`}</p><div className="food-detail-grid">{food.nutrients.map((nutrient) => <article key={nutrient.nutrient_code}><span>{nutrientName(nutrient.nutrient_code, language)}</span><strong>{formatNumber(scale(nutrient.value_per_100g, portion) ?? 0, language)} {nutrient.unit}</strong></article>)}</div>{food.allergen_tags && food.allergen_tags.length > 0 && <div className="food-allergens-callout"><p><strong>{l("آلرژن‌ها", "Allergens")}:</strong> {food.allergen_tags.join(", ")}</p></div>}<footer><span>{l("منبع", "Source")}: {food.source.name}</span><a href={food.source.reference} target="_blank" rel="noreferrer">{l("مشاهده منبع", "View source")}</a></footer></section></div>;
@@ -272,7 +273,7 @@ function FoodDetails({ food, language, onClose }: { food: FoodCatalogueItem; lan
 
 function PriceTicket({ food, language, researchState }: { food: AdminFoodCatalogueItem; language: "fa" | "en"; researchState?: PriceResearchState }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const researching = researchState?.status === "researching";
   const priceInToman = food.price.reference_price_toman
     ? Number(food.price.reference_price_toman)
@@ -313,7 +314,7 @@ function PriceOverrideDialog({
   onSaved: () => void;
 }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => (fa ? persian : english);
+  const l = bilingualCopy(!fa);
   const [price, setPrice] = useState(food.price.reference_price_toman ?? "");
   const [unit, setUnit] = useState(food.price.canonical_unit ?? "TOMAN_PER_KG");
   const [reason, setReason] = useState("");
@@ -451,7 +452,7 @@ function PriceOverrideDialog({
 
 function FoodImageDialog({ food, language, onClose, onSaved }: { food: AdminFoodCatalogueItem; language: "fa" | "en"; onClose: () => void; onSaved: () => void }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const [file, setFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -467,7 +468,7 @@ function FoodImageDialog({ food, language, onClose, onSaved }: { food: AdminFood
 
 function AddFoodDialog({ language, onClose, onSaved }: { language: "fa" | "en"; onClose: () => void; onSaved: () => void }) {
   const fa = language === "fa";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const [identity, setIdentity] = useState({ slug: "", name_fa: "", name_en: "", category: "", source_name: "", source_reference: "" });
   const [macros, setMacros] = useState<Record<string, string>>({ energy_kcal: "", protein_g: "", carbohydrate_g: "", total_fat_g: "", fibre_g: "" });
   const [saving, setSaving] = useState(false);

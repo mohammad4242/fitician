@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
@@ -168,7 +169,7 @@ function ReadyProfilePage({
   const requestedSection = parseRequestedSection(searchParams.get("section"));
   const requestedNutritionStep = parseRequestedNutritionStep(searchParams.get("step"));
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
-  const l = (fa: string, en: string) => language === "en" ? en : fa;
+  const l = bilingualCopy(language === "en");
   const [baselineProfile, setBaselineProfile] = useState(initialProfile);
   const [baselineShared, setBaselineShared] = useState(initialShared);
   const [values, setValues] = useState(() => initialProfile === null

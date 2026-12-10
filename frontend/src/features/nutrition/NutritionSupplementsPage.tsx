@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
@@ -13,7 +14,7 @@ export function NutritionSupplementsPage() {
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const fa = i18n.language === "fa";
   const canManageSupplements = hasEntitlement("nutrition.supplements.manage");
-  const l = (p: string, e: string) => (fa ? p : e);
+  const l = bilingualCopy(!fa);
   const navigate = useNavigate();
   const [orders, setOrders] = useState<SupplementOrder[]>([]);
   const [loading, setLoading] = useState(true);

@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -50,7 +51,7 @@ export function ProfilePhotoControl({
 }: ProfilePhotoControlProps) {
   const { i18n } = useTranslation();
   const fa = i18n.resolvedLanguage !== "en";
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const inputId = useId();
   const [url, setUrl] = useState(initialUrl ?? null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);

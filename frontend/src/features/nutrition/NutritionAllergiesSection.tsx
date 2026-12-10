@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, useEffect, useState } from "react";
 import {
   buildAllergyIntoleranceUpdateInput,
@@ -38,7 +39,7 @@ export function NutritionAllergiesSection({
   baselineNutrition,
   onSaved,
 }: Props) {
-  const l = (fa: string, en: string) => (language === "en" ? en : fa);
+  const l = bilingualCopy(language === "en");
   const [allergies, setAllergies] = useState<NutritionCatalogueConstraint[]>(
     () => baselineNutrition.allergy_catalogue_items ?? [],
   );
