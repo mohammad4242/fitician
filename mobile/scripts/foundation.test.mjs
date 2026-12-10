@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { readdir, readFile } from "node:fs/promises";
-import { basename } from "node:path";
+import { access, readdir, readFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 const projectRoot = new URL("../../", import.meta.url);
 
@@ -103,4 +104,36 @@ test("keeps bundled image basenames unique for Android resources", async () => {
   const basenames = imageFiles.map((file) => basename(file).replace(/\.[^.]+$/u, ""));
 
   assert.equal(new Set(basenames).size, basenames.length);
+});
+
+async function collectFiles(directoryPath, prefix = "") {
+  const entries = await readdir(directoryPath, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const relative = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      files.push(...(await collectFiles(join(directoryPath, entry.name), relative)));
+    } else {
+      files.push(relative);
+    }
+  }
+  return files.sort();
+}
+
+test("excludes test artifacts from @fitician/core dist while preserving package exports", async () => {
+  const coreRoot = fileURLToPath(new URL("packages/fitician-core", projectRoot));
+  const corePackage = await readJson("packages/fitician-core/package.json");
+  const distFiles = await collectFiles(join(coreRoot, "dist"));
+  assert.ok(distFiles.length > 0, "expected built artifacts in packages/fitician-core/dist");
+
+  const leakedTestArtifacts = distFiles.filter((file) =>
+    /\.(?:test|spec)\.(?:js|d\.ts|js\.map|d\.ts\.map)$/u.test(file),
+  );
+  assert.deepEqual(leakedTestArtifacts, []);
+
+  for (const [subpath, target] of Object.entries(corePackage.exports)) {
+    await access(join(coreRoot, target.import));
+    await access(join(coreRoot, target.types));
+    assert.ok(subpath.length > 0);
+  }
 });

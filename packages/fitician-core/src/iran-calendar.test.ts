@@ -161,7 +161,7 @@ it("rejects malformed or impossible ISO date-only values", () => {
 
 it("falls back to Tehran when the device timezone is unavailable or invalid", () => {
   const realDateTimeFormat = Intl.DateTimeFormat;
-  vi.spyOn(Intl, "DateTimeFormat").mockImplementation((locales, options) => {
+  vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locales, options) {
     if (locales === undefined && options === undefined) {
       return {
         resolvedOptions: () => ({ timeZone: "Not/AZone" }),

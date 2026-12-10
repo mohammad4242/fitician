@@ -13,6 +13,22 @@ SCRIPT = ROOT / "ops/check-runtime-capacity.py"
 
 
 class RuntimeCapacityTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._created_env_files: list[Path] = []
+        (ROOT / ".codex-tmp").mkdir(exist_ok=True)
+        for relative in (".env", "backend/.env"):
+            env_path = ROOT / relative
+            if not env_path.exists():
+                env_path.write_text(
+                    "DATABASE_URL=postgresql+psycopg://fitician:placeholder@db:5432/fitician\n",
+                    encoding="utf-8",
+                )
+                self._created_env_files.append(env_path)
+
+    def tearDown(self) -> None:
+        for env_path in self._created_env_files:
+            env_path.unlink(missing_ok=True)
+
     def _run(self, *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [sys.executable, str(SCRIPT), *args],
