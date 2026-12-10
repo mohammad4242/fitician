@@ -342,7 +342,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
         </div>
       </div>
       {currentPlan.physician_user_visible_notes && <aside className="weekly-plan__notice"><strong>{l("یادداشت پزشک", "Physician note")}</strong><p>{currentPlan.physician_user_visible_notes}</p></aside>}
-      {currentPlan.physician_change_summary.length > 0 && <aside className="weekly-plan__notice"><strong>{l("خلاصه تغییرات پزشک", "Physician change summary")}</strong><ul>{currentPlan.physician_change_summary.map((change, index) => <li key={index}>{String(change.operation ?? change.action ?? l("تغییر برنامه", "Plan change"))}</li>)}</ul></aside>}
+      {!currentPlan.physician_supervision_eligible && currentPlan.physician_change_summary.length > 0 && <aside className="weekly-plan__notice"><strong>{l("خلاصه تغییرات پزشک", "Physician change summary")}</strong><ul>{currentPlan.physician_change_summary.map((change, index) => <li key={index}>{String(change.operation ?? change.action ?? l("تغییر برنامه", "Plan change"))}</li>)}</ul></aside>}
       {!currentPlan.is_preview && !isReferencePlan && !entitlementsLoading && !canManagePlan && <aside className="weekly-plan__notice" role="status"><strong>{l("ویرایش برنامه در دسترس نیست", "Plan changes are not available")}</strong><p>{l("برای ساخت نسخه جدید یا تغییر وعده‌ها، دسترسی مدیریت برنامه لازم است.", "Plan management access is required to create revisions or change meals.")}</p></aside>}
       {startCard}
       {actionError && <p className="weekly-plan__error" role="alert">{actionError}</p>}

@@ -58,6 +58,10 @@ const memberReviewApi = vi.hoisted(() => ({
   getCurrentMemberWorkoutReview: vi.fn(),
   acceptMemberWorkoutReview: vi.fn(),
   rejectMemberWorkoutReview: vi.fn(),
+  getApprovedPlanReviewSummary: vi.fn(),
+  listMemberPlanVideos: vi.fn(),
+  uploadMemberPlanVideo: vi.fn(),
+  deleteMemberPlanVideo: vi.fn(),
 }));
 
 vi.mock("../communication/ConversationPanel", () => ({
@@ -273,6 +277,13 @@ beforeEach(async () => {
   api.rescheduleWorkoutSession.mockResolvedValue({});
   api.saveCurrentWeeklyCheckIn.mockResolvedValue(null);
   profileApi.getProfile.mockResolvedValue({ workout_generation_method: "fitician_coach" });
+  memberReviewApi.listMemberPlanVideos.mockResolvedValue({
+    review_id: null,
+    coach_assigned: false,
+    max_bytes: 30 * 1024 * 1024,
+    max_duration_seconds: 45,
+    items: [],
+  });
   profileApi.updateProfile.mockResolvedValue({ workout_generation_method: "ai" });
   memberReviewApi.getCurrentMemberWorkoutReview.mockResolvedValue(null);
   memberReviewApi.acceptMemberWorkoutReview.mockResolvedValue({ ...memberReview, status: "approved" });
@@ -1686,15 +1697,17 @@ it.each(["fa", "en"] as const)("collapses the execution guide by default and tog
 });
 
 
-it("places the current-plan conversation after the complete history", async () => {
+it("places conversation, coach video review row, and history in exact order with history last", async () => {
   api.getActiveWorkoutPlan.mockResolvedValue(plan);
   api.getWorkoutPlanHistory.mockResolvedValue([{ id: "historical", status: "superseded", is_active: false, created_at: "2026-07-01T10:00:00Z", plan_duration_weeks: 4, coach_review: { state: "not_required" } }]);
   render(<MemoryRouter><WorkoutPlanPage planDurationWeeks={4} /></MemoryRouter>);
   const history = (await screen.findByText("تاریخچه برنامه")).closest("section")!;
   const conversation = screen.getByTestId("workout-conversation");
-  expect(history.compareDocumentPosition(conversation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const videoRow = screen.getByTestId("workout-video-review-section");
+  expect(conversation.compareDocumentPosition(videoRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(videoRow.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(conversation).toHaveAttribute("data-plan-id", plan.id);
-  expect(conversation.parentElement?.lastElementChild).toBe(conversation);
+  expect(history.parentElement?.lastElementChild).toBe(history);
 });
 
 it.each([

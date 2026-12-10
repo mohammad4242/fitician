@@ -13,6 +13,7 @@ export function validateReleaseConfig(easConfig, appConfig) {
     "preview",
     "production",
     "production-direct",
+    "production-direct-arm64",
     "production-device",
   ]);
 
@@ -49,6 +50,7 @@ export function validateReleaseConfig(easConfig, appConfig) {
     },
     android: { buildType: "apk", credentialsSource: "remote" },
   });
+  assert.deepEqual(profiles["production-direct-arm64"], { extends: "production-direct" });
   assert.deepEqual(profiles["production-device"], {
     extends: "production",
     autoIncrement: false,

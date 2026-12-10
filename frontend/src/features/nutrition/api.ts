@@ -4,6 +4,7 @@ import type {
   NutritionProfile,
   NutritionProfileInput,
   NutritionEstimate,
+  PhysicianPlanChanges,
   SafetyDecision,
   SafetyEvaluation,
   SafetyProfileInput,
@@ -367,6 +368,12 @@ export async function getActiveWeeklyNutritionPlan(): Promise<WeeklyPlan | null>
     if (error instanceof ApiError && error.status === 404) return null;
     throw error;
   }
+}
+
+export function getNutritionPhysicianChanges(planId: string): Promise<PhysicianPlanChanges> {
+  return request<PhysicianPlanChanges>(
+    `${nutritionPath}/plans/${encodeURIComponent(planId)}/physician-changes`,
+  );
 }
 
 export function getWeeklyNutritionPlan(planId: string): Promise<WeeklyPlan> {

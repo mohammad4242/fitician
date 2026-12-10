@@ -65,6 +65,9 @@
         "credentialsSource": "remote"
       }
     },
+    "production-direct-arm64": {
+      "extends": "production-direct"
+    },
     "production-device": {
       "extends": "production",
       "autoIncrement": false,

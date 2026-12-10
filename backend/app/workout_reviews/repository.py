@@ -85,6 +85,19 @@ def get_current_member_review(db: Session, user_id: UUID) -> WorkoutPlanReview |
     return get_review(db, review.id) if review is not None else None
 
 
+def get_approved_review_for_plan(
+    db: Session, *, user_id: UUID, plan_id: UUID
+) -> WorkoutPlanReview | None:
+    review = db.scalar(
+        select(WorkoutPlanReview).where(
+            WorkoutPlanReview.user_id == user_id,
+            WorkoutPlanReview.approved_plan_id == plan_id,
+            WorkoutPlanReview.status == WorkoutReviewStatus.APPROVED,
+        )
+    )
+    return get_review(db, review.id) if review is not None else None
+
+
 def get_review_for_update(db: Session, review_id: UUID) -> WorkoutPlanReview | None:
     review = db.scalar(
         select(WorkoutPlanReview).where(WorkoutPlanReview.id == review_id).with_for_update()

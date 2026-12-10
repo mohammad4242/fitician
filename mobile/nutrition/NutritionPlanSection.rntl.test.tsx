@@ -149,6 +149,7 @@ const activePlan: WeeklyPlan = {
   physician_approved: true,
   physician_approved_at: "2026-09-07T00:00:00Z",
   physician_review_required: true,
+  physician_supervision_eligible: false,
   physician_change_summary: [],
   physician_display_name: null,
   physician_user_visible_notes: null,
@@ -558,6 +559,7 @@ test("does not present a standard nutrition plan as waiting for a physician", as
     physician_approved: false,
     physician_approved_at: null,
     physician_review_required: false,
+  physician_supervision_eligible: false,
     review_status: "pending",
   };
   renderPlan();

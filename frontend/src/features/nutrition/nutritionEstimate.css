@@ -543,6 +543,27 @@ html[dir="rtl"] .nutrition-estimate-hero h1 { letter-spacing: 0; }
 .nutrition-doctor-item__symbol--approved { background: linear-gradient(135deg, rgb(64 220 139 / 18%), var(--fitician-palette-surface-translucent, rgb(3 28 27 / 35%))); border-color: rgb(64 220 139 / 35%); color: var(--fitician-palette-success, #8ff3bb); box-shadow: 0 2px 10px rgb(64 220 139 / 12%); }
 .nutrition-doctor-item__symbol--labs { background: linear-gradient(135deg, rgb(150 160 255 / 18%), var(--fitician-palette-surface-translucent, rgb(3 28 27 / 35%))); border-color: rgb(150 160 255 / 35%); color: #b4beff; box-shadow: 0 2px 10px rgb(150 160 255 / 12%); }
 .nutrition-doctor-item__symbol--guidance { background: linear-gradient(135deg, rgb(255 215 152 / 18%), var(--fitician-palette-surface-translucent, rgb(3 28 27 / 35%))); border-color: rgb(255 215 152 / 35%); color: var(--fitician-palette-amber, #ffd798); box-shadow: 0 2px 10px rgb(255 215 152 / 12%); }
+.nutrition-doctor-item__symbol--chat { background: linear-gradient(135deg, rgb(80 223 206 / 18%), var(--fitician-palette-surface-translucent, rgb(3 28 27 / 35%))); border-color: rgb(80 223 206 / 35%); color: var(--fitician-accent-ink); }
+.nutrition-doctor-item__symbol--changes { background: linear-gradient(135deg, rgb(120 190 255 / 18%), var(--fitician-palette-surface-translucent, rgb(3 28 27 / 35%))); border-color: rgb(120 190 255 / 35%); color: var(--fitician-ink); }
+.nutrition-doctor-row-group { display: flex; flex-direction: column; gap: .45rem; }
+.nutrition-doctor-item--action { width: 100%; font: inherit; text-align: start; cursor: pointer; }
+.nutrition-doctor-item--disabled { opacity: .72; cursor: default; }
+.nutrition-doctor-item__subtitle-wrap { white-space: normal !important; text-overflow: unset !important; }
+.nutrition-doctor-item__unread { display: inline-flex; align-items: center; justify-content: center; min-width: 1.35rem; height: 1.35rem; padding: 0 .4rem; border-radius: 999px; background: var(--fitician-aqua); color: var(--fitician-canvas, #031514); font-size: .68rem; font-weight: 800; }
+.nutrition-doctor-item__chevron.is-open { transform: rotate(-90deg); }
+[dir="ltr"] .nutrition-doctor-item__chevron.is-open { transform: rotate(90deg); }
+.nutrition-doctor-drawer { padding: .8rem .95rem; border: 1px solid var(--fitician-line); border-radius: var(--fitician-radius-md); background: var(--fitician-surface); }
+.nutrition-doctor-drawer .conversation-panel--embedded { margin: 0; border: 0; background: transparent; }
+.nutrition-doctor-drawer .conversation-panel--embedded .conversation-panel__content { padding: 0; border-top: 0; }
+.nutrition-doctor-changes { display: flex; flex-direction: column; gap: .6rem; }
+.nutrition-doctor-changes__status { margin: 0; color: var(--fitician-muted); font-size: .82rem; line-height: 1.7; }
+.nutrition-doctor-changes__list { margin: 0; padding-inline-start: 1.15rem; display: flex; flex-direction: column; gap: .4rem; color: var(--fitician-ink); font-size: .82rem; line-height: 1.7; }
+.nutrition-doctor-changes__note { padding: .6rem .75rem; border-radius: var(--fitician-radius-sm, .65rem); border: 1px solid var(--fitician-line); background: var(--fitician-surface-subtle); }
+.nutrition-doctor-changes__note strong { display: block; margin-bottom: .2rem; font-size: .76rem; color: var(--fitician-accent-ink); }
+.nutrition-doctor-changes__note p { margin: 0; font-size: .82rem; color: var(--fitician-ink); line-height: 1.65; }
+.nutrition-doctor-changes__error { display: flex; align-items: center; justify-content: space-between; gap: .75rem; color: var(--fitician-coral); font-size: .8rem; }
+.nutrition-doctor-changes__error p { margin: 0; }
+.nutrition-doctor-changes__error button { padding: .35rem .7rem; border: 1px solid var(--fitician-line-strong); border-radius: .5rem; background: transparent; color: var(--fitician-ink); font: inherit; cursor: pointer; }
 .nutrition-doctor-item--supplements { background: linear-gradient(140deg, rgb(80 223 206 / 6%), var(--fitician-surface-subtle)); border-color: rgb(80 223 206 / 26%); position: relative; overflow: hidden; }
 .nutrition-doctor-item--supplements::before { content: ""; position: absolute; inset-inline-start: 0; top: 0; bottom: 0; width: 3px; background: linear-gradient(180deg, var(--fitician-aqua), transparent); }
 .nutrition-doctor-item__header-row { display: flex; align-items: center; gap: .45rem; }

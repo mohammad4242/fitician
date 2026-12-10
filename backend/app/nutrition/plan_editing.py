@@ -721,6 +721,11 @@ def _create_revision(
                 physician_user_id=physician_id,
                 assigned_at=datetime.now(UTC) if physician_id else None,
                 review_started_at=datetime.now(UTC) if physician_id else None,
+                baseline_plan_id=(
+                    (plan.review.baseline_plan_id or plan.id)
+                    if physician_id is not None and plan.review is not None
+                    else new_plan_id
+                ),
                 structured_change_summary=[
                     {"operation": operation, "source_plan_id": str(plan.id)}
                 ],

@@ -69,7 +69,8 @@ class LocalPrivateStorage:
     @traced("media_put", component="media")
     def put(self, scope: str, content: bytes, extension: str, content_type: str) -> StoredObject:
         del content_type
-        if scope not in PRIVATE_SCOPES or extension not in {".jpg", ".png", ".webp", ".pdf"}:
+        allowed_extensions = {".jpg", ".png", ".webp", ".pdf", ".mp4", ".mov", ".webm"}
+        if scope not in PRIVATE_SCOPES or extension not in allowed_extensions:
             raise PrivateStorageError("Invalid private media")
         if not content:
             raise PrivateStorageError("Private media must not be empty")
@@ -77,10 +78,13 @@ class LocalPrivateStorage:
         storage_key = f"{identifier[:2]}/{identifier}{extension}"
         path = self._path(scope, storage_key)
         path.parent.mkdir(parents=True, exist_ok=True)
+        temp_path = path.with_name(f".{identifier}.tmp")
         try:
-            path.write_bytes(content)
-            os.chmod(path, 0o644)
+            temp_path.write_bytes(content)
+            os.chmod(temp_path, 0o644)
+            os.replace(temp_path, path)
         except OSError as error:
+            temp_path.unlink(missing_ok=True)
             raise PrivateStorageError("Private storage is temporarily unavailable") from error
         digest = __import__("hashlib").sha256(content).hexdigest()
         return StoredObject(storage_key, digest, len(content), True)
@@ -141,7 +145,7 @@ class S3PrivateStorage:
     @traced("media_write", component="media")
     @traced("media_put", component="media")
     def put(self, scope: str, content: bytes, extension: str, content_type: str) -> StoredObject:
-        if extension not in {".jpg", ".png", ".webp", ".pdf"}:
+        if extension not in {".jpg", ".png", ".webp", ".pdf", ".mp4", ".mov", ".webm"}:
             raise PrivateStorageError("Invalid private media")
         try:
             identifier = uuid4().hex
@@ -208,6 +212,13 @@ def build_private_storage(settings: Settings) -> PrivateStorage:
         ),
         "nutrition-labs": Path(
             getattr(settings, "nutrition_lab_storage_root", Path("var/private/nutrition-labs"))
+        ),
+        "workout-review-videos": Path(
+            getattr(
+                settings,
+                "workout_review_video_storage_root",
+                Path("var/private/workout-review-videos"),
+            )
         ),
     }
     if getattr(settings, "media_storage_backend", "local") == "s3":

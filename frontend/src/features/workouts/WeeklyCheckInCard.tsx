@@ -19,6 +19,18 @@ import "./weeklyCheckIn.css";
 
 type CheckInState = "loading" | "draft" | "completed" | "error" | "unavailable";
 
+type CheckInCoachReply = {
+  readonly id: string;
+  readonly body: string;
+  readonly created_at: string;
+  readonly coach_display_name?: string | null;
+};
+
+type CheckInWithCoachReply = WorkoutCycleWeeklyCheckIn & {
+  readonly coach_reply?: CheckInCoachReply | null;
+  readonly coach_replies?: readonly CheckInCoachReply[];
+};
+
 type FormState = {
   sessionsCompleted: number;
   perceivedDifficulty: WorkoutCyclePerceivedDifficulty;
@@ -45,7 +57,7 @@ const recoveryOptions: Array<{ value: WorkoutCycleRecoveryRating; fa: string; en
 export function WeeklyCheckInCard({ plan }: { plan: WorkoutPlan }) {
   const { i18n, t } = useTranslation();
   const [state, setState] = useState<CheckInState>("loading");
-  const [checkIn, setCheckIn] = useState<WorkoutCycleWeeklyCheckIn | null>(null);
+  const [checkIn, setCheckIn] = useState<CheckInWithCoachReply | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -147,6 +159,11 @@ export function WeeklyCheckInCard({ plan }: { plan: WorkoutPlan }) {
     );
   }
   if (state === "completed" && !editing && checkIn !== null) {
+    const replies = checkIn.coach_replies && checkIn.coach_replies.length > 0
+      ? checkIn.coach_replies
+      : checkIn.coach_reply
+        ? [checkIn.coach_reply]
+        : [];
     return (
       <section className="weekly-check-in weekly-check-in--completed" aria-labelledby="weekly-check-in-title">
         <div className="weekly-check-in__header">
@@ -165,6 +182,21 @@ export function WeeklyCheckInCard({ plan }: { plan: WorkoutPlan }) {
             difficultyOptions.find((option) => option.value === checkIn.perceived_difficulty)?.en ?? "",
           )}
         </p>
+        {replies.length > 0 && (
+          <div className="weekly-check-in__coach-replies" data-testid="weekly-check-in-coach-replies">
+            {replies.map((reply) => (
+              <aside key={reply.id} className="weekly-check-in__coach-reply">
+                <span className="weekly-check-in__coach-badge">
+                  {l("پاسخ مربی", "Coach reply")}
+                </span>
+                {reply.coach_display_name && (
+                  <small className="weekly-check-in__coach-name">{reply.coach_display_name}</small>
+                )}
+                <p>{reply.body}</p>
+              </aside>
+            ))}
+          </div>
+        )}
         <button className="weekly-check-in__edit" type="button" onClick={edit}>{t("workoutPlan.weeklyCheckIn.edit")}</button>
       </section>
     );

@@ -21,6 +21,7 @@ export {
   accessPackageKinds,
   entitlementCodes,
   grantSources,
+  hasEligibleNutritionPhysicianPackage,
 } from "./entitlements";
 export type {
   AccessGrantSummary,

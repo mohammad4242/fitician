@@ -120,3 +120,57 @@ class WorkoutPlanReview(Base):
     proposed_plan: Mapped[WorkoutPlan | None] = relationship(
         foreign_keys=[proposed_plan_id], back_populates="proposal_review"
     )
+
+
+class WorkoutReviewVideo(Base):
+    __tablename__ = "workout_review_videos"
+    __table_args__ = (
+        UniqueConstraint("user_id", "request_id", name="uq_workout_review_videos_user_request"),
+        CheckConstraint("size_bytes > 0", name="ck_workout_review_videos_size_positive"),
+        CheckConstraint(
+            "duration_seconds IS NULL OR duration_seconds >= 0",
+            name="ck_workout_review_videos_duration_non_negative",
+        ),
+        CheckConstraint(
+            "status IN ('pending_review', 'reviewed')",
+            name="ck_workout_review_videos_status_values",
+        ),
+        CheckConstraint(
+            "member_note IS NULL OR char_length(member_note) <= 500",
+            name="ck_workout_review_videos_member_note_length",
+        ),
+        Index("ix_workout_review_videos_review_id", "review_id"),
+        Index("ix_workout_review_videos_plan_id", "plan_id"),
+        Index("ix_workout_review_videos_user_id", "user_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
+    review_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workout_plan_reviews.id", ondelete="CASCADE"), nullable=False
+    )
+    plan_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workout_plans.id", ondelete="CASCADE"), nullable=False
+    )
+    workout_plan_exercise_id: Mapped[UUID] = mapped_column(
+        ForeignKey("workout_plan_exercises.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    request_id: Mapped[UUID] = mapped_column(nullable=False)
+    storage_key: Mapped[str] = mapped_column(String(255), nullable=False)
+    content_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration_seconds: Mapped[int | None] = mapped_column(Integer)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    member_note: Mapped[str | None] = mapped_column(String(500))
+    status: Mapped[str] = mapped_column(
+        String(32), default="pending_review", server_default="pending_review", nullable=False
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    review: Mapped[WorkoutPlanReview] = relationship(foreign_keys=[review_id])

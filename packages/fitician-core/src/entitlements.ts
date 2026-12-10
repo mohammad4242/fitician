@@ -93,3 +93,23 @@ export function nextAccessGrantExpiry(snapshot: EntitlementSnapshot | null): num
   });
   return expiries.length === 0 ? null : Math.min(...expiries);
 }
+
+const eligibleNutritionPhysicianPackages = new Set<AccessPackageCode>([
+  "nutrition_physician",
+  "complete_care",
+]);
+const eligibleNutritionPhysicianTerms = new Set<number>([4, 6, 8]);
+
+export function hasEligibleNutritionPhysicianPackage(
+  snapshot: EntitlementSnapshot | null | undefined,
+): boolean {
+  if (!snapshot) return false;
+  if (!snapshot.entitlements.granted.includes("nutrition.physician_review")) return false;
+  return snapshot.grants.some((grant) =>
+    grant.revoked_at === null
+    && grant.source !== "launch_trial"
+    && eligibleNutritionPhysicianPackages.has(grant.package_code)
+    && grant.term_weeks !== null
+    && eligibleNutritionPhysicianTerms.has(grant.term_weeks),
+  );
+}

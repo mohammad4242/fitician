@@ -13,8 +13,9 @@ test("keeps EAS profiles isolated and remotely signed", async () => {
   const appConfig = await readFile(resolve(mobileRoot, "app.config.ts"), "utf8");
 
   assert.doesNotThrow(() => validateReleaseConfig(easConfig, appConfig));
-  for (const [name, profile] of Object.entries(easConfig.build)) {
-    if (name !== "production-device" && name !== "production-direct") {
+  for (const [name, definition] of Object.entries(easConfig.build)) {
+    const profile = { ...easConfig.build[definition.extends], ...definition };
+    if (name !== "production-device" && !name.startsWith("production-direct")) {
       assert.equal(profile.ios?.credentialsSource, "remote", `${name} iOS signing drifted`);
     }
     assert.equal(profile.distribution, name === "production" ? "store" : "internal");

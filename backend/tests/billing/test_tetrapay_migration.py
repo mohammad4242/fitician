@@ -14,7 +14,10 @@ def test_tetrapay_migration_extends_the_current_release_head():
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[2] / "alembic"))
     scripts = ScriptDirectory.from_config(config)
-    assert scripts.get_heads() == ["20261123_176"]
+    heads = scripts.get_heads()
+    assert len(heads) == 1
+    lineage = [rev.revision for rev in scripts.walk_revisions(base="20261121_187", head=heads[0])]
+    assert "20261123_176" in lineage
     assert scripts.get_revision("20261123_176").down_revision == "20261121_187"
 
 

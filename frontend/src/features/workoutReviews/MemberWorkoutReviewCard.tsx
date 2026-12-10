@@ -1,8 +1,15 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
+import { AppIcon } from "../../shared/AppIcon";
+import { AppErrorNotice } from "../../shared/AppErrorNotice";
+import { getApprovedPlanReviewSummary } from "./api";
 import type { WorkoutPlan, WorkoutPlanExercise } from "../workouts/types";
-import type { WorkoutReviewDifferenceEntry, WorkoutReviewMemberDetail } from "./types";
+import type {
+  ApprovedWorkoutPlanReviewSummary,
+  WorkoutReviewDifferenceEntry,
+  WorkoutReviewMemberDetail,
+} from "./types";
 import "./memberWorkoutReview.css";
 
 type MemberWorkoutReviewCardProps = {
@@ -99,7 +106,8 @@ export function MemberWorkoutReviewCard({
               <DifferenceRow
                 key={`${difference.change_type}-${difference.day_number}-${difference.order_index}-${index}`}
                 difference={difference}
-                review={review}
+                sourcePlan={review.source_plan}
+                targetPlan={review.proposed_plan}
                 isEnglish={isEnglish}
               />
             ))}
@@ -194,19 +202,150 @@ function PlanComparison({ review, isEnglish }: { review: WorkoutReviewMemberDeta
   );
 }
 
+export function ApprovedCoachChangesRow({
+  planId,
+  isEnglish,
+}: {
+  planId: string;
+  isEnglish: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [summary, setSummary] = useState<ApprovedWorkoutPlanReviewSummary | null>(null);
+  const [error, setError] = useState<unknown | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const l = (fa: string, en: string) => isEnglish ? en : fa;
+
+  useEffect(() => {
+    setOpen(false);
+    setSummary(null);
+    setError(null);
+    setLoading(false);
+  }, [planId]);
+
+  useEffect(() => {
+    if (!open || summary !== null) return undefined;
+    let active = true;
+    setLoading(true);
+    setError(null);
+    void getApprovedPlanReviewSummary(planId)
+      .then((loaded) => {
+        if (!active) return;
+        setSummary(loaded);
+        setError(null);
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setError(cause);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [open, planId, summary, attempt]);
+
+  return (
+    <section
+      className="approved-coach-changes"
+      data-testid={`approved-coach-changes-${planId}`}
+      aria-label={l("مربی چه تغییراتی داد؟", "What did the coach change?")}
+    >
+      <button
+        type="button"
+        className="approved-coach-changes__toggle"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span>{l("مربی چه تغییراتی داد؟", "What did the coach change?")}</span>
+        <span className={`approved-coach-changes__chevron${open ? " is-open" : ""}`} aria-hidden="true">
+          <AppIcon name="chevron" />
+        </span>
+      </button>
+      {open && (
+        <div className="approved-coach-changes__body">
+          {loading && (
+            <p className="approved-coach-changes__status" role="status">
+              {l("در حال دریافت خلاصهٔ تغییرات…", "Loading change summary…")}
+            </p>
+          )}
+          {!loading && error !== null && (
+            <div className="approved-coach-changes__error" role="alert">
+              <AppErrorNotice
+                audience="member"
+                context="workout"
+                error={error}
+                locale={isEnglish ? "en" : "fa"}
+              />
+              <button
+                type="button"
+                className="approved-coach-changes__retry"
+                onClick={() => setAttempt((value) => value + 1)}
+              >
+                {l("تلاش دوباره", "Try again")}
+              </button>
+            </div>
+          )}
+          {!loading && error === null && summary !== null && (
+            <>
+              {summary.coach_display_name && (
+                <p className="member-workout-review__coach">
+                  {l("مربی:", "Coach:")} <strong>{summary.coach_display_name}</strong>
+                </p>
+              )}
+              {summary.coach_note && (
+                <aside className="member-workout-review__note">
+                  <strong>{l("یادداشت مربی", "Coach note")}</strong>
+                  <p>{summary.coach_note}</p>
+                </aside>
+              )}
+              {summary.reviewed === true && summary.difference_summary.length === 0 ? (
+                <p className="member-workout-review__empty">
+                  {l("بررسی شد، بدون تغییر", "Reviewed, no changes")}
+                </p>
+              ) : (
+                <section className="member-workout-review__differences">
+                  <div className="member-workout-review__section-heading">
+                    <h3>{l("خلاصه تغییرات", "Change summary")}</h3>
+                    <span>{formatCount(summary.difference_summary.length, isEnglish)} {l("تغییر", "changes")}</span>
+                  </div>
+                  <ol>
+                    {summary.difference_summary.map((difference, index) => (
+                      <DifferenceRow
+                        key={`${difference.change_type}-${difference.day_number}-${difference.order_index}-${index}`}
+                        difference={difference}
+                        sourcePlan={summary.source_plan}
+                        targetPlan={summary.approved_plan}
+                        isEnglish={isEnglish}
+                      />
+                    ))}
+                  </ol>
+                </section>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function DifferenceRow({
   difference,
-  review,
+  sourcePlan,
+  targetPlan,
   isEnglish,
 }: {
   difference: WorkoutReviewDifferenceEntry;
-  review: WorkoutReviewMemberDetail;
+  sourcePlan: WorkoutPlan;
+  targetPlan: WorkoutPlan | null;
   isEnglish: boolean;
 }) {
   const l = (fa: string, en: string) => isEnglish ? en : fa;
   const changeLabel = changeLabels[difference.change_type] ?? [difference.change_type, difference.change_type];
-  const before = formatDifferenceValue(difference.generated, difference.change_type, review.source_plan, isEnglish);
-  const after = formatDifferenceValue(difference.approved, difference.change_type, review.proposed_plan, isEnglish);
+  const before = formatDifferenceValue(difference.generated, difference.change_type, sourcePlan, isEnglish);
+  const after = formatDifferenceValue(difference.approved, difference.change_type, targetPlan, isEnglish);
   return (
     <li>
       <div className="member-workout-review__difference-heading">

@@ -9,6 +9,21 @@ Latest authorized preparation, real backup/restore evidence and access blockers:
 Audit baseline: branch `main`, commit `bf182dd4`, 2026-10-10. Implementation is on
 `feat/iran-netherlands-architecture`. All unrelated untracked work is preserved.
 
+## Current management endpoints (2026-11-26)
+
+| Region | SSH alias | Public IPv4 | SSH port | Identity |
+| --- | --- | --- | --- | --- |
+| Germany | `alman` | `141.11.175.146` | 9011 | `~/.ssh/id_ed25519_alman` |
+| Iran | `iran` | `194.33.105.56` | 9011 | `~/.ssh/id_ed25519_iran` |
+
+These are management endpoints. Iran's Agent traffic continues to use private HTTPS at
+`fastcreate-560543.tail869ad5.ts.net`, mapped to Tailscale address `100.108.24.126`.
+Keep historical audit addresses as recorded (including the prior `141.11.175.252` and
+`141.11.175.231` records). See the
+[2026-11-13 IP migration verification report](infrastructure-ip-migration-2026-11-13.md)
+for historical SSH trust and audit records. The historical readiness statements below
+describe the original architecture audit.
+
 ## Placement and data flow
 
 ```mermaid

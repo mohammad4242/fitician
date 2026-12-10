@@ -26,7 +26,12 @@ from app.entitlements.generation_requests import (
 )
 from app.entitlements.plan_preview import consume_plan_preview, require_preview_available
 from app.entitlements.reservations import reserve_quota
-from app.entitlements.service import consume_quota, require_entitlement, require_quota_available
+from app.entitlements.service import (
+    consume_quota,
+    require_entitlement,
+    require_quota_available,
+    user_has_eligible_nutrition_physician_package,
+)
 from app.notifications.content import build_notification_payload
 from app.notifications.outbox import enqueue_notification_event
 from app.notifications.recipients import specialist_user_ids
@@ -1764,6 +1769,7 @@ def _finalize_selected_plan(
                 target_plan.review = NutritionPlanPhysicianReview(
                     status=NutritionPlanReviewStatus.PENDING,
                     expected_plan_revision=target_plan.revision,
+                    baseline_plan_id=target_plan.id,
                 )
                 db.flush()
                 review = target_plan.review
@@ -1836,8 +1842,7 @@ def latest_plan_bundle(
     if bundle_id is not None:
         statement = statement.where(NutritionPlanBundle.id == bundle_id)
     bundle = db.scalar(
-        statement
-        .order_by(NutritionPlanBundle.created_at.desc())
+        statement.order_by(NutritionPlanBundle.created_at.desc())
         .limit(1)
         .options(selectinload(NutritionPlanBundle.generations))
     )
@@ -2833,6 +2838,11 @@ def weekly_plan_response(
         is_user_visible=plan.is_user_visible,
         plan_role=plan_role,
         physician_review_required=plan.review is not None,
+        physician_supervision_eligible=(
+            user_has_eligible_nutrition_physician_package(db, plan.user_id)
+            if db is not None
+            else False
+        ),
         physician_review_status=plan.review.status.value if plan.review else None,
         physician_approved=(
             plan.lifecycle_status

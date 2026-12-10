@@ -4,7 +4,13 @@ import { type ReactNode, type RefObject, useEffect, useRef, useMemo, useState } 
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { formatIsoDate, formatPersianDateWithWeekday } from "@fitician/core";
+import {
+  formatIsoDate,
+  formatPersianDateWithWeekday,
+  hasEligibleNutritionPhysicianPackage,
+  type Conversation,
+  type EntitlementSnapshot,
+} from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
 import {
   dailyCalorieProgress,
@@ -23,11 +29,14 @@ import { PersianDatePicker } from "../../shared/PersianDatePicker";
 import { ProgressRing } from "../../shared/ProgressRing";
 import { useEntitlements } from "../entitlements/EntitlementContext";
 import { useAuthIdentity, useAuthIsAdmin } from "../auth/AuthContext";
+import { communicationApi } from "../communication/api";
+import { ConversationPanel } from "../communication/ConversationPanel";
 import * as nutritionApi from "./api";
 import type {
   DailyTrackingSummary,
   NutritionEstimate,
   NutritionTarget,
+  PhysicianPlanChanges,
   PlanComparison,
   SafetyDecision,
   WeeklyPlan,
@@ -56,7 +65,7 @@ function NutritionEstimatePageContent() {
   const resumedOperation = useRef<string | null>(null);
   const [searchParams] = useSearchParams();
   const returnPlanId = searchParams.get("planId");
-  const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
+  const { loading: entitlementsLoading, hasEntitlement, snapshot: entitlementSnapshot } = useEntitlements();
   const language = i18n.resolvedLanguage === "en" ? "en" : "fa";
   const isAdmin = useAuthIsAdmin();
   const hasFullAccess = isAdmin || hasEntitlement("nutrition.plan.generate");
@@ -544,7 +553,7 @@ function NutritionEstimatePageContent() {
             setPlan={setPlan}
             refreshTimeline={refreshTimeline}
           />
-          <DoctorSupervision language={language} plan={visiblePlan} />
+          <DoctorSupervision entitlementSnapshot={entitlementSnapshot} language={language} plan={visiblePlan} />
         </EstimateContent>
       )}
       {safetyGuideOpen && (
@@ -1617,7 +1626,15 @@ function PlanComparisonSection({
   );
 }
 
-function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: WeeklyPlan | null }) {
+function DoctorSupervision({
+  entitlementSnapshot,
+  language,
+  plan,
+}: {
+  entitlementSnapshot: EntitlementSnapshot | null;
+  language: "fa" | "en";
+  plan: WeeklyPlan | null;
+}) {
   const l = (fa: string, en: string) => language === "en" ? en : fa;
   const pendingStatuses = new Set(["pending", "pending_physician_review", "physician_review_in_progress", "awaiting_lab_information"]);
   const reviewRequired = plan?.physician_review_required === true;
@@ -1642,6 +1659,90 @@ function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: We
       : isPending
       ? l("پس از بررسی پزشک", "After physician review")
       : l("راهنمایی ثبت نشده", "No guidance recorded"));
+
+  const isEligible = !plan?.is_preview && (
+    plan?.physician_supervision_eligible !== undefined
+      ? plan.physician_supervision_eligible === true
+      : hasEligibleNutritionPhysicianPackage(entitlementSnapshot)
+  );
+
+  const [conversation, setConversation] = useState<Conversation | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
+  const [changesData, setChangesData] = useState<PhysicianPlanChanges | null>(null);
+  const [changesLoading, setChangesLoading] = useState(false);
+  const [changesError, setChangesError] = useState(false);
+  const [changesAttempt, setChangesAttempt] = useState(0);
+
+  useEffect(() => {
+    setConversation(null);
+    setChatOpen(false);
+    setChangesOpen(false);
+    setChangesData(null);
+    setChangesLoading(false);
+    setChangesError(false);
+  }, [plan?.id]);
+
+  useEffect(() => {
+    if (!isEligible || !plan || plan.is_preview || !reviewRequired) return undefined;
+    let active = true;
+    const loadConversation = async () => {
+      try {
+        const loaded = await communicationApi.conversation("nutrition", { planId: plan.id });
+        if (active) setConversation(loaded);
+      } catch {
+        // Keep current status; chat panel handles explicit retries if opened.
+      }
+    };
+    void loadConversation();
+    const timer = setInterval(() => {
+      if (typeof document === "undefined" || document.visibilityState !== "hidden") {
+        void loadConversation();
+      }
+    }, 10000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [isEligible, plan?.id, plan?.is_preview, reviewRequired]);
+
+  useEffect(() => {
+    if (!isEligible || !changesOpen || !plan || !isApproved) return undefined;
+    if (changesData && changesData.plan_id === plan.id && !changesError) return undefined;
+    let active = true;
+    setChangesLoading(true);
+    setChangesError(false);
+    void nutritionApi.getNutritionPhysicianChanges(plan.id)
+      .then((result) => {
+        if (!active) return;
+        setChangesData(result);
+        setChangesLoading(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setChangesError(true);
+        setChangesLoading(false);
+      });
+    return () => { active = false; };
+  }, [isEligible, changesOpen, plan?.id, isApproved, changesAttempt]);
+
+  const chatAvailable = conversation?.available === true;
+  const unreadCount = chatAvailable ? (conversation?.unread_count ?? 0) : 0;
+  const physicianDisplayName = conversation?.specialist_display_name || plan?.physician_display_name || null;
+  const chatSubtitle = !chatAvailable
+    ? l(
+        "بعد از اینکه پزشکت مشخص شد، می‌تونی از همین‌جا بهش پیام بدی.",
+        "Once your physician is assigned, you can message them right here.",
+      )
+    : physicianDisplayName
+      ? physicianDisplayName
+      : l("گفت‌وگو با پزشک فعال است", "Messaging with your physician is active");
+  const changesSubtitle = !isApproved
+    ? l(
+        "بعد از تأیید پزشکت، تغییرات برنامه رو اینجا می‌بینی.",
+        "After your physician approves your plan, you will see the changes here.",
+      )
+    : l("مشاهدهٔ تغییرات نسخهٔ تأییدشده", "View changes in the approved plan");
 
   return (
     <section className="nutrition-doctor-supervision" aria-labelledby="nutrition-doctor-title">
@@ -1701,6 +1802,162 @@ function DoctorSupervision({ language, plan }: { language: "fa" | "en"; plan: We
               </small>
             </span>
           </article>
+
+          {isEligible && (
+            <>
+              <div className="nutrition-doctor-row-group" data-testid="physician-chat-row-group">
+                <button
+                  type="button"
+                  className={`nutrition-doctor-item nutrition-doctor-item--action${!chatAvailable ? " nutrition-doctor-item--disabled" : " nutrition-doctor-item--link"}`}
+                  disabled={!chatAvailable}
+                  aria-expanded={chatAvailable ? chatOpen : undefined}
+                  onClick={() => { if (chatAvailable) setChatOpen((value) => !value); }}
+                >
+                  <span className="nutrition-doctor-item__symbol nutrition-doctor-item__symbol--chat" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+                    </svg>
+                  </span>
+                  <span className="nutrition-doctor-item__content">
+                    <span className="nutrition-doctor-item__header-row">
+                      <strong>{l("ارتباط با پزشک", "Contact physician")}</strong>
+                      {unreadCount > 0 && (
+                        <span
+                          className="nutrition-doctor-item__unread"
+                          aria-label={l(`${unreadCount} پیام خوانده‌نشده`, `${unreadCount} unread messages`)}
+                        >
+                          {unreadCount.toLocaleString(language === "en" ? "en-US" : "fa-IR")}
+                        </span>
+                      )}
+                    </span>
+                    <small className="nutrition-doctor-item__subtitle-wrap">{chatSubtitle}</small>
+                  </span>
+                  {chatAvailable && (
+                    <b className={`nutrition-doctor-item__chevron${chatOpen ? " is-open" : ""}`} aria-hidden="true">‹</b>
+                  )}
+                </button>
+                {chatOpen && chatAvailable && plan && (
+                  <div className="nutrition-doctor-drawer" data-testid="physician-chat-drawer">
+                    <ConversationPanel
+                      embedded
+                      initiallyOpen
+                      kind="nutrition"
+                      onConversationChange={(next) => { if (next !== null) setConversation(next); }}
+                      planId={plan.id}
+                      unavailableMessage={l(
+                        "بعد از اینکه پزشکت مشخص شد، می‌تونی از همین‌جا بهش پیام بدی.",
+                        "Once your physician is assigned, you can message them right here.",
+                      )}
+                    />
+                  </div>
+                )}
+              </div>
+
+              <div className="nutrition-doctor-row-group" data-testid="physician-changes-row-group">
+                {isApproved && plan ? (
+                  <>
+                    <button
+                      type="button"
+                      className="nutrition-doctor-item nutrition-doctor-item--action nutrition-doctor-item--link"
+                      aria-expanded={changesOpen}
+                      onClick={() => setChangesOpen((value) => !value)}
+                    >
+                      <span className="nutrition-doctor-item__symbol nutrition-doctor-item__symbol--changes" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M16 3h5v5" />
+                          <path d="M4 20 21 3" />
+                          <path d="M21 16v5h-5" />
+                          <path d="M15 15 21 21" />
+                          <path d="M4 4l5 5" />
+                        </svg>
+                      </span>
+                      <span className="nutrition-doctor-item__content">
+                        <strong>{l("پزشک چه تغییراتی داد؟", "What did the physician change?")}</strong>
+                        <small className="nutrition-doctor-item__subtitle-wrap">{changesSubtitle}</small>
+                      </span>
+                      <b className={`nutrition-doctor-item__chevron${changesOpen ? " is-open" : ""}`} aria-hidden="true">‹</b>
+                    </button>
+                    {changesOpen && (
+                      <div className="nutrition-doctor-drawer nutrition-doctor-changes" data-testid="physician-changes-drawer">
+                        {changesLoading && (
+                          <p className="nutrition-doctor-changes__status" role="status">
+                            {l("در حال بررسی تغییرات…", "Loading changes…")}
+                          </p>
+                        )}
+                        {!changesLoading && changesError && (
+                          <div className="nutrition-doctor-changes__error" role="alert">
+                            <p>{l("دریافت تغییرات ناموفق بود.", "Could not load physician changes.")}</p>
+                            <button type="button" onClick={() => setChangesAttempt((value) => value + 1)}>
+                              {l("تلاش دوباره", "Retry")}
+                            </button>
+                          </div>
+                        )}
+                        {!changesLoading && !changesError && changesData && (
+                          <>
+                            {changesData.status === "pending_approval" && (
+                              <p className="nutrition-doctor-changes__status">
+                                {l(
+                                  "بعد از تأیید پزشکت، تغییرات برنامه رو اینجا می‌بینی.",
+                                  "After your physician approves your plan, you will see the changes here.",
+                                )}
+                              </p>
+                            )}
+                            {changesData.status === "no_changes" && (
+                              <p className="nutrition-doctor-changes__status">
+                                {l(
+                                  "پزشکت برنامه رو بررسی کرد و تغییری نداد.",
+                                  "Your physician reviewed the plan and made no changes.",
+                                )}
+                              </p>
+                            )}
+                            {changesData.status === "baseline_unavailable" && (
+                              <p className="nutrition-doctor-changes__status">
+                                {l(
+                                  "جزئیات تغییرات این نسخه در دسترس نیست.",
+                                  "Change details are not available for this version.",
+                                )}
+                              </p>
+                            )}
+                            {changesData.status === "changed" && (
+                              <ul className="nutrition-doctor-changes__list">
+                                {changesData.changes.map((item, idx) => (
+                                  <li key={`${item.day_index}-${item.change_type}-${idx}`}>
+                                    {language === "en" ? item.summary_en : item.summary_fa}
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                            {changesData.physician_note && (
+                              <div className="nutrition-doctor-changes__note">
+                                <strong>{l("یادداشت پزشک", "Physician note")}</strong>
+                                <p>{changesData.physician_note}</p>
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <article className="nutrition-doctor-item nutrition-doctor-item--disabled" aria-disabled="true">
+                    <span className="nutrition-doctor-item__symbol nutrition-doctor-item__symbol--changes" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M16 3h5v5" />
+                        <path d="M4 20 21 3" />
+                        <path d="M21 16v5h-5" />
+                        <path d="M15 15 21 21" />
+                        <path d="M4 4l5 5" />
+                      </svg>
+                    </span>
+                    <span className="nutrition-doctor-item__content">
+                      <strong>{l("پزشک چه تغییراتی داد؟", "What did the physician change?")}</strong>
+                      <small className="nutrition-doctor-item__subtitle-wrap">{changesSubtitle}</small>
+                    </span>
+                  </article>
+                )}
+              </div>
+            </>
+          )}
 
           <Link className="nutrition-doctor-item nutrition-doctor-item--link" to="/nutrition-labs">
             <span className="nutrition-doctor-item__symbol nutrition-doctor-item__symbol--labs" aria-hidden="true">

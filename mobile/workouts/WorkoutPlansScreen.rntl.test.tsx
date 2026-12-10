@@ -1477,16 +1477,27 @@ test.each(["fa", "en"] as const)("toggles the initially collapsed execution guid
 });
 
 
-test("places the current-plan conversation immediately after workout history", () => {
+test("places conversation, coach video review row, and history in exact order with history last", () => {
+  mockUseMobileEntitlements.mockReturnValue({
+    error: null,
+    hasEntitlement: (entitlement) => entitlement === "training.plan.generate" || entitlement === "training.coach_review",
+    loading: false,
+    quotaFor: () => null,
+    refresh: jest.fn(),
+    retry: jest.fn(),
+    snapshot: { primary_package: null, trial: { active: false }, grants: [] } as never,
+  });
   mockActivePlan = makePlan("active", []);
   mockHistory = [makeHistoryVersion("active-plan", "active"), makeHistoryVersion("superseded-plan", "superseded")];
-  renderWorkoutPlans();
-  const history = screen.getByTestId("workout-history");
-  const conversation = screen.getByTestId("workout-conversation");
-  const siblings = conversation.parent!.children;
-  expect(siblings.indexOf(conversation)).toBeGreaterThan(siblings.indexOf(history));
-  expect(siblings.at(-1)).toBe(conversation);
-  expect(conversation.props.accessibilityLabel).toBe(mockActivePlan.id);
+  const { toJSON } = renderWorkoutPlans();
+  const serialized = JSON.stringify(toJSON());
+  const conversationIdx = serialized.indexOf("workout-conversation");
+  const videoIdx = serialized.indexOf("workout-video-review-section");
+  const historyIdx = serialized.indexOf("workout-history");
+  expect(conversationIdx).toBeGreaterThan(-1);
+  expect(videoIdx).toBeGreaterThan(conversationIdx);
+  expect(historyIdx).toBeGreaterThan(videoIdx);
+  expect(screen.getByTestId("workout-conversation").props.accessibilityLabel).toBe(mockActivePlan.id);
 });
 
 

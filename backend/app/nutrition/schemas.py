@@ -1302,6 +1302,7 @@ class WeeklyPlanResponse(BaseModel):
     is_user_visible: bool
     plan_role: str | None = None
     physician_review_required: bool = False
+    physician_supervision_eligible: bool = False
     physician_review_status: str | None = None
     physician_approved: bool
     review_status: str
@@ -1330,6 +1331,47 @@ class WeeklyPlanResponse(BaseModel):
     created_at: datetime
     started_at: datetime | None = None
     profile_summary: ReviewProfileSummary | None = None
+
+
+class PhysicianPlanChangeItemResponse(BaseModel):
+    change_type: Literal[
+        "quantity_changed",
+        "food_replaced",
+        "food_added",
+        "food_removed",
+        "meal_removed",
+        "meal_added",
+    ]
+    day_index: int
+    day_label_fa: str
+    day_label_en: str
+    meal_label_fa: str
+    meal_label_en: str
+    before_food_name_fa: str | None = None
+    before_food_name_en: str | None = None
+    after_food_name_fa: str | None = None
+    after_food_name_en: str | None = None
+    before_amount: float | None = None
+    after_amount: float | None = None
+    unit_fa: str | None = None
+    unit_en: str | None = None
+    summary_fa: str
+    summary_en: str
+
+
+class PhysicianPlanChangesResponse(BaseModel):
+    plan_id: UUID
+    baseline_plan_id: UUID | None = None
+    status: Literal[
+        "pending_approval",
+        "changed",
+        "no_changes",
+        "baseline_unavailable",
+    ]
+    physician_display_name: str | None = None
+    approved_at: datetime | None = None
+    physician_note: str | None = None
+    changes: list[PhysicianPlanChangeItemResponse] = Field(default_factory=list)
 
 
 class NutritionPlanStartRequest(BaseModel):

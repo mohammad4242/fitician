@@ -1,11 +1,15 @@
 import { request } from "../../shared/apiClient";
 
 import type {
+  ApprovedWorkoutPlanReviewSummary,
+  CoachReviewWeeklyCheckIn,
   WorkoutReviewDetail,
   WorkoutReviewMemberDetail,
   WorkoutReviewDraftUpdate,
   WorkoutReviewQueueItem,
   WorkoutReviewQueueView,
+  WorkoutReviewVideoItem,
+  WorkoutReviewVideoList,
 } from "./types";
 
 const basePath = "/api/v1/coach/workout-reviews";
@@ -94,5 +98,61 @@ export function rejectMemberWorkoutReview(
   return request(`${memberBasePath}/${reviewId}/reject`, {
     method: "POST",
     body: JSON.stringify({ expected_revision: expectedRevision, explanation }),
+  });
+}
+
+export function getApprovedPlanReviewSummary(
+  planId: string,
+): Promise<ApprovedWorkoutPlanReviewSummary> {
+  return request(`${memberBasePath}/by-plan/${encodeURIComponent(planId)}/summary`);
+}
+
+export function listCoachReviewCheckIns(
+  reviewId: string,
+): Promise<CoachReviewWeeklyCheckIn[]> {
+  return request(`${basePath}/${encodeURIComponent(reviewId)}/check-ins`);
+}
+
+export function listCoachReviewVideos(
+  reviewId: string,
+): Promise<WorkoutReviewVideoItem[]> {
+  return request(`${basePath}/${encodeURIComponent(reviewId)}/videos`);
+}
+
+export function listMemberPlanVideos(
+  planId: string,
+): Promise<WorkoutReviewVideoList> {
+  return request(`${memberBasePath}/by-plan/${encodeURIComponent(planId)}/videos`);
+}
+
+export function uploadMemberPlanVideo(
+  planId: string,
+  input: {
+    file: File;
+    workoutPlanExerciseId: string;
+    requestId: string;
+    durationSeconds?: number | null;
+    memberNote?: string | null;
+  },
+): Promise<WorkoutReviewVideoItem> {
+  const form = new FormData();
+  form.append("file", input.file);
+  form.append("workout_plan_exercise_id", input.workoutPlanExerciseId);
+  form.append("request_id", input.requestId);
+  if (input.durationSeconds !== undefined && input.durationSeconds !== null) {
+    form.append("duration_seconds", String(Math.round(input.durationSeconds)));
+  }
+  if (input.memberNote && input.memberNote.trim()) {
+    form.append("member_note", input.memberNote.trim());
+  }
+  return request(`${memberBasePath}/by-plan/${encodeURIComponent(planId)}/videos`, {
+    method: "POST",
+    body: form,
+  });
+}
+
+export function deleteMemberPlanVideo(videoId: string): Promise<void> {
+  return request(`${memberBasePath}/videos/${encodeURIComponent(videoId)}`, {
+    method: "DELETE",
   });
 }

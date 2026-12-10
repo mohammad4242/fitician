@@ -2,18 +2,20 @@ import {
   reviewDisclosureDefaultExpanded,
   reviewDisclosureKeys,
 } from "@fitician/core";
-import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 
+import { AppIcon } from "../ui/components/AppIcon";
 import { Button } from "../ui/components/Button";
 import { Card } from "../ui/components/Card";
 import { DisclosureCard } from "../ui/components/DisclosureCard";
 import { TextField } from "../ui/components/Input";
 import { RTL_ROW, RTL_TEXT } from "../ui/rtl";
 import { formatPersianNumber } from "../ui/locale";
+import { mobileRequestErrorMessage } from "../ui/requestState";
 import { fiticianTokens } from "../ui/tokens";
 import type { WorkoutPlan, WorkoutPlanExercise } from "./workoutApi";
-import type { MemberWorkoutReview } from "./workoutReviewApi";
+import type { ApprovedWorkoutPlanSummary, MemberWorkoutReview, WorkoutReviewApi } from "./workoutReviewApi";
 
 export interface MemberWorkoutReviewCardProps {
   readonly busy: boolean;
@@ -101,7 +103,8 @@ export function MemberWorkoutReviewCard({
             <DifferenceRow
               difference={difference}
               key={`${difference.change_type}-${difference.day_number}-${difference.order_index}-${index}`}
-              review={review}
+              sourcePlan={review.source_plan}
+              targetPlan={review.proposed_plan}
             />
           ))
         )}
@@ -170,12 +173,124 @@ function PlanComparison({ review }: { readonly review: MemberWorkoutReview }) {
   );
 }
 
+export function ApprovedCoachChangesRow({
+  planId,
+  reviewApi,
+}: {
+  readonly planId: string;
+  readonly reviewApi: WorkoutReviewApi;
+}) {
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [summary, setSummary] = useState<ApprovedWorkoutPlanSummary | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    setOpen(false);
+    setSummary(null);
+    setErrorMessage(null);
+    setLoading(false);
+  }, [planId]);
+
+  useEffect(() => {
+    if (!open || summary !== null || !reviewApi.getApprovedPlanSummary) return undefined;
+    let active = true;
+    setLoading(true);
+    setErrorMessage(null);
+    void reviewApi.getApprovedPlanSummary(planId)
+      .then((loaded) => {
+        if (!active) return;
+        setSummary(loaded);
+        setErrorMessage(null);
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        setErrorMessage(
+          mobileRequestErrorMessage(
+            cause,
+            "خلاصهٔ تغییرات مربی دریافت نشد. دوباره امتحان کن.",
+            { audience: "member", context: "workout" },
+          ),
+        );
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [attempt, open, planId, reviewApi, summary]);
+
+  return (
+    <View style={styles.approvedRow} testID={`approved-coach-changes-${planId}`}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen((current) => !current)}
+        style={({ pressed }) => [styles.approvedToggle, pressed && styles.approvedTogglePressed]}
+      >
+        <Text style={styles.approvedToggleLabel}>مربی چه تغییراتی داد؟</Text>
+        <AppIcon
+          color={fiticianTokens.colors.muted}
+          name={open ? "chevronUp" : "chevronDown"}
+          size={fiticianTokens.iconSize.sm}
+        />
+      </Pressable>
+      {open ? (
+        <View style={styles.approvedBody}>
+          {loading ? <Text style={styles.muted}>در حال دریافت خلاصهٔ تغییرات…</Text> : null}
+          {!loading && errorMessage !== null ? (
+            <View style={styles.approvedError}>
+              <Text accessibilityRole="alert" style={styles.validation}>{errorMessage}</Text>
+              <Button label="تلاش دوباره" onPress={() => setAttempt((value) => value + 1)} variant="ghost" />
+            </View>
+          ) : null}
+          {!loading && errorMessage === null && summary !== null ? (
+            <>
+              {summary.coach_display_name ? (
+                <Text style={styles.body}>مربی: <Text style={styles.emphasis}>{summary.coach_display_name}</Text></Text>
+              ) : null}
+              {summary.coach_note ? (
+                <View style={styles.note}>
+                  <Text style={styles.noteTitle}>یادداشت مربی</Text>
+                  <Text style={styles.body}>{summary.coach_note}</Text>
+                </View>
+              ) : null}
+              {summary.reviewed === true && summary.difference_summary.length === 0 ? (
+                <Text style={styles.muted}>بررسی شد، بدون تغییر</Text>
+              ) : (
+                <View style={styles.section}>
+                  <View style={styles.sectionHeading}>
+                    <Text style={styles.sectionTitle}>خلاصه تغییرات</Text>
+                    <Text style={styles.muted}>{formatPersianNumber(summary.difference_summary.length)} تغییر</Text>
+                  </View>
+                  {summary.difference_summary.map((difference, index) => (
+                    <DifferenceRow
+                      difference={difference}
+                      key={`${String(difference.change_type)}-${String(difference.day_number)}-${String(difference.order_index)}-${index}`}
+                      sourcePlan={summary.source_plan}
+                      targetPlan={summary.approved_plan}
+                    />
+                  ))}
+                </View>
+              )}
+            </>
+          ) : null}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
 function DifferenceRow({
   difference,
-  review,
+  sourcePlan,
+  targetPlan,
 }: {
   readonly difference: Record<string, unknown>;
-  readonly review: MemberWorkoutReview;
+  readonly sourcePlan: WorkoutPlan;
+  readonly targetPlan: WorkoutPlan | null;
 }) {
   const changeType = stringValue(difference.change_type) ?? "change";
   const label = changeLabels[changeType] ?? changeType;
@@ -193,12 +308,12 @@ function DifferenceRow({
       <View style={styles.beforeAfter}>
         <View style={styles.valueBlock}>
           <Text style={styles.muted}>قبل</Text>
-          <Text style={styles.value}>{formatDifferenceValue(difference.generated, changeType, review.source_plan)}</Text>
+          <Text style={styles.value}>{formatDifferenceValue(difference.generated, changeType, sourcePlan)}</Text>
         </View>
         <Text accessibilityElementsHidden style={styles.arrow}>→</Text>
         <View style={styles.valueBlock}>
           <Text style={styles.muted}>بعد</Text>
-          <Text style={styles.value}>{formatDifferenceValue(difference.approved, changeType, review.proposed_plan)}</Text>
+          <Text style={styles.value}>{formatDifferenceValue(difference.approved, changeType, targetPlan)}</Text>
         </View>
       </View>
     </View>
@@ -303,6 +418,12 @@ function stringValue(value: unknown): string | null {
 
 const styles = StyleSheet.create({
   actions: { gap: fiticianTokens.spacing[3] },
+  approvedBody: { borderTopColor: fiticianTokens.colors.line, borderTopWidth: 1, gap: fiticianTokens.spacing[3], padding: fiticianTokens.spacing[3] },
+  approvedError: { gap: fiticianTokens.spacing[2] },
+  approvedRow: { backgroundColor: fiticianTokens.colors.surfaceSubtle, borderColor: fiticianTokens.colors.line, borderRadius: fiticianTokens.radii.medium, borderWidth: 1, overflow: "hidden" },
+  approvedToggle: { ...RTL_ROW, alignItems: "center", justifyContent: "space-between", minHeight: 46, paddingHorizontal: fiticianTokens.spacing[3], paddingVertical: fiticianTokens.spacing[2] },
+  approvedToggleLabel: { ...RTL_TEXT, color: fiticianTokens.colors.ink, flex: 1, fontFamily: fiticianTokens.typography.fontFamily.bodyPersian, fontSize: fiticianTokens.typography.fontSize.sm, fontWeight: fiticianTokens.typography.fontWeight.medium },
+  approvedTogglePressed: { backgroundColor: fiticianTokens.colors.surfaceInteractive },
   arrow: { color: fiticianTokens.colors.aqua, fontSize: fiticianTokens.typography.fontSize.lg },
   beforeAfter: { ...RTL_ROW, alignItems: "center", gap: fiticianTokens.spacing[3] },
   body: { ...RTL_TEXT, color: fiticianTokens.colors.muted, fontFamily: fiticianTokens.typography.fontFamily.bodyPersian, fontSize: fiticianTokens.typography.fontSize.sm, lineHeight: 22 },

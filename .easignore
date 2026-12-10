@@ -33,11 +33,11 @@ dist/
 /exercise-import/
 # The Android startup overlay reuses one existing asset from the frontend workspace.
 /frontend/*
-!/frontend/src/
+!/frontend/src
 /frontend/src/*
-!/frontend/src/assets/
+!/frontend/src/assets
 /frontend/src/assets/*
-!/frontend/src/assets/branding/
+!/frontend/src/assets/branding
 /frontend/src/assets/branding/*
 !/frontend/src/assets/branding/fitician-logo.jpg
 /image_videos/

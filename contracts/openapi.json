@@ -11026,6 +11026,152 @@
         "title": "CoachQualityRatioResponse",
         "type": "object"
       },
+      "CoachReviewReplyMessageResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "coach_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coach Display Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "created_at"
+        ],
+        "title": "CoachReviewReplyMessageResponse",
+        "type": "object"
+      },
+      "CoachReviewWeeklyCheckInResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "coach_replies": {
+            "items": {
+              "$ref": "#/components/schemas/CoachReviewReplyMessageResponse"
+            },
+            "title": "Coach Replies",
+            "type": "array"
+          },
+          "cycle_id": {
+            "format": "uuid",
+            "title": "Cycle Id",
+            "type": "string"
+          },
+          "has_pain_or_limitation": {
+            "title": "Has Pain Or Limitation",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "note_optional": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note Optional"
+          },
+          "pain_exercise_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain Exercise Name En"
+          },
+          "pain_exercise_name_fa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain Exercise Name Fa"
+          },
+          "pain_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pain Note"
+          },
+          "perceived_difficulty": {
+            "title": "Perceived Difficulty",
+            "type": "string"
+          },
+          "recovery_rating": {
+            "title": "Recovery Rating",
+            "type": "string"
+          },
+          "sessions_completed": {
+            "title": "Sessions Completed",
+            "type": "integer"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "week_number": {
+            "title": "Week Number",
+            "type": "integer"
+          },
+          "workout_plan_id": {
+            "format": "uuid",
+            "title": "Workout Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "cycle_id",
+          "workout_plan_id",
+          "week_number",
+          "sessions_completed",
+          "perceived_difficulty",
+          "recovery_rating",
+          "has_pain_or_limitation",
+          "submitted_at"
+        ],
+        "title": "CoachReviewWeeklyCheckInResponse",
+        "type": "object"
+      },
       "CoachTemplateSelectionResponse": {
         "additionalProperties": false,
         "properties": {
@@ -11654,6 +11800,17 @@
               }
             ],
             "title": "Review Id"
+          },
+          "specialist_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Specialist Display Name"
           },
           "unread_count": {
             "title": "Unread Count",
@@ -16256,6 +16413,18 @@
             "title": "Body",
             "type": "string"
           },
+          "check_in_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check In Id"
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -16270,6 +16439,18 @@
             "format": "uuid",
             "title": "Sender Id",
             "type": "string"
+          },
+          "video_submission_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Submission Id"
           }
         },
         "required": [
@@ -22141,6 +22322,228 @@
           "action"
         ],
         "title": "PhysicianPlanActionInput",
+        "type": "object"
+      },
+      "PhysicianPlanChangeItemResponse": {
+        "properties": {
+          "after_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Amount"
+          },
+          "after_food_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Food Name En"
+          },
+          "after_food_name_fa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After Food Name Fa"
+          },
+          "before_amount": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Amount"
+          },
+          "before_food_name_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Food Name En"
+          },
+          "before_food_name_fa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before Food Name Fa"
+          },
+          "change_type": {
+            "enum": [
+              "quantity_changed",
+              "food_replaced",
+              "food_added",
+              "food_removed",
+              "meal_removed",
+              "meal_added"
+            ],
+            "title": "Change Type",
+            "type": "string"
+          },
+          "day_index": {
+            "title": "Day Index",
+            "type": "integer"
+          },
+          "day_label_en": {
+            "title": "Day Label En",
+            "type": "string"
+          },
+          "day_label_fa": {
+            "title": "Day Label Fa",
+            "type": "string"
+          },
+          "meal_label_en": {
+            "title": "Meal Label En",
+            "type": "string"
+          },
+          "meal_label_fa": {
+            "title": "Meal Label Fa",
+            "type": "string"
+          },
+          "summary_en": {
+            "title": "Summary En",
+            "type": "string"
+          },
+          "summary_fa": {
+            "title": "Summary Fa",
+            "type": "string"
+          },
+          "unit_en": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit En"
+          },
+          "unit_fa": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unit Fa"
+          }
+        },
+        "required": [
+          "change_type",
+          "day_index",
+          "day_label_fa",
+          "day_label_en",
+          "meal_label_fa",
+          "meal_label_en",
+          "summary_fa",
+          "summary_en"
+        ],
+        "title": "PhysicianPlanChangeItemResponse",
+        "type": "object"
+      },
+      "PhysicianPlanChangesResponse": {
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "baseline_plan_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Plan Id"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/PhysicianPlanChangeItemResponse"
+            },
+            "title": "Changes",
+            "type": "array"
+          },
+          "physician_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physician Display Name"
+          },
+          "physician_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Physician Note"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending_approval",
+              "changed",
+              "no_changes",
+              "baseline_unavailable"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan_id",
+          "status"
+        ],
+        "title": "PhysicianPlanChangesResponse",
         "type": "object"
       },
       "PhysicianReviewMode": {
@@ -31597,6 +32000,11 @@
             ],
             "title": "Physician Review Status"
           },
+          "physician_supervision_eligible": {
+            "default": false,
+            "title": "Physician Supervision Eligible",
+            "type": "boolean"
+          },
           "physician_user_visible_notes": {
             "anyOf": [
               {
@@ -32304,6 +32712,43 @@
         "title": "WorkoutCycleStatus",
         "type": "string"
       },
+      "WorkoutCycleWeeklyCheckInCoachReplyResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "coach_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coach Display Name"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "created_at"
+        ],
+        "title": "WorkoutCycleWeeklyCheckInCoachReplyResponse",
+        "type": "object"
+      },
       "WorkoutCycleWeeklyCheckInDifficulty": {
         "enum": [
           "too_easy",
@@ -32393,6 +32838,23 @@
       "WorkoutCycleWeeklyCheckInResponse": {
         "additionalProperties": false,
         "properties": {
+          "coach_replies": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutCycleWeeklyCheckInCoachReplyResponse"
+            },
+            "title": "Coach Replies",
+            "type": "array"
+          },
+          "coach_reply": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorkoutCycleWeeklyCheckInCoachReplyResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "created_at": {
             "format": "date-time",
             "title": "Created At",
@@ -32918,6 +33380,90 @@
           "review_status"
         ],
         "title": "WorkoutHistoryItem",
+        "type": "object"
+      },
+      "WorkoutPlanApprovedReviewSummaryResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "approved_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approved At"
+          },
+          "approved_plan": {
+            "$ref": "#/components/schemas/WorkoutPlanResponse"
+          },
+          "coach_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coach Display Name"
+          },
+          "coach_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coach Note"
+          },
+          "difference_summary": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Difference Summary",
+            "type": "array"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "review_id": {
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "reviewed": {
+            "const": true,
+            "default": true,
+            "title": "Reviewed",
+            "type": "boolean"
+          },
+          "source_plan": {
+            "$ref": "#/components/schemas/WorkoutPlanResponse"
+          },
+          "source_plan_id": {
+            "format": "uuid",
+            "title": "Source Plan Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "review_id",
+          "plan_id",
+          "source_plan_id",
+          "source_plan",
+          "approved_plan",
+          "difference_summary"
+        ],
+        "title": "WorkoutPlanApprovedReviewSummaryResponse",
         "type": "object"
       },
       "WorkoutPlanCoachReviewResponse": {
@@ -34273,6 +34819,168 @@
         "title": "WorkoutReviewStatus",
         "type": "string"
       },
+      "WorkoutReviewVideoListResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "coach_assigned": {
+            "title": "Coach Assigned",
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WorkoutReviewVideoResponse"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          },
+          "max_duration_seconds": {
+            "title": "Max Duration Seconds",
+            "type": "integer"
+          },
+          "review_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Id"
+          }
+        },
+        "required": [
+          "coach_assigned",
+          "max_bytes",
+          "max_duration_seconds"
+        ],
+        "title": "WorkoutReviewVideoListResponse",
+        "type": "object"
+      },
+      "WorkoutReviewVideoResponse": {
+        "additionalProperties": false,
+        "properties": {
+          "coach_replies": {
+            "items": {
+              "$ref": "#/components/schemas/CoachReviewReplyMessageResponse"
+            },
+            "title": "Coach Replies",
+            "type": "array"
+          },
+          "content_path": {
+            "title": "Content Path",
+            "type": "string"
+          },
+          "content_type": {
+            "title": "Content Type",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "day_number": {
+            "title": "Day Number",
+            "type": "integer"
+          },
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "exercise_name_en": {
+            "title": "Exercise Name En",
+            "type": "string"
+          },
+          "exercise_name_fa": {
+            "title": "Exercise Name Fa",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "member_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Member Note"
+          },
+          "plan_id": {
+            "format": "uuid",
+            "title": "Plan Id",
+            "type": "string"
+          },
+          "review_id": {
+            "format": "uuid",
+            "title": "Review Id",
+            "type": "string"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "size_bytes": {
+            "title": "Size Bytes",
+            "type": "integer"
+          },
+          "status": {
+            "enum": [
+              "pending_review",
+              "reviewed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "workout_plan_exercise_id": {
+            "format": "uuid",
+            "title": "Workout Plan Exercise Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "review_id",
+          "plan_id",
+          "workout_plan_exercise_id",
+          "exercise_name_fa",
+          "exercise_name_en",
+          "day_number",
+          "content_type",
+          "size_bytes",
+          "status",
+          "created_at",
+          "content_path"
+        ],
+        "title": "WorkoutReviewVideoResponse",
+        "type": "object"
+      },
       "WorkoutTimelineState": {
         "enum": [
           "no_plan",
@@ -34339,10 +35047,34 @@
             "title": "Body",
             "type": "string"
           },
+          "check_in_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Check In Id"
+          },
           "request_id": {
             "format": "uuid",
             "title": "Request Id",
             "type": "string"
+          },
+          "video_submission_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Video Submission Id"
           }
         },
         "required": [
@@ -43553,6 +44285,58 @@
         ]
       }
     },
+    "/api/v1/coach/workout-reviews/{review_id}/check-ins": {
+      "get": {
+        "operationId": "read_review_check_ins_api_v1_coach_workout_reviews__review_id__check_ins_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CoachReviewWeeklyCheckInResponse"
+                  },
+                  "title": "Response Read Review Check Ins Api V1 Coach Workout Reviews  Review Id  Check Ins Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Review Check Ins",
+        "tags": [
+          "coach-workout-reviews"
+        ]
+      }
+    },
     "/api/v1/coach/workout-reviews/{review_id}/claim": {
       "post": {
         "operationId": "claim_review_api_v1_coach_workout_reviews__review_id__claim_post",
@@ -43866,6 +44650,58 @@
           }
         ],
         "summary": "Submit Review",
+        "tags": [
+          "coach-workout-reviews"
+        ]
+      }
+    },
+    "/api/v1/coach/workout-reviews/{review_id}/videos": {
+      "get": {
+        "operationId": "list_coach_review_videos_api_v1_coach_workout_reviews__review_id__videos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WorkoutReviewVideoResponse"
+                  },
+                  "title": "Response List Coach Review Videos Api V1 Coach Workout Reviews  Review Id  Videos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Coach Review Videos",
         "tags": [
           "coach-workout-reviews"
         ]
@@ -49463,6 +50299,53 @@
         ]
       }
     },
+    "/api/v1/nutrition/plans/{plan_id}/physician-changes": {
+      "get": {
+        "operationId": "read_plan_physician_changes_api_v1_nutrition_plans__plan_id__physician_changes_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhysicianPlanChangesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Plan Physician Changes",
+        "tags": [
+          "nutrition"
+        ]
+      }
+    },
     "/api/v1/nutrition/plans/{plan_id}/shopping-list": {
       "get": {
         "operationId": "read_shopping_list_api_v1_nutrition_plans__plan_id__shopping_list_get",
@@ -54133,6 +55016,203 @@
         ]
       }
     },
+    "/api/v1/workout-reviews/by-plan/{plan_id}/summary": {
+      "get": {
+        "operationId": "read_approved_plan_review_summary_api_v1_workout_reviews_by_plan__plan_id__summary_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkoutPlanApprovedReviewSummaryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Approved Plan Review Summary",
+        "tags": [
+          "workout-reviews"
+        ]
+      }
+    },
+    "/api/v1/workout-reviews/by-plan/{plan_id}/videos": {
+      "get": {
+        "operationId": "list_member_plan_videos_api_v1_workout_reviews_by_plan__plan_id__videos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkoutReviewVideoListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Member Plan Videos",
+        "tags": [
+          "workout-reviews"
+        ]
+      },
+      "post": {
+        "operationId": "create_member_plan_video_api_v1_workout_reviews_by_plan__plan_id__videos_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Plan Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "properties": {
+                  "duration_seconds": {
+                    "anyOf": [
+                      {
+                        "type": "integer"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Duration Seconds"
+                  },
+                  "file": {
+                    "contentMediaType": "application/octet-stream",
+                    "title": "File",
+                    "type": "string"
+                  },
+                  "member_note": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "title": "Member Note"
+                  },
+                  "request_id": {
+                    "format": "uuid",
+                    "title": "Request Id",
+                    "type": "string"
+                  },
+                  "workout_plan_exercise_id": {
+                    "format": "uuid",
+                    "title": "Workout Plan Exercise Id",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "file",
+                  "workout_plan_exercise_id",
+                  "request_id"
+                ],
+                "title": "_VideoUploadForm",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkoutReviewVideoResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Member Plan Video",
+        "tags": [
+          "workout-reviews"
+        ]
+      }
+    },
     "/api/v1/workout-reviews/current": {
       "get": {
         "operationId": "read_current_member_review_api_v1_workout_reviews_current_get",
@@ -54154,6 +55234,93 @@
           }
         ],
         "summary": "Read Current Member Review",
+        "tags": [
+          "workout-reviews"
+        ]
+      }
+    },
+    "/api/v1/workout-reviews/videos/{video_id}": {
+      "delete": {
+        "operationId": "remove_member_plan_video_api_v1_workout_reviews_videos__video_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Remove Member Plan Video",
+        "tags": [
+          "workout-reviews"
+        ]
+      }
+    },
+    "/api/v1/workout-reviews/videos/{video_id}/content": {
+      "get": {
+        "operationId": "read_review_video_content_api_v1_workout_reviews_videos__video_id__content_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "video_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Video Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Read Review Video Content",
         "tags": [
           "workout-reviews"
         ]

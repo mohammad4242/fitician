@@ -7,7 +7,13 @@ from urllib.parse import unquote, urlsplit
 
 PUBLIC_PATH_PREFIX = "/media/"
 PRIVATE_SCOPES = frozenset(
-    {"body-photos", "food-photos", "profile-photos", "nutrition-labs"}
+    {
+        "body-photos",
+        "food-photos",
+        "profile-photos",
+        "nutrition-labs",
+        "workout-review-videos",
+    }
 )
 
 

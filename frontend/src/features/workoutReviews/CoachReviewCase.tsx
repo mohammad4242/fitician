@@ -1,5 +1,7 @@
+import { createMessageRequestId } from "@fitician/core";
 import { ConversationPanel } from "../communication/ConversationPanel";
-import { useState } from "react";
+import { communicationApi } from "../communication/api";
+import { useEffect, useState } from "react";
 
 import { ReviewDisclosure } from "../../shared/ReviewDisclosure";
 import { ReviewProfileSummaryCard } from "../../shared/ReviewProfileSummaryCard";
@@ -9,11 +11,14 @@ import {
   SpecialistCaseTabs,
   SpecialistStatusBadge,
 } from "../../shared/specialistWorkbench";
+import { listCoachReviewCheckIns, listCoachReviewVideos } from "./api";
 import type {
+  CoachReviewWeeklyCheckIn,
   CoachTemplateSelection,
   WorkoutReviewDayDraft,
   WorkoutReviewDetail,
   WorkoutReviewExerciseDraft,
+  WorkoutReviewVideoItem,
 } from "./types";
 
 type CoachCaseTab = "summary" | "profile" | "workout" | "feedback" | "notes";
@@ -178,8 +183,233 @@ function CoachCaseSummary({ fa, selected }: { readonly fa: boolean; readonly sel
 }
 
 function CoachFeedback({ fa, selected }: { readonly fa: boolean; readonly selected: WorkoutReviewDetail }) {
+  const [checkIns, setCheckIns] = useState<CoachReviewWeeklyCheckIn[]>([]);
+  const [checkInsLoading, setCheckInsLoading] = useState(true);
+  const [checkInsError, setCheckInsError] = useState<string | null>(null);
+  const [checkInDrafts, setCheckInDrafts] = useState<Record<string, string>>({});
+  const [sendingCheckInId, setSendingCheckInId] = useState<string | null>(null);
+
+  const [videos, setVideos] = useState<WorkoutReviewVideoItem[]>([]);
+  const [videosLoading, setVideosLoading] = useState(true);
+  const [videosError, setVideosError] = useState<string | null>(null);
+  const [videoDrafts, setVideoDrafts] = useState<Record<string, string>>({});
+  const [sendingVideoId, setSendingVideoId] = useState<string | null>(null);
+  const [replyError, setReplyError] = useState<string | null>(null);
+
+  const canReply = selected.claimed_by_user_id !== null;
+
+  async function refreshCheckIns() {
+    setCheckInsLoading(true);
+    setCheckInsError(null);
+    try {
+      setCheckIns(await listCoachReviewCheckIns(selected.id));
+    } catch {
+      setCheckInsError(fa ? "دریافت چک‌این‌های این برنامه ناموفق بود." : "Could not load weekly check-ins.");
+    } finally {
+      setCheckInsLoading(false);
+    }
+  }
+
+  async function refreshVideos() {
+    setVideosLoading(true);
+    setVideosError(null);
+    try {
+      setVideos(await listCoachReviewVideos(selected.id));
+    } catch {
+      setVideosError(fa ? "دریافت ویدئوهای این پرونده ناموفق بود." : "Could not load submitted videos.");
+    } finally {
+      setVideosLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    let active = true;
+    setCheckIns([]);
+    setVideos([]);
+    setReplyError(null);
+    setCheckInsLoading(true);
+    setVideosLoading(true);
+    void listCoachReviewCheckIns(selected.id)
+      .then((loaded) => { if (active) { setCheckIns(loaded); setCheckInsError(null); } })
+      .catch(() => { if (active) setCheckInsError(fa ? "دریافت چک‌این‌های این برنامه ناموفق بود." : "Could not load weekly check-ins."); })
+      .finally(() => { if (active) setCheckInsLoading(false); });
+    void listCoachReviewVideos(selected.id)
+      .then((loaded) => { if (active) { setVideos(loaded); setVideosError(null); } })
+      .catch(() => { if (active) setVideosError(fa ? "دریافت ویدئوهای این پرونده ناموفق بود." : "Could not load submitted videos."); })
+      .finally(() => { if (active) setVideosLoading(false); });
+    return () => { active = false; };
+  }, [selected.id, fa]);
+
+  async function sendCheckInReply(checkInId: string) {
+    const body = (checkInDrafts[checkInId] ?? "").trim();
+    if (!body || !canReply || sendingCheckInId !== null) return;
+    setSendingCheckInId(checkInId);
+    setReplyError(null);
+    try {
+      await communicationApi.send("workout", selected.id, body, createMessageRequestId(), { checkInId });
+      setCheckInDrafts((current) => ({ ...current, [checkInId]: "" }));
+      await refreshCheckIns();
+    } catch {
+      setReplyError(fa ? "ثبت پاسخ چک‌این ناموفق بود. دوباره امتحان کن." : "Could not send check-in reply.");
+    } finally {
+      setSendingCheckInId(null);
+    }
+  }
+
+  async function sendVideoReply(videoId: string) {
+    const body = (videoDrafts[videoId] ?? "").trim();
+    if (!body || !canReply || sendingVideoId !== null) return;
+    setSendingVideoId(videoId);
+    setReplyError(null);
+    try {
+      await communicationApi.send("workout", selected.id, body, createMessageRequestId(), { videoSubmissionId: videoId });
+      setVideoDrafts((current) => ({ ...current, [videoId]: "" }));
+      await refreshVideos();
+    } catch {
+      setReplyError(fa ? "ثبت پاسخ ویدئو ناموفق بود. دوباره امتحان کن." : "Could not send video reply.");
+    } finally {
+      setSendingVideoId(null);
+    }
+  }
+
   return (
     <div className="coach-review-feedback-tab">
+      {replyError ? <p className="coach-review-editor-error" role="alert">{replyError}</p> : null}
+
+      <section className="coach-review-summary-section" data-testid="coach-case-checkins">
+        <h3>{fa ? "چک‌این‌های هفتگی این برنامه" : "Weekly check-ins for this plan"}</h3>
+        {checkInsLoading ? (
+          <p className="coach-review-empty-state">{fa ? "در حال دریافت چک‌این‌ها…" : "Loading check-ins…"}</p>
+        ) : checkInsError ? (
+          <div className="coach-review-inline-error" role="alert">
+            <p>{checkInsError}</p>
+            <button type="button" onClick={() => void refreshCheckIns()}>{fa ? "تلاش دوباره" : "Retry"}</button>
+          </div>
+        ) : checkIns.length === 0 ? (
+          <p className="coach-review-empty-state">{fa ? "چک‌این هفتگی برای این برنامه ثبت نشده است." : "No weekly check-ins recorded for this plan."}</p>
+        ) : (
+          <div className="coach-feedback-list">
+            {checkIns.map((item) => (
+              <article className="coach-feedback-item" key={item.id} data-testid={`coach-checkin-${item.id}`}>
+                <div className="coach-feedback-item__head">
+                  <strong>{fa ? `هفتهٔ ${faNumber(item.week_number)}` : `Week ${item.week_number}`}</strong>
+                  <span>
+                    {fa
+                      ? `${faNumber(item.sessions_completed)} جلسه · فشار: ${humanizeCheckInValue(item.perceived_difficulty, true)} · ریکاوری: ${humanizeCheckInValue(item.recovery_rating, true)}`
+                      : `${item.sessions_completed} sessions · Difficulty: ${humanizeCheckInValue(item.perceived_difficulty, false)} · Recovery: ${humanizeCheckInValue(item.recovery_rating, false)}`}
+                  </span>
+                </div>
+                {item.has_pain_or_limitation && (
+                  <p className="coach-feedback-item__warning">
+                    {fa ? "گزارش درد/محدودیت:" : "Pain/limitation:"}{" "}
+                    {fa ? (item.pain_exercise_name_fa ?? "") : (item.pain_exercise_name_en ?? "")}
+                    {item.pain_note ? ` — ${item.pain_note}` : ""}
+                  </p>
+                )}
+                {item.note_optional && <p className="coach-feedback-item__note">{item.note_optional}</p>}
+                {item.coach_replies.length > 0 && (
+                  <div className="coach-feedback-replies">
+                    {item.coach_replies.map((reply) => (
+                      <div className="coach-feedback-reply" key={reply.id}>
+                        <span className="coach-feedback-reply__badge">{fa ? "پاسخ مربی" : "Coach reply"}</span>
+                        <p>{reply.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="coach-feedback-composer">
+                  <textarea
+                    aria-label={fa ? `پاسخ به چک‌این هفتهٔ ${faNumber(item.week_number)}` : `Reply to week ${item.week_number} check-in`}
+                    disabled={!canReply || sendingCheckInId === item.id}
+                    maxLength={2000}
+                    placeholder={fa ? "پاسخ مربی به این چک‌این…" : "Coach reply to this check-in…"}
+                    rows={2}
+                    value={checkInDrafts[item.id] ?? ""}
+                    onChange={(event) => setCheckInDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
+                  />
+                  <button
+                    type="button"
+                    disabled={!canReply || sendingCheckInId === item.id || !(checkInDrafts[item.id] ?? "").trim()}
+                    onClick={() => void sendCheckInReply(item.id)}
+                  >
+                    {sendingCheckInId === item.id ? (fa ? "در حال ارسال…" : "Sending…") : (fa ? "ثبت پاسخ" : "Send reply")}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="coach-review-summary-section" data-testid="coach-case-videos">
+        <h3>{fa ? "ویدئوهای ارسالی کاربر" : "Submitted form-check videos"}</h3>
+        {videosLoading ? (
+          <p className="coach-review-empty-state">{fa ? "در حال دریافت ویدئوها…" : "Loading videos…"}</p>
+        ) : videosError ? (
+          <div className="coach-review-inline-error" role="alert">
+            <p>{videosError}</p>
+            <button type="button" onClick={() => void refreshVideos()}>{fa ? "تلاش دوباره" : "Retry"}</button>
+          </div>
+        ) : videos.length === 0 ? (
+          <p className="coach-review-empty-state">{fa ? "ویدئویی برای این پرونده ارسال نشده است." : "No videos have been submitted for this case."}</p>
+        ) : (
+          <div className="coach-feedback-list">
+            {videos.map((video) => (
+              <article className="coach-feedback-item" key={video.id} data-testid={`coach-video-${video.id}`}>
+                <div className="coach-feedback-item__head">
+                  <strong>
+                    {fa
+                      ? `روز ${faNumber(video.day_number)} · ${video.exercise_name_fa}`
+                      : `Day ${video.day_number} · ${video.exercise_name_en}`}
+                  </strong>
+                  <span className={`coach-video-status coach-video-status--${video.status}`}>
+                    {video.status === "reviewed"
+                      ? (fa ? "پاسخ ثبت شد" : "Reviewed")
+                      : (fa ? "در انتظار بررسی" : "Pending review")}
+                  </span>
+                </div>
+                {video.member_note && <p className="coach-feedback-item__note">{video.member_note}</p>}
+                <video
+                  className="coach-feedback-video"
+                  controls
+                  playsInline
+                  preload="metadata"
+                  src={video.content_path}
+                />
+                {video.coach_replies.length > 0 && (
+                  <div className="coach-feedback-replies">
+                    {video.coach_replies.map((reply) => (
+                      <div className="coach-feedback-reply" key={reply.id}>
+                        <span className="coach-feedback-reply__badge">{fa ? "پاسخ مربی" : "Coach reply"}</span>
+                        <p>{reply.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="coach-feedback-composer">
+                  <textarea
+                    aria-label={fa ? `پاسخ به ویدئوی ${video.exercise_name_fa}` : `Reply to ${video.exercise_name_en} video`}
+                    disabled={!canReply || sendingVideoId === video.id}
+                    maxLength={2000}
+                    placeholder={fa ? "بازخورد مربی برای این ویدئو…" : "Coach feedback for this clip…"}
+                    rows={2}
+                    value={videoDrafts[video.id] ?? ""}
+                    onChange={(event) => setVideoDrafts((current) => ({ ...current, [video.id]: event.target.value }))}
+                  />
+                  <button
+                    type="button"
+                    disabled={!canReply || sendingVideoId === video.id || !(videoDrafts[video.id] ?? "").trim()}
+                    onClick={() => void sendVideoReply(video.id)}
+                  >
+                    {sendingVideoId === video.id ? (fa ? "در حال ارسال…" : "Sending…") : (fa ? "ثبت پاسخ" : "Send reply")}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
       <section className="coach-review-summary-section">
         <h3>{fa ? "بازخورد و سوابق پرونده" : "Case feedback and history"}</h3>
         {selected.member_rejection_note ? (
@@ -197,6 +427,20 @@ function CoachFeedback({ fa, selected }: { readonly fa: boolean; readonly select
       </section>
     </div>
   );
+}
+
+function humanizeCheckInValue(value: string, fa: boolean) {
+  const labels: Record<string, [string, string]> = {
+    too_easy: ["خیلی سبک", "Too easy"],
+    easy: ["سبک", "Easy"],
+    appropriate: ["مناسب", "Appropriate"],
+    hard: ["سنگین", "Hard"],
+    too_hard: ["خیلی سنگین", "Too hard"],
+    good: ["خوب", "Good"],
+    average: ["متوسط", "Average"],
+    poor: ["ضعیف", "Poor"],
+  };
+  return labels[value]?.[fa ? 0 : 1] ?? value;
 }
 
 function CoachNotes({

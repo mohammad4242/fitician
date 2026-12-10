@@ -1,6 +1,8 @@
 import type { components } from "./generated/api.js";
 import type { TransportRequest } from "./transport.js";
-export type Conversation = components["schemas"]["ConversationResponse"];
+export type Conversation = components["schemas"]["ConversationResponse"] & {
+  readonly specialist_display_name?: string | null;
+};
 export type ProgramMessage = components["schemas"]["MessageResponse"];
 export type NotificationInbox = components["schemas"]["NotificationInboxPage"];
 export type PersonalNotificationSettings = components["schemas"]["NotificationPreferencesResponse"];
@@ -23,7 +25,22 @@ export function createCommunicationApi(request: CommunicationRequest) {
       if (!response || !Array.isArray(response.messages) || typeof response.available !== "boolean") throw new Error("Invalid conversation response");
       return response;
     },
-    send: (kind: ConversationKind, reviewId: string, body: string, requestId: string) => request<ProgramMessage>({ method: "POST", path: path(kind, reviewId), body: { body, request_id: requestId } }),
+    send: (
+      kind: ConversationKind,
+      reviewId: string,
+      body: string,
+      requestId: string,
+      target?: { checkInId?: string; videoSubmissionId?: string },
+    ) => request<ProgramMessage>({
+      method: "POST",
+      path: path(kind, reviewId),
+      body: {
+        body,
+        request_id: requestId,
+        ...(target?.checkInId ? { check_in_id: target.checkInId } : {}),
+        ...(target?.videoSubmissionId ? { video_submission_id: target.videoSubmissionId } : {}),
+      },
+    }),
     readConversation: (kind: ConversationKind, reviewId: string, messageId: string) => request<void>({ method: "PUT", path: `${path(kind, reviewId)}/read`, body: { message_id: messageId } }),
     inbox: (before?: string) => request<NotificationInbox>({ method: "GET", path: `/api/v1/notifications/inbox${before ? `?before=${encodeURIComponent(before)}` : ""}` }),
     readNotification: (id: string) => request<void>({ method: "PUT", path: `/api/v1/notifications/inbox/${encodeURIComponent(id)}/read` }),

@@ -1,5 +1,11 @@
 # Iran to Germany Agent connectivity
 
+Germany's public management endpoint is `alman` / `141.11.175.146:9011` (updated
+2026-11-26 from `141.11.175.231:9011`). Iran remains `iran` / `194.33.105.56:9011`.
+This public-IP change does not change the private Agent URL or Tailscale address below.
+See the prior [IP migration verification report](infrastructure-ip-migration-2026-11-13.md)
+for the 2026-11-13 migration history.
+
 Iran Agent consumers use `extra_hosts` in `compose.prod.iran.yaml`. Backend-2
 inherits Backend's mapping. Food-photo worker, body-analysis worker and scheduler
 have the same mapping. Notification delivery does not call Agent Service.

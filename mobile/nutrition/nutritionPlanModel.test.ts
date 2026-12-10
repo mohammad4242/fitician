@@ -34,6 +34,7 @@ function plan(overrides: Partial<NutritionPlan> = {}): NutritionPlan {
     physician_approved: true,
     physician_approved_at: "2026-09-07T00:00:00Z",
     physician_review_required: true,
+    physician_supervision_eligible: false,
     physician_change_summary: [],
     physician_display_name: null,
     physician_user_visible_notes: null,

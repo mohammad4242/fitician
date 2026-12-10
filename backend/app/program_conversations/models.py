@@ -18,6 +18,15 @@ class ProgramMessage(Base):
         CheckConstraint(
             "char_length(btrim(body)) BETWEEN 1 AND 2000", name="ck_program_message_body"
         ),
+        CheckConstraint(
+            "NOT (check_in_id IS NOT NULL AND video_submission_id IS NOT NULL)",
+            name="ck_program_message_single_target",
+        ),
+        CheckConstraint(
+            "(check_in_id IS NULL AND video_submission_id IS NULL) "
+            "OR workout_review_id IS NOT NULL",
+            name="ck_program_message_target_requires_workout_review",
+        ),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     workout_review_id: Mapped[UUID | None] = mapped_column(
@@ -25,6 +34,15 @@ class ProgramMessage(Base):
     )
     nutrition_review_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("nutrition_plan_physician_reviews.id", ondelete="CASCADE"), index=True
+    )
+    check_in_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("workout_cycle_weekly_check_ins.id", ondelete="SET NULL"), index=True
+    )
+    video_submission_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("workout_review_videos.id", ondelete="SET NULL"), index=True
+    )
+    specialist_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
     sender_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
