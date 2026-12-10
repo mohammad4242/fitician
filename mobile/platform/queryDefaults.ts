@@ -26,12 +26,14 @@ export function mobileRetryDelay(attemptIndex: number): number {
 
 export const mobileQueryDefaults: DefaultOptions = {
   queries: {
+    gcTime: process.env.NODE_ENV === "test" ? 0 : undefined,
     networkMode: "online",
     refetchOnReconnect: true,
     retry: (failureCount, error) => shouldRetryMobileQuery(failureCount, error),
     retryDelay: mobileRetryDelay,
   },
   mutations: {
+    gcTime: process.env.NODE_ENV === "test" ? 0 : undefined,
     networkMode: "always",
     retry: false,
   },

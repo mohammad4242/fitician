@@ -123,7 +123,7 @@ const samplePlan: WorkoutPlan = {
 
 function wrap(node: React.ReactElement) {
   const client = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { gcTime: 0 } },
   });
   return render(
     <QueryClientProvider client={client}>

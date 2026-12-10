@@ -159,7 +159,6 @@ function WorkoutPlansContent({
   }, []);
   const [generationMethod, setGenerationMethod] = useState<WorkoutGenerationMethod>("fitician_coach");
   const [generationMethodError, setGenerationMethodError] = useState<string | null>(null);
-  const [deletingPlanId, setDeletingPlanId] = useState<string | null>(null);
   const [deletionError, setDeletionError] = useState<string | null>(null);
   const [hiddenDeletedPlanIds, setHiddenDeletedPlanIds] = useState<ReadonlySet<string>>(() => new Set());
   const [generatedForegroundPlan, setGeneratedForegroundPlan] = useState<WorkoutPlan | null>(null);
@@ -450,15 +449,20 @@ function WorkoutPlansContent({
   const deletion = useMutation({
     mutationFn: (planId: string) => api.deletePlan(planId),
     mutationKey: ["workout-plan-deletion"],
-    onError: (error: unknown) => setDeletionError(mobileRequestErrorMessage(
-      error,
-      "نسخه قبلی برنامه حذف نشد. دوباره امتحان کن.",
-      { audience: "member", context: "workout" },
-    )),
+    onError: (error: unknown) => {
+      if (!mountedRef.current) return;
+      setDeletionError(mobileRequestErrorMessage(
+        error,
+        "نسخه قبلی برنامه حذف نشد. دوباره امتحان کن.",
+        { audience: "member", context: "workout" },
+      ));
+    },
     onSuccess: async (_result, planId) => {
-      setDeletionError(null);
-      setHiddenDeletedPlanIds((current) => new Set(current).add(planId));
-      if (selectedPlanId === planId) setSelectedPlanId(null);
+      if (mountedRef.current) {
+        setDeletionError(null);
+        setHiddenDeletedPlanIds((current) => new Set(current).add(planId));
+        setSelectedPlanId(current => current === planId ? null : current);
+      }
       queryClient.setQueryData<WorkoutPlanVersionSummary[]>(
         workoutKeys.plans(),
         (current) => current?.filter((version) => version.id !== planId),
@@ -470,8 +474,8 @@ function WorkoutPlansContent({
         queryClient.invalidateQueries({ queryKey: programTimelineKeys.all }),
       ]);
     },
-    onSettled: () => setDeletingPlanId(null),
   });
+  const deletingPlanId = deletion.isPending ? deletion.variables : null;
 
   useEffect(() => {
     if (!generationMethodMutation.isPending) {
@@ -721,8 +725,8 @@ function WorkoutPlansContent({
           text: "حذف",
           style: "destructive",
           onPress: () => {
+            if (!mountedRef.current) return;
             setDeletionError(null);
-            setDeletingPlanId(version.id);
             deletion.mutate(version.id);
           },
         },
