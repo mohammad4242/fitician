@@ -59,7 +59,9 @@ def calculate_age(birth_date: date, today: date) -> int:
 
 
 def validate_supported_age(birth_date: date) -> date:
-    age = calculate_age(birth_date, date.today())
+    from app.time_context import member_today
+
+    age = calculate_age(birth_date, member_today())
     if age < 18:
         raise PydanticCustomError("AGE_NOT_SUPPORTED", "Age is not supported")
     if age > 100:

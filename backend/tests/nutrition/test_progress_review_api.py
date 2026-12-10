@@ -1,9 +1,10 @@
-from datetime import date, timedelta
+from datetime import timedelta
 from decimal import Decimal
 
 from app.entitlements.enums import AccessPackageCode
 from app.nutrition.enums import NutritionPlanLifecycleStatus
 from app.nutrition.models import NutritionWeeklyPlan
+from app.time_context import utc_today
 from tests.nutrition.test_weekly_plan_api import (
     ORIGIN,
     _register_and_estimate,
@@ -40,7 +41,7 @@ def _plan(client, db):
         db.delete(plan.review)
         plan.review = None
     plan.lifecycle_status = NutritionPlanLifecycleStatus.ACTIVE
-    plan.start_date = date.today() - timedelta(days=28)
+    plan.start_date = utc_today() - timedelta(days=28)
     db.commit()
     return plan
 
@@ -317,9 +318,12 @@ def test_local_day_excludes_today_and_other_users_records(client, db, test_setti
     profile = db.get(UserProfile, plan.user_id)
     profile.timezone = "Asia/Tehran"
     db.flush()
-    utc_late = datetime.combine(date.today(), datetime.min.time(), tzinfo=UTC) + timedelta(hours=22)
+    reference_day = utc_today()
+    utc_late = datetime.combine(reference_day, datetime.min.time(), tzinfo=UTC) + timedelta(
+        hours=22
+    )
     review = review_progress(db, plan.user_id, now=utc_late)
-    assert review.end == date.today()
+    assert review.end == reference_day
     stranger = _user(db)
     _login(client, db, test_settings, stranger)
     private = client.get("/api/v1/nutrition/progress-review").json()

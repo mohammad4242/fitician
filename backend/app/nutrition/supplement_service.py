@@ -230,7 +230,9 @@ def create_order(
     daily_units = Decimal(str(payload["daily_units"]))
     exposure = _safety_check(db, plan, supplement, daily_units)
     contribution = _daily_contribution(supplement, daily_units)
-    starts_on = cast(date | None, payload.get("starts_on")) or date.today()
+    from app.time_context import utc_today
+
+    starts_on = cast(date | None, payload.get("starts_on")) or utc_today()
     duration_days = int(str(payload["duration_days"]))
     linked_gap_codes = cast(list[str], payload.get("linked_gap_codes", []))
     linked_lab_document_ids = cast(list[UUID], payload.get("linked_lab_document_ids", []))
@@ -390,7 +392,9 @@ def update_order(
         raise SupplementError("VERIFIED_SUPPLEMENT_OR_PLAN_NOT_FOUND")
     daily_units = Decimal(str(payload["daily_units"]))
     exposure = _safety_check(db, plan, supplement, daily_units, excluding_order_id=row.id)
-    starts_on = cast(date | None, payload.get("starts_on")) or row.starts_on or date.today()
+    from app.time_context import utc_today
+
+    starts_on = cast(date | None, payload.get("starts_on")) or row.starts_on or utc_today()
     duration_days = int(str(payload["duration_days"]))
     row.supplement_id = supplement.id
     row.name = supplement.name_fa

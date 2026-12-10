@@ -80,7 +80,9 @@ def normalize_profile_workout_setup(
 
 
 def ensure_supported_age(birth_date: date) -> None:
-    age = calculate_age(birth_date, date.today())
+    from app.time_context import member_today
+
+    age = calculate_age(birth_date, member_today())
     if age < 18:
         raise AgeNotSupportedError
     if age > 100:

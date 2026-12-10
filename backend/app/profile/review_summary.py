@@ -169,11 +169,17 @@ def build_review_profile_summary(
     nutrition = _nutrition_summary(db, nutrition_profile)
     medical = _medical_summary(db, user_id)
 
+    from app.time_context import member_today
+
     return ReviewProfileSummary(
         user_id=user_id,
         display_name=profile.display_name,
         birth_date=profile.birth_date,
-        age=(calculate_age(profile.birth_date, date.today()) if profile.birth_date else None),
+        age=(
+            calculate_age(profile.birth_date, member_today(profile.timezone))
+            if profile.birth_date
+            else None
+        ),
         sex=_enum_value(profile.sex),
         product_mode=_enum_value(profile.product_mode),
         timezone=profile.timezone,

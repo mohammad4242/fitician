@@ -40,6 +40,17 @@ def local_date_for_timezone(
     return current.astimezone(timezone).date()
 
 
+def utc_today(*, now: datetime | None = None) -> date:
+    return local_date_for_timezone("UTC", now=now)
+
+
+def member_today(*timezone_names: str | None, now: datetime | None = None) -> date:
+    return local_date_for_timezone(
+        member_timezone_or_default(*timezone_names),
+        now=now,
+    )
+
+
 def local_midnight_utc(local_date: date, timezone_name: str) -> datetime:
     timezone = ZoneInfo(validate_timezone_name(timezone_name))
     return datetime.combine(local_date, time.min, tzinfo=timezone).astimezone(UTC)
