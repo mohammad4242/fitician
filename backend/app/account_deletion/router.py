@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.account_deletion.models import AccountDeletionRequest
 from app.account_deletion.schemas import (
@@ -16,11 +16,10 @@ from app.account_deletion.service import (
     get_deletion_status,
     initiate_deletion,
 )
-from app.auth.cookies import require_trusted_origin
 from app.auth.dependencies import (
-    AuthenticatedPrincipal,
     CurrentAuthentication,
     DatabaseSession,
+    require_authenticated_mutation,
 )
 from app.config import Settings, get_settings
 
@@ -77,15 +76,6 @@ def _raise_account_error(error: AccountDeletionError) -> None:
     ) from None
 
 
-def _require_mutation_origin(
-    request: Request,
-    principal: AuthenticatedPrincipal,
-    settings: Settings,
-) -> None:
-    if not principal.via_bearer:
-        require_trusted_origin(request, settings)
-
-
 @router.get("", response_model=AccountDeletionStatusResponse)
 def get_status(
     db: DatabaseSession,
@@ -103,15 +93,14 @@ def get_status(
     "",
     response_model=AccountDeletionStatusResponse,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(require_authenticated_mutation)],
 )
 def request_deletion(
-    request: Request,
     payload: AccountDeletionInitiateRequest,
     db: DatabaseSession,
     settings: AppSettings,
     principal: CurrentAuthentication,
 ) -> AccountDeletionStatusResponse:
-    _require_mutation_origin(request, principal, settings)
     try:
         result = initiate_deletion(
             db,
@@ -129,15 +118,14 @@ def request_deletion(
     "/cancel",
     response_model=AccountDeletionStatusResponse,
     status_code=status.HTTP_200_OK,
+    dependencies=[Depends(require_authenticated_mutation)],
 )
 def cancel_requested_deletion(
-    request: Request,
     payload: AccountDeletionCancelRequest,
     db: DatabaseSession,
     settings: AppSettings,
     principal: CurrentAuthentication,
 ) -> AccountDeletionStatusResponse:
-    _require_mutation_origin(request, principal, settings)
     try:
         result = cancel_deletion(db, principal.user.id, settings)
         return _status_response(result.request)

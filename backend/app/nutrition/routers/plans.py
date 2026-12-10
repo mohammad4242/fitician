@@ -12,6 +12,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from app.auth.cookies import require_trusted_origin
+from app.auth.dependencies import require_authenticated_mutation
 from app.entitlements.enums import EntitlementCode
 from app.entitlements.generation_requests import GenerationRequestKey
 from app.entitlements.plan_preview import has_full_plan_access, require_full_plan_access
@@ -148,7 +149,11 @@ def generate_plan(
         ) from None
 
 
-@router.post("/plan-bundles/{bundle_id}/select", response_model=PlanBundleSelectResponse)
+@router.post(
+    "/plan-bundles/{bundle_id}/select",
+    response_model=PlanBundleSelectResponse,
+    dependencies=[Depends(require_authenticated_mutation)],
+)
 def select_plan_in_bundle(
     bundle_id: str,
     payload: PlanBundleSelectInput,
