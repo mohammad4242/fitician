@@ -1,7 +1,7 @@
 # Fitician release artwork
 
 The canonical source for current mobile branding is the repository-root
-`../../../logo1.jpg`. It is an opaque 1254x1254 RGB JPEG with the Fitician mark
+`../../../docs/branding/logo-source-1254.jpg`. It is an opaque 1254x1254 RGB JPEG with the Fitician mark
 on a near-black square background.
 
 The bundled PNG assets are generated from that source with aspect-preserving
