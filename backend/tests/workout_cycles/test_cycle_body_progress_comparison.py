@@ -169,6 +169,7 @@ def test_cycle_comparison_updates_the_same_snapshot_when_end_data_is_added(db: S
     )
     end_session.cycle_id = cycle.id
     end_analysis.cycle_id = cycle.id
+    end_analysis.schema_version = "4.0"
     db.add(
         BodyMeasurement(
             user_id=user.id,
@@ -184,6 +185,7 @@ def test_cycle_comparison_updates_the_same_snapshot_when_end_data_is_added(db: S
     assert second.id == first.id
     assert second.end_session_id == end_session.id
     assert second.end_analysis_id == end_analysis.id
+    assert second.comparison_result["body_analysis"]["comparison"]["schema_version"] == "1.0"
 
 
 def test_cycle_body_progress_comparison_endpoint_is_registered_and_owned(
