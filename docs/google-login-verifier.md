@@ -55,7 +55,24 @@ Tailscale Serve route for Agent is separate.
   Use the structured request results and JWKS fetch events to check failures or latency.
   Keep the port firewall active during restart or rollback.
 
-## Rollout
+## CI/CD rollout
+
+Full CI builds and checksums `fitician-google-verifier-<SHA>` when the verifier image
+inputs, verifier dependency set, Compose file, or private wire contract change. Use that
+exact CI run for a full Iran release in Deploy Regional. After `production-owner-approval`,
+Germany checks that the current signed protocol still works with the candidate before
+switching the existing systemd service. A failed Germany rollout restores its previous
+unit and image and blocks Iran. The GitHub job uses the existing `production-germany`
+SSH settings and the image is retained for 14 days.
+
+The Iran regional workflow probes both APIs in remote mode. It requires the signed
+invalid-credential response over private HTTPS and uses the existing rollback on failure.
+If an earlier verifier change was skipped, rerun Full CI in `release` mode with
+`google_verifier_base_sha` set to the running Iran API SHA. Release an incompatible
+wire change only after reviewing a rollout order that keeps existing callers working.
+Paired releases use the existing Iran deployment without a schema migration.
+
+## Manual rollout
 
 1. Keep the Iran application in its existing mode. In Germany start the standalone Compose
    project with the reviewed image. `docker compose config --quiet` validates the contract

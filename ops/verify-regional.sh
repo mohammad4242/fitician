@@ -34,6 +34,38 @@ compose() {
     docker compose -p "$project" --env-file "$env_file" -f "$compose_file" "$@"
 }
 
+verify_google_login() {
+  for replica in backend backend-2; do
+    if ! compose exec -T "$replica" python - <<'PY'
+import httpx
+from app.auth.providers import RemoteGoogleIdentityProvider, build_google_identity_provider
+from app.config import get_settings
+
+try:
+    settings = get_settings()
+    if settings.google_verifier_mode != "remote":
+        raise RuntimeError
+    with httpx.Client(timeout=httpx.Timeout(4.0, connect=1.5), trust_env=False) as client:
+        provider = build_google_identity_provider(settings, client)
+        if not isinstance(provider, RemoteGoogleIdentityProvider):
+            raise RuntimeError
+        try:
+            provider.verify("invalid-fitician-release-probe")
+        except ValueError as error:
+            if str(error) == "Google ID token rejected":
+                raise SystemExit(0) from None
+        raise RuntimeError
+except Exception:
+    raise SystemExit("Expected a signed invalid-credential response over private HTTPS") from None
+PY
+    then
+      echo "Remote Google verifier probe failed for $replica" >&2
+      return 1
+    fi
+    echo "Remote Google verifier probe passed for $replica"
+  done
+}
+
 require_healthy() {
   service=$1
   expected_tag=$2
@@ -82,6 +114,11 @@ command -v docker >/dev/null || { echo 'docker is required' >&2; exit 1; }
 printf '%s' "$image_tag" | grep -Eq '^[0-9a-f]{40}$' || {
   echo 'IMAGE_TAG must be a full Git SHA' >&2; exit 1;
 }
+
+if [ "${GOOGLE_VERIFIER_PROBE_ONLY:-false}" = true ]; then
+  verify_google_login
+  exit
+fi
 
 case "$region:$kind" in
   iran:full)
@@ -165,5 +202,9 @@ print("authenticated capabilities check passed")
     ;;
   *) echo 'Unsupported regional verification target' >&2; exit 1 ;;
 esac
+
+if [ "${VERIFY_GOOGLE_VERIFIER:-false}" = true ]; then
+  verify_google_login
+fi
 
 echo "Regional topology verified: $region $kind ($image_tag)"
