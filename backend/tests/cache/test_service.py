@@ -144,9 +144,7 @@ def test_redis_failure_falls_back_to_loader() -> None:
     fake.unavailable = True
     service = _service(fake)
 
-    result = asyncio.run(
-        service.get_or_load("exercise-list", {"page": 1}, lambda: {"ok": True})
-    )
+    result = asyncio.run(service.get_or_load("exercise-list", {"page": 1}, lambda: {"ok": True}))
 
     assert result.value == {"ok": True}
     assert result.hit is False

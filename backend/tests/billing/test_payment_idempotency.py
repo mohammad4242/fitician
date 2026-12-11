@@ -62,4 +62,3 @@ def test_replayed_verification_does_not_duplicate_grant(client, db: Session) -> 
         )
     ).all()
     assert len(grants) == 1
-

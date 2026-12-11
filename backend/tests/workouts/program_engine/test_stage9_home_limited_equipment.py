@@ -274,7 +274,8 @@ def test_resistance_band_candidate_survives_filtering_and_generation() -> None:
         secondary=(MuscleGroup.BICEPS,),
     )
     catalog = [
-        item for item in full_catalog()
+        item
+        for item in full_catalog()
         if item.movement_pattern is not MovementPattern.HORIZONTAL_PULL
     ] + [band]
     source = _build_request(

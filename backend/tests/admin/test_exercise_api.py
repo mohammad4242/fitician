@@ -1246,9 +1246,7 @@ def test_primary_upload_creates_primary_asset_and_wins_all_media_projections(
     assert stored.media_path == body["media_path"]
     assert stored.media_assets[0].source == "admin"
     assert resolve_primary_media(stored).path == body["media_path"]
-    assert (
-        resolve_primary_media(stored, MediaPresentation.FEMALE).path == body["media_path"]
-    )
+    assert resolve_primary_media(stored, MediaPresentation.FEMALE).path == body["media_path"]
 
     assert client.post("/api/v1/profile", headers=ORIGIN, json=VALID_PROFILE).status_code == 201
     catalog = client.get("/api/v1/exercises?page_size=50")
@@ -1310,11 +1308,8 @@ def test_primary_upload_creates_primary_asset_and_wins_all_media_projections(
         files={"media": ("new-primary.mp4", primary_bytes, "video/mp4")},
     )
     assert retry.status_code == 200
-    assert [
-        (asset["id"], asset["media_path"]) for asset in retry.json()["media_assets"]
-    ] == [
-        (asset["id"], asset["media_path"])
-        for asset in metadata_only.json()["media_assets"]
+    assert [(asset["id"], asset["media_path"]) for asset in retry.json()["media_assets"]] == [
+        (asset["id"], asset["media_path"]) for asset in metadata_only.json()["media_assets"]
     ]
 
 
@@ -1328,11 +1323,7 @@ def test_explicit_media_omission_removes_asset_without_deleting_file(
     monkeypatch.setattr("app.admin.media._probe_video_duration", lambda *_: 5.0)
     created = post_exercise(
         client,
-        exercise_payload(
-            media_assets=[
-                {"presentation": "male", "role": "video", "sort_order": 0}
-            ]
-        ),
+        exercise_payload(media_assets=[{"presentation": "male", "role": "video", "sort_order": 0}]),
         media_assets={"media_male_video": ("keep-file.mp4", MP4_BYTES, "video/mp4")},
     )
     assert created.status_code == 201
@@ -1347,9 +1338,10 @@ def test_explicit_media_omission_removes_asset_without_deleting_file(
 
     assert removed.status_code == 200
     assert removed.json()["media_assets"] == []
-    assert db.scalar(
-        select(ExerciseMediaAsset).where(ExerciseMediaAsset.exercise_id == exercise_id)
-    ) is None
+    assert (
+        db.scalar(select(ExerciseMediaAsset).where(ExerciseMediaAsset.exercise_id == exercise_id))
+        is None
+    )
     assert client.get(old_path).content == MP4_BYTES
     assert any(path.is_file() for path in test_settings.media_root.rglob("*.mp4"))
 

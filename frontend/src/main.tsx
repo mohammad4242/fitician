@@ -7,6 +7,7 @@ import { StrictMode } from "react";
 import { createRoot, hydrateRoot } from "react-dom/client";
 
 import type { PublicPayload } from "./seo/registry";
+import { memberNavigationPattern } from "./seo/routePolicy";
 import "./seo/public.css";
 import "./index.css";
 import "./pwa/pwa.css";
@@ -30,7 +31,7 @@ async function start() {
     const { HomeApp } = await import("./seo/HomeApp");
     if (document.documentElement.lang !== "fa" || document.documentElement.dataset.iosPwa === "true") root.removeAttribute("data-prerendered");
     element = <HomeApp seo={(await readPublicPayload()).seo} />;
-  } else if (root.dataset.publicKind === "knowledge" || (import.meta.env.DEV && !legacyPublic.includes(path) && (await import("./seo/registry")).findPublicPage(path))) {
+  } else if (root.dataset.publicKind === "knowledge" || (import.meta.env.DEV && !legacyPublic.includes(path) && !memberNavigationPattern.test(path) && (await import("./seo/registry")).findPublicPage(path))) {
     document.documentElement.lang = "fa";
     document.documentElement.dir = "rtl";
     const { PublicApp } = await import("./seo/PublicApp");

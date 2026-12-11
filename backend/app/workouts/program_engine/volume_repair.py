@@ -334,9 +334,7 @@ def repair_weekly_volume(
                     reason=_volume_coherence_reason(
                         coherence,
                         muscle,
-                        existing=any(
-                            item.primary_muscle is muscle for item in repaired[day_index]
-                        ),
+                        existing=any(item.primary_muscle is muscle for item in repaired[day_index]),
                     ),
                 ),
             )
@@ -1309,8 +1307,7 @@ def _candidate_set_cap(
         else None
     )
     is_primary_strength = (
-        strength_role is not None
-        and strength_role.role is StrengthExerciseRole.PRIMARY_STRENGTH
+        strength_role is not None and strength_role.role is StrengthExerciseRole.PRIMARY_STRENGTH
     )
     strength_set_cap_authorized = is_strength_set_cap_authorized(
         goal=request.primary_goal,

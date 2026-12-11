@@ -1,31 +1,31 @@
+import { WorkoutTimelineCard, type TimelineAction } from "./WorkoutTimelineCard";
+import { bilingualCopy } from "../../shared/useBilingualCopy";
+import { WorkoutDays, WorkoutExecutionGuide } from "./WorkoutDays";
 import { completePlanOperation, pendingPlanOperation } from "../billing/planUpgrade";
 import { useAuthIsAdmin } from "../auth/AuthContext";
 import {
   memberWorkoutPlan,
   resolveSharedWorkoutGenerationFeedback,
-  workoutWeek,
   type WorkoutGenerationAction,
   type WorkoutGenerationResultShape,
 } from "@fitician/core/workouts";
 import { PlanPickerProvider, usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
 import { ConversationPanel } from "../communication/ConversationPanel";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
-import { ApiError, resolveAppError, workoutExecutionGuidance, cardioGuidance, formatIsoDate, formatPersianDateWithWeekday, formatTehranDateTimeForLocale } from "@fitician/core";
+import { ApiError, resolveAppError, formatTehranDateTimeForLocale } from "@fitician/core";
 import { localIsoDate, resolvedIanaTimeZone } from "@fitician/core/local-date";
 
 import { AppErrorNotice } from "../../shared/AppErrorNotice";
 import { AppIcon, type IconName } from "../../shared/AppIcon";
 import { GenerationProgressCard, type GenerationProgressCardStatus } from "../../shared/GenerationProgressCard";
-import { PersianDatePicker } from "../../shared/PersianDatePicker";
 import { useEntitlements } from "../entitlements/EntitlementContext";
 import { getProfile, updateProfile } from "../profile/api";
 import type { WorkoutGenerationMethod } from "../profile/types";
-import { ExerciseMedia } from "../exercises/ExerciseMedia";
 import { getProgramTimelineToday } from "../programTimeline/api";
-import type { ProgramTimelineToday, TimelineWorkoutSession, WorkoutTimelineState } from "../programTimeline/types";
+import type { ProgramTimelineToday } from "../programTimeline/types";
 import {
   completeWorkoutSession,
   downloadWorkoutPlanPdf,
@@ -36,7 +36,6 @@ import {
   getCurrentWorkoutCycle,
   getWorkoutPlan,
   getWorkoutPlanHistory,
-  recordExerciseReplacement,
   rescheduleWorkoutSession,
   skipWorkoutSession,
   startWorkoutCycle,
@@ -45,7 +44,6 @@ import { WorkoutGenerationNotice } from "./WorkoutGenerationNotice";
 import { WeeklyCheckInCard } from "./WeeklyCheckInCard";
 import { EndCycleFeedbackCard } from "./EndCycleFeedbackCard";
 import { CoachVideoReviewSection } from "./CoachVideoReviewSection";
-import { formatPrescriptionTarget } from "./prescriptionFormatter";
 import {
   acceptMemberWorkoutReview,
   getCurrentMemberWorkoutReview,
@@ -54,10 +52,7 @@ import {
 import { ApprovedCoachChangesRow, MemberWorkoutReviewCard } from "../workoutReviews/MemberWorkoutReviewCard";
 import type { WorkoutReviewMemberDetail } from "../workoutReviews/types";
 import type {
-  WorkoutExerciseReplacementReason,
-  WorkoutExerciseReplacementScope,
   WorkoutPlan,
-  WorkoutPlanExercise,
   WorkoutPlanVersionSummary,
 } from "./types";
 import "./workoutPlan.css";
@@ -70,14 +65,7 @@ type PlanState = "loading" | "empty" | "ready" | "error";
 type WorkoutPlanSummaryStatus = "active" | "pending" | "inactive";
 
 type DeleteVersionError = { versionId: string; cause: unknown };
-type TimelineAction = "start" | "complete" | "skip" | "reschedule";
 type VersionDetailErrors = Record<string, unknown>;
-
-type WorkoutDaysPresentation = {
-  focusedWorkoutDayId?: string | null;
-  nextWorkoutDayId?: string | null;
-  state?: WorkoutTimelineState;
-};
 
 type MemberPlans = {
   activePlan: WorkoutPlan | null;
@@ -221,7 +209,7 @@ function WorkoutPlanPageContent({
   const hasFullAccess = isAdmin || hasEntitlement("training.plan.generate");
   const hasCoachReview = hasEntitlement("training.coach_review");
   const isEnglish = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
     const handleOnline = () => setIsOffline(false);
@@ -301,7 +289,12 @@ function WorkoutPlanPageContent({
       : null;
   const nextWorkoutDayId = liveWorkout?.next_session?.workout_day_id ?? null;
 
-  function applyMemberPlans(loaded: MemberPlans) {
+  const pendingVersionRef = useRef(pendingVersionId);
+  useEffect(() => {
+    pendingVersionRef.current = pendingVersionId;
+  }, [pendingVersionId]);
+
+  const applyMemberPlans = useCallback((loaded: MemberPlans) => {
     setActivePlan(loaded.activePlan);
     setHistoryError(loaded.historyError);
     setPendingPlanError(loaded.pendingPlanError);
@@ -311,7 +304,8 @@ function WorkoutPlanPageContent({
     }
     const nextPendingId = loaded.historyError === null
       ? (loaded.versions.find((version) => version.status === "pending_review")?.id ?? loaded.pendingPlan?.id ?? null)
-      : pendingVersionId;
+      : pendingVersionRef.current;
+    pendingVersionRef.current = nextPendingId;
     setLoadError(loaded.historyError ?? loaded.pendingPlanError);
     setMemberReview(loaded.memberReview);
     setMemberReviewError(loaded.memberReviewError);
@@ -320,7 +314,7 @@ function WorkoutPlanPageContent({
     } else {
       setState("ready");
     }
-  }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -350,7 +344,7 @@ function WorkoutPlanPageContent({
     return () => {
       active = false;
     };
-  }, [hasFullAccess, loadAttempt, returnPlanId]);
+  }, [applyMemberPlans, hasFullAccess, loadAttempt, returnPlanId]);
 
   useEffect(() => {
     void getProfile().then((profile) => {
@@ -1187,7 +1181,7 @@ function WorkoutPlanPageContent({
 
 function WorkoutPlanHistoryOverview({ plan, isEnglish }: { plan: WorkoutPlan; isEnglish: boolean }) {
   const number = new Intl.NumberFormat(isEnglish ? "en-US" : "fa-IR");
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const source = plan.generation_source === "ai"
     ? l("هوش مصنوعی", "AI")
     : l("مربی فیتیشن", "Fitician Coach");
@@ -1237,7 +1231,7 @@ function WorkoutPlanDeleteDialog({
   onCancel: () => void;
   onConfirm: () => void;
 }) {
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const dialogTitle = l("حذف نسخه قدیمی برنامه", "Delete old workout plan version");
 
   return (
@@ -1315,7 +1309,7 @@ function WorkoutPlanOverview({
   const averageSession = durations.length === 0
     ? null
     : Math.round(durations.reduce((total, duration) => total + duration, 0) / durations.length);
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
 
   return (
     <section className="workout-plan-overview" data-testid={`workout-plan-overview-${plan.id}`}>
@@ -1382,7 +1376,7 @@ function PendingCoachReviewCard({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   return (
     <section
       className="workout-pending-review-card"
@@ -1449,7 +1443,7 @@ function CoachReviewBanner({
   statusError?: boolean;
 }) {
   const review = plan.coach_review;
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   if (historical) {
     return <p className="workout-review-banner workout-review-banner--history" role="status">{l("در حال مشاهده نسخه قبلی", "Viewing a previous version")}</p>;
   }
@@ -1512,461 +1506,8 @@ function CoachReviewBanner({
   );
 }
 
-function formatTimelineDate(value: string, isEnglish: boolean): string {
-  return isEnglish ? formatIsoDate(value, "en-US") : formatPersianDateWithWeekday(value);
-}
-
 function formatMemberTimestamp(value: string, isEnglish: boolean): string {
   return formatTehranDateTimeForLocale(value, isEnglish ? "en-US" : "fa-IR");
-}
-
-function WorkoutTimelineCard({
-  timeline,
-  isEnglish,
-  startDate,
-  action,
-  actionError,
-  onStartDateChange,
-  onStart,
-  onComplete,
-  onSkip,
-  onReschedule,
-}: {
-  timeline: ProgramTimelineToday;
-  isEnglish: boolean;
-  startDate: string;
-  action: TimelineAction | null;
-  actionError: unknown | null;
-  onStartDateChange: (value: string) => void;
-  onStart: () => void;
-  onComplete: (sessionId: string) => void;
-  onSkip: (sessionId: string) => void;
-  onReschedule: (sessionId: string, scheduledDate: string) => void;
-}) {
-  const { t } = useTranslation();
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
-  const workout = timeline.workout;
-  const focusSession = workout.state === "overdue"
-    ? workout.overdue_session
-    : workout.today_session;
-  const [rescheduleOpen, setRescheduleOpen] = useState(false);
-  const [rescheduleDate, setRescheduleDate] = useState(timeline.local_date);
-  const nextSession = workout.next_session;
-  const formatDate = (value: string) => formatTimelineDate(value, isEnglish);
-
-  function sessionDescription(session: TimelineWorkoutSession): string {
-    return t("workoutPlan.nextSessionDetails", {
-      date: formatDate(session.scheduled_date),
-      session: session.session_number,
-      title: isEnglish ? session.title_en : session.title_fa,
-    });
-  }
-
-  function renderNextSession() {
-    if (nextSession === null || nextSession === undefined) return null;
-    return (
-      <p className="workout-timeline-card__next">
-        <strong>{t("workoutPlan.nextSession")}</strong> {sessionDescription(nextSession)}
-      </p>
-    );
-  }
-
-  function renderSessionMeta(session: TimelineWorkoutSession) {
-    return (
-      <p className="workout-timeline-card__meta">
-        {t("workoutPlan.sessionWeek", {
-          session: session.session_number,
-          week: session.week_number,
-          total: workout.duration_weeks ?? "—",
-        })}
-        {" · "}
-        {isEnglish ? session.title_en : session.title_fa}
-      </p>
-    );
-  }
-
-  return (
-    <section className={"workout-timeline-card workout-timeline-card--" + workout.state} aria-live="polite">
-      <div className="workout-timeline-card__heading">
-        <div>
-          <p className="eyebrow eyebrow--accent">{t("workoutPlan.programTimelineEyebrow")}</p>
-          <h2 className="fitician-display">
-            {workout.state === "ready_to_start" && t("workoutPlan.programReady")}
-            {workout.state === "scheduled_start" && t("workoutPlan.programScheduled")}
-            {workout.state === "workout_today" && t("workoutPlan.todayWorkout")}
-            {workout.state === "rest_day" && t("workoutPlan.restDay")}
-            {workout.state === "overdue" && t("workoutPlan.overdueSession")}
-            {workout.state === "completed_today" && t("workoutPlan.sessionCompletedToday")}
-            {workout.state === "legacy_cycle" && t("workoutPlan.legacyTrackingUnavailable")}
-            {workout.state === "cycle_completed" && t("workoutPlan.cycleCompleted")}
-          </h2>
-        </div>
-        {workout.current_week !== null && workout.current_week !== undefined && workout.duration_weeks !== null && workout.duration_weeks !== undefined && (
-          <span className="workout-timeline-card__week">
-            {t("workoutPlan.weekProgress", { current: workout.current_week, total: workout.duration_weeks })}
-          </span>
-        )}
-      </div>
-
-      {workout.state === "ready_to_start" && (
-        <div className="workout-timeline-card__start">
-          <PersianDatePicker
-            ariaLabel={t("workoutPlan.startDate")}
-            label={t("workoutPlan.startDate")}
-            onChange={onStartDateChange}
-            value={startDate}
-          />
-          <button className="workout-timeline-card__primary" type="button" disabled={action !== null || startDate === ""} onClick={onStart}>
-            {action === "start" ? t("workoutPlan.starting") : t("workoutPlan.startProgram")}
-          </button>
-        </div>
-      )}
-
-      {workout.state === "scheduled_start" && workout.start_date !== null && workout.start_date !== undefined && (
-        <p>{t("workoutPlan.programStartsOn", { date: formatDate(workout.start_date) })}</p>
-      )}
-
-      {workout.state === "workout_today" && focusSession !== null && focusSession !== undefined && (
-        <>
-          {renderSessionMeta(focusSession)}
-          <button className="workout-timeline-card__primary" type="button" disabled={action !== null} onClick={() => onComplete(focusSession.id)}>
-            {action === "complete" ? t("workoutPlan.savingSession") : t("workoutPlan.completeWorkout")}
-          </button>
-        </>
-      )}
-
-      {workout.state === "overdue" && focusSession !== null && focusSession !== undefined && (
-        <>
-          <p>{t("workoutPlan.originallyScheduled", { date: formatDate(focusSession.scheduled_date) })}</p>
-          {renderSessionMeta(focusSession)}
-          <div className="workout-timeline-card__actions">
-            <button className="workout-timeline-card__primary" type="button" disabled={action !== null} onClick={() => onReschedule(focusSession.id, timeline.local_date)}>
-              {action === "reschedule" ? t("workoutPlan.savingSession") : t("workoutPlan.doToday")}
-            </button>
-            <button type="button" disabled={action !== null} onClick={() => setRescheduleOpen((open) => !open)}>
-              {t("workoutPlan.reschedule")}
-            </button>
-            <button type="button" disabled={action !== null} onClick={() => onSkip(focusSession.id)}>
-              {action === "skip" ? t("workoutPlan.savingSession") : t("workoutPlan.skipSession")}
-            </button>
-          </div>
-          {rescheduleOpen && (
-            <div className="workout-timeline-card__reschedule">
-              <PersianDatePicker
-                ariaLabel={t("workoutPlan.rescheduleDate")}
-                label={t("workoutPlan.rescheduleDate")}
-                min={workout.start_date ?? undefined}
-                onChange={setRescheduleDate}
-                value={rescheduleDate}
-              />
-              <button className="workout-timeline-card__primary" type="button" disabled={action !== null || rescheduleDate === ""} onClick={() => onReschedule(focusSession.id, rescheduleDate)}>
-                {t("workoutPlan.applyReschedule")}
-              </button>
-            </div>
-          )}
-        </>
-      )}
-
-      {workout.state === "rest_day" && <p>{l("امروز تمرین نداری؛ برای ریکاوری وقت بگذار.", "No workout is scheduled today; use the day to recover.")}</p>}
-      {(workout.state === "rest_day" || workout.state === "completed_today" || workout.state === "overdue") && renderNextSession()}
-      {workout.state === "legacy_cycle" && <p>{l("اطلاعات دوره و چک‌این هفتگی همچنان در دسترس است.", "Your cycle summary and weekly check-in are still available.")}</p>}
-      {workout.state === "cycle_completed" && <p>{l("برای ادامه، برنامه بعدی‌ات رو انتخاب کن یا یه برنامه تازه بساز.", "Choose or prepare your next plan to continue.")}</p>}
-      <AppErrorNotice
-        audience="member"
-        context="workout"
-        error={actionError}
-        locale={isEnglish ? "en" : "fa"}
-      />
-    </section>
-  );
-}
-
-function WorkoutDays({ plan, isEnglish, titleId, interactive, presentation, firstDay }: { plan: WorkoutPlan; isEnglish: boolean; titleId: string; interactive: boolean; presentation?: WorkoutDaysPresentation; firstDay?: boolean }) {
-  const { t } = useTranslation();
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
-  const openPicker = usePlanPicker();
-  const returned = usePlanReturn("training");
-  const dayToOpen = returned?.verified && returned.intent.reason === "day" && returned.intent.planId === plan.id
-    ? returned.intent.day : firstDay ? 1 : undefined;
-  return (
-    <div className="workout-days" role="list" aria-labelledby={titleId}>
-      {workoutWeek(plan.days, plan.is_preview === true).map(({ day, number }) => {
-        if (day?.is_locked || (plan.is_preview && number > 1)) {
-          return (
-            <div className="workout-day" key={number} role="listitem">
-              <button aria-label={l(`روز ${new Intl.NumberFormat("fa-IR").format(number)}، قفل`, `Day ${number}, locked`)} className="plan-preview-lock" type="button" onClick={() => openPicker({ product: "training", planId: plan.id, reason: "day", day: number, week: 1 })}>
-                <AppIcon name="lock" />
-                <span><strong>{l(`روز ${new Intl.NumberFormat("fa-IR").format(number)}`, `Day ${number}`)}</strong></span>
-              </button>
-            </div>
-          );
-        }
-        if (!day) {
-          return <details className="workout-day" key={number} open={dayToOpen === number || undefined} role="listitem">
-            <summary><span>{String(number).padStart(2, "0")}</span><strong>{l("استراحت", "Rest day")}</strong></summary>
-            <p>{l("روز استراحت برنامهٔ تمرینی", "Scheduled recovery day")}</p>
-          </details>;
-        }
-        const mainExercises = day.exercises.filter((item) => item.section !== "core");
-        const coreExercises = day.exercises.filter((item) => item.section === "core");
-        const leadExercise = mainExercises[0] ?? day.exercises[0];
-        const isFocused = presentation?.focusedWorkoutDayId !== null
-          && presentation?.focusedWorkoutDayId !== undefined
-          && presentation.focusedWorkoutDayId === day.id;
-        const isNext = !isFocused
-          && presentation?.nextWorkoutDayId !== null
-          && presentation?.nextWorkoutDayId !== undefined
-          && presentation.nextWorkoutDayId === day.id;
-        const focusLabel = isFocused && presentation?.state === "overdue"
-          ? l("جلسه عقب‌افتاده", "Overdue session")
-          : isFocused && presentation?.state === "completed_today"
-            ? l("تکمیل‌شده امروز", "Completed today")
-            : isFocused
-              ? t("workoutPlan.todayWorkout")
-              : isNext
-                ? t("workoutPlan.nextSession")
-                : null;
-        const renderExercises = (exercises: WorkoutPlanExercise[]) => (
-          <ol>
-            {exercises.map((item, itemIndex) => {
-              const groupIndices = item.superset_group
-                ? exercises.flatMap((candidate, index) => (
-                  candidate.superset_group === item.superset_group ? [index] : []
-                ))
-                : [];
-              const isSuperset = groupIndices.length === 2
-                && groupIndices[1] === groupIndices[0]! + 1;
-              const isSupersetStart = isSuperset && itemIndex === groupIndices[0];
-              return (
-                <li className={`workout-exercise${isSuperset ? " workout-exercise--superset" : ""}`} key={item.order_index}>
-                  <ExerciseMedia
-                    path={item.exercise.media_path}
-                    name={isEnglish ? item.exercise.name_en : item.exercise.name_fa}
-                    mediaType={item.exercise.media_type}
-                  />
-                  <div className="workout-exercise__content">
-                    <div className="workout-exercise__heading">
-                      <h4>{isEnglish ? item.exercise.name_en : item.exercise.name_fa}</h4>
-                      {isSuperset && <span>{t("workoutPlan.superset")}</span>}
-                    </div>
-                    {isSupersetStart && (
-                      <p className="workout-exercise__superset-instruction">
-                        {t("workoutPlan.supersetInstruction")}
-                      </p>
-                    )}
-                    <dl>
-                      <div><dt>{t("workoutPlan.sets")}</dt><dd>{item.sets}</dd></div>
-                      <div><dt>{item.prescription_mode === "duration" ? t("workoutPlan.durationTarget") : t("workoutPlan.reps")}</dt><dd>{formatPrescriptionTarget(item, isEnglish ? "en" : "fa")}</dd></div>
-                      <div><dt>{t("workoutPlan.rest")}</dt><dd>{item.rest_seconds}{t("workoutPlan.seconds")}</dd></div>
-                      {item.rir !== null && <div><dt>{t("workoutPlan.rir")}</dt><dd>{item.rir}</dd></div>}
-                    </dl>
-                    {(isEnglish ? item.notes_en : item.notes_fa) !== null && (
-                      <p>{isEnglish ? item.notes_en : item.notes_fa}</p>
-                    )}
-                    <Link to={`/exercises/${item.exercise.slug}`}>{t("workoutPlan.detail")}</Link>
-                    {item.alternatives.length > 0 && (
-                      <details className="workout-alternatives">
-                        <summary>{t("workoutPlan.alternatives")}</summary>
-                        {interactive
-                          ? <WorkoutExerciseReplacementFlow item={item} isEnglish={isEnglish} />
-                          : <AlternativeLinks item={item} isEnglish={isEnglish} />}
-                      </details>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        );
-        return (
-        <details
-          className={
-            "workout-day"
-            + (isFocused ? " workout-day--focus" : "")
-            + (isNext ? " workout-day--next" : "")
-          }
-          open={dayToOpen === number || undefined}
-          data-workout-day-id={day.id}
-          key={day.id ?? day.day_number}
-          role="listitem"
-        >
-          <summary>
-            {isFocused && leadExercise?.exercise.media_path && <span className="workout-day__media"><ExerciseMedia ambient path={leadExercise.exercise.media_path} name={isEnglish ? leadExercise.exercise.name_en : leadExercise.exercise.name_fa} mediaType={leadExercise.exercise.media_type} /></span>}
-            <span>{String(number).padStart(2, "0")}</span>
-            <div>
-              {focusLabel !== null && <small>{focusLabel}</small>}
-              <h3>{isEnglish ? day.title_en : day.title_fa}</h3>
-              <p>{isFocused && leadExercise ? (isEnglish ? leadExercise.exercise.name_en : leadExercise.exercise.name_fa) + " · " : ""}{t("workoutPlan.sessionMinutes", { count: day.estimated_duration_minutes })}</p>
-            </div>
-          </summary>
-          {day.ai_coach_explanation_fa && (
-            <aside className="workout-ai-coach workout-ai-coach--day">
-              <span className="workout-ai-coach__icon" aria-hidden="true">✦</span>
-              <div><p>{t("workoutPlan.aiCoach")}</p><strong>{day.ai_coach_explanation_fa}</strong></div>
-            </aside>
-          )}
-          {cardioGuidance(day.cardio, isEnglish ? "en" : "fa") && <p>{cardioGuidance(day.cardio, isEnglish ? "en" : "fa")}</p>}
-          {renderExercises(mainExercises)}
-          {coreExercises.length > 0 && (
-            <section className="workout-day__section" aria-labelledby={`workout-day-${day.day_number}-core-title`}>
-              <h4 id={`workout-day-${day.day_number}-core-title`}>Core</h4>
-              {renderExercises(coreExercises)}
-            </section>
-          )}
-        </details>
-        );
-      })}
-    </div>
-  );
-}
-
-const replacementReasons: Array<{ value: WorkoutExerciseReplacementReason; fa: string; en: string }> = [
-  { value: "equipment_unavailable", fa: "تجهیزاتش را ندارم", en: "I don't have the equipment" },
-  { value: "uncomfortable", fa: "با این حرکت راحت نیستم", en: "This movement feels uncomfortable" },
-  { value: "pain_or_discomfort", fa: "درد یا ناراحتی دارم", en: "I have pain or discomfort" },
-  { value: "temporary_unavailable", fa: "فعلاً دستگاه/محل در دسترس نیست", en: "The equipment or place is temporarily unavailable" },
-  { value: "dislike", fa: "این حرکت را دوست ندارم", en: "I don't like this movement" },
-  { value: "other", fa: "دلیل دیگر", en: "Another reason" },
-];
-
-const replacementScopes: Array<{ value: WorkoutExerciseReplacementScope; fa: string; en: string }> = [
-  { value: "this_time", fa: "فقط همین بار", en: "Just this time" },
-  { value: "persistent", fa: "از این به بعد", en: "From now on" },
-];
-
-function AlternativeLinks({ item, isEnglish }: { item: WorkoutPlanExercise; isEnglish: boolean }) {
-  return (
-    <ul>
-      {item.alternatives.map((alternative) => (
-        <li key={alternative.exercise.id}>
-          <Link to={`/exercises/${alternative.exercise.slug}`}>
-            {isEnglish ? alternative.exercise.name_en : alternative.exercise.name_fa}
-          </Link>
-          <span>{isEnglish ? alternative.reason_en : alternative.reason_fa}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function WorkoutExerciseReplacementFlow({ item, isEnglish }: { item: WorkoutPlanExercise; isEnglish: boolean }) {
-  const [reason, setReason] = useState<WorkoutExerciseReplacementReason | null>(null);
-  const [alternativeId, setAlternativeId] = useState<string | null>(null);
-  const [step, setStep] = useState<"reason" | "alternative" | "scope" | "success">("reason");
-  const [error, setError] = useState<unknown | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
-  const selectedAlternative = item.alternatives.find(({ exercise }) => exercise.id === alternativeId)?.exercise;
-
-  function chooseReason(value: WorkoutExerciseReplacementReason) {
-    setReason(value);
-    setAlternativeId(null);
-    setError(null);
-    setStep("alternative");
-  }
-
-  function chooseAlternative(value: string) {
-    setAlternativeId(value);
-    setError(null);
-    setStep("scope");
-  }
-
-  function submit(selectedScope: WorkoutExerciseReplacementScope) {
-    if (reason === null || alternativeId === null) return;
-    setError(null);
-    setSubmitting(true);
-    void recordExerciseReplacement({
-      workout_plan_exercise_id: item.id,
-      replacement_exercise_id: alternativeId,
-      reason,
-      scope: selectedScope,
-    })
-      .then(() => setStep("success"))
-      .catch((cause: unknown) => {
-        setError(cause);
-        setStep("scope");
-      })
-      .finally(() => setSubmitting(false));
-  }
-
-  if (step === "success" && selectedAlternative !== undefined) {
-    return (
-      <p className="workout-replacement-success" role="status">
-        {l("جایگزین انتخاب‌شده", "Selected replacement")}: {isEnglish ? selectedAlternative.name_en : selectedAlternative.name_fa}
-      </p>
-    );
-  }
-
-  return (
-    <div className="workout-replacement-flow">
-      {step === "reason" && <p>{l("اول بگو چرا می‌خوای این حرکت رو عوض کنی.", "First, choose why you want to replace it.")}</p>}
-      <AppErrorNotice
-        audience="member"
-        context="workout"
-        error={error}
-        locale={isEnglish ? "en" : "fa"}
-      />
-      {step === "reason" && (
-        <div className="workout-replacement-options" role="group" aria-label={l("دلیل تعویض", "Replacement reason")}>
-          {replacementReasons.map((option) => (
-            <button type="button" key={option.value} onClick={() => chooseReason(option.value)}>
-              {l(option.fa, option.en)}
-            </button>
-          ))}
-        </div>
-      )}
-      {step === "alternative" && (
-        <>
-          <p>{l("حالا حرکتی رو از فهرست انتخاب کن که با محدودیت‌هات سازگاره.", "Now choose a safe movement from the list below.")}</p>
-          <div className="workout-replacement-options" role="group" aria-label={l("حرکت‌های جایگزین امن", "Safe alternatives")}>
-            {item.alternatives.map((alternative) => (
-              <button
-                type="button"
-                key={alternative.exercise.id}
-                aria-label={isEnglish ? alternative.exercise.name_en : alternative.exercise.name_fa}
-                onClick={() => chooseAlternative(alternative.exercise.id)}
-              >
-                {isEnglish ? alternative.exercise.name_en : alternative.exercise.name_fa}
-                <span>{isEnglish ? alternative.reason_en : alternative.reason_fa}</span>
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-      {step === "scope" && selectedAlternative !== undefined && (
-        <>
-          <p>{l(`برای «${selectedAlternative.name_fa}» این تعویض تا چه زمانی باشد؟`, `How long should “${selectedAlternative.name_en}” replace this movement?`)}</p>
-          <div className="workout-replacement-options" role="group" aria-label={l("مدت جایگزینی", "Replacement scope")}>
-            {replacementScopes.map((option) => (
-              <button type="button" key={option.value} disabled={submitting} onClick={() => submit(option.value)}>
-                {l(option.fa, option.en)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
-    </div>
-  );
-}
-
-function WorkoutExecutionGuide({ plan, isEnglish }: { plan: WorkoutPlan; isEnglish: boolean }) {
-  const { t } = useTranslation();
-  return (
-    <details className="workout-guidance">
-      <summary className="workout-guidance__header">
-        <span aria-hidden="true">↗</span>
-        <h2>{t("workoutPlan.beforeStart")}</h2>
-        <AppIcon name="chevron" className="workout-guidance__chevron" />
-      </summary>
-      <div className="workout-guidance__body">
-        <ul>
-          {workoutExecutionGuidance(plan.days.flatMap(day => day.exercises), isEnglish ? "en" : "fa").map(line => (
-            <li key={line}>{line}</li>
-          ))}
-        </ul>
-      </div>
-    </details>
-  );
 }
 
 function GenerateButton({ generating, onClick, update = false, disabled = false }: { generating: boolean; onClick: () => void; update?: boolean; disabled?: boolean }) {

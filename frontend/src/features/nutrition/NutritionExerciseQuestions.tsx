@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -47,7 +48,7 @@ export function NutritionExerciseQuestions({ initialValue, fitnessGoal, onBack, 
     ? (["trains"] as const)
     : (["trains", "type", "days", "duration", "intensity"] as const);
   const question = questions[Math.min(index, questions.length - 1)];
-  const l = (fa: string, en: string) => language === "en" ? en : fa;
+  const l = bilingualCopy(language === "en");
   const titles = {
     trains: l("این روزها منظم تمرین می‌کنی؟", "Do you currently train regularly?"),
     type: l("بیشتر چه جور تمرینی می‌کنی؟", "What is your main type of exercise?"),

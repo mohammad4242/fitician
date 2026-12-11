@@ -320,7 +320,8 @@ async def upload_lab(
         review_status="unreviewed",
         request_id=requests[0].id if requests else None,
         assigned_physician_user_id=requests[0].physician_user_id if requests else None,
-        retained_until=date.today() + timedelta(days=settings.nutrition_lab_retention_days),
+        retained_until=datetime.now(UTC).date()
+        + timedelta(days=settings.nutrition_lab_retention_days),
     )
     try:
         db.add(row)

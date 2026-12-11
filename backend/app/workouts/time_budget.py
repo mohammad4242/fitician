@@ -48,9 +48,7 @@ def calculate_exercise_minutes(
     transition_seconds: int = 90,
 ) -> int:
     execution_seconds = (
-        timing.duration_seconds
-        if timing.duration_seconds is not None
-        else set_execution_seconds
+        timing.duration_seconds if timing.duration_seconds is not None else set_execution_seconds
     )
     total_seconds = (
         transition_seconds

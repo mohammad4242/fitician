@@ -537,8 +537,7 @@ def test_validator_accepts_five_sets_for_authorized_primary_strength_lift() -> N
             replace(
                 day,
                 exercises=tuple(
-                    authorized if candidate is item else candidate
-                    for candidate in day.exercises
+                    authorized if candidate is item else candidate for candidate in day.exercises
                 ),
             ),
             *result.program.weekly_schedule[1:],
@@ -569,8 +568,7 @@ def test_validator_rejects_six_sets_even_for_authorized_primary_strength_lift() 
             replace(
                 day,
                 exercises=tuple(
-                    invalid_item if candidate is item else candidate
-                    for candidate in day.exercises
+                    invalid_item if candidate is item else candidate for candidate in day.exercises
                 ),
             ),
             *result.program.weekly_schedule[1:],

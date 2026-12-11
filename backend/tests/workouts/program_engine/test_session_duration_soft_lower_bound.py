@@ -25,9 +25,7 @@ from tests.workouts.program_engine.golden_fixtures import full_catalog, request
 
 def _under_target_day(day):
     exercises = tuple(
-        replace(item, estimated_minutes=1)
-        if is_main_training_exercise(item)
-        else item
+        replace(item, estimated_minutes=1) if is_main_training_exercise(item) else item
         for item in day.exercises
     )
     cardio_minutes = day.cardio.duration_minutes if day.cardio is not None else 0
@@ -44,9 +42,7 @@ def _under_target_day(day):
 
 def _over_target_day(day, maximum_minutes: int):
     main = tuple(item for item in day.exercises if is_main_training_exercise(item))
-    exercises = tuple(
-        replace(item, estimated_minutes=0) for item in day.exercises
-    )
+    exercises = tuple(replace(item, estimated_minutes=0) for item in day.exercises)
     first_main_index = next(
         index for index, item in enumerate(day.exercises) if is_main_training_exercise(item)
     )
@@ -88,14 +84,14 @@ def test_under_preferred_minimum_is_a_warning_and_does_not_add_work(duration: in
     )
 
     normalized = normalize_request(source, RULESET)
-    repaired = repair_session_durations(
-        (day,), normalized, full_catalog(), RULESET
-    )
+    repaired = repair_session_durations((day,), normalized, full_catalog(), RULESET)
     repaired_day = repaired.days[0]
-    assert tuple(
-        (item.exercise_id, item.sets, item.estimated_minutes)
-        for item in repaired_day.exercises
-    ) == original_shape
+    assert (
+        tuple(
+            (item.exercise_id, item.sets, item.estimated_minutes) for item in repaired_day.exercises
+        )
+        == original_shape
+    )
     assert "SESSION_DURATION_UNDER_TARGET" in repaired.reasons
     assert "SESSION_DURATION_TARGET_UNSATISFIED" not in repaired.reasons
 
@@ -115,8 +111,8 @@ def test_under_preferred_minimum_is_a_warning_and_does_not_add_work(duration: in
     assert "SESSION_DURATION_CONSTRAINT_UNEXPLAINED" not in decision.reason_codes
     assert decision.metrics["checks"]["duration"]["messages_fa"] == (
         f"برنامه اصولی با توجه به سطح و شرایط شما در "
-        f"{calculate_main_training_minutes(day)} دقیقه ساخته شد."
-    ,)
+        f"{calculate_main_training_minutes(day)} دقیقه ساخته شد.",
+    )
 
 
 @pytest.mark.parametrize("duration", [30, 45, 60, 75, 90])

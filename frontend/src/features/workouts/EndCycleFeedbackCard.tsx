@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -71,7 +72,7 @@ export function EndCycleFeedbackCard({
   const [error, setError] = useState<unknown | null>(null);
   const [lockedInfoOpen, setLockedInfoOpen] = useState(false);
   const isEnglish = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
 
   useEffect(() => {
     let active = true;

@@ -316,9 +316,7 @@ def inspect_archive(
                                         configs[item.name] = "sha256:" + digest
                                         diff_ids = config["rootfs"].get("diff_ids")
                                         if isinstance(diff_ids, list):
-                                            config_diff_ids[item.name] = [
-                                                str(x) for x in diff_ids
-                                            ]
+                                            config_diff_ids[item.name] = [str(x) for x in diff_ids]
                                     continue
                                 # Small tar/gzip layer blob under blobs/sha256/
                                 comp_sz, unp_sz = _layer_member_sizes(

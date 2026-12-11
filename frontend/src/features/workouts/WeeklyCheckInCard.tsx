@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -67,7 +68,7 @@ export function WeeklyCheckInCard({ plan }: { plan: WorkoutPlan }) {
   const [submitError, setSubmitError] = useState<unknown | null>(null);
   const [form, setForm] = useState<FormState>(() => emptyForm());
   const isEnglish = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const exercises = plan.days.flatMap((day) => day.exercises);
   const number = new Intl.NumberFormat(isEnglish ? "en-US" : "fa-IR");
 

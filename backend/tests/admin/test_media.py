@@ -213,18 +213,14 @@ def test_invalid_type_or_mismatched_signature_is_rejected(
     content_type: str,
 ) -> None:
     with pytest.raises(MediaValidationError):
-        store_upload(
-            upload(filename, content, content_type), settings(tmp_path), "test-exercise"
-        )
+        store_upload(upload(filename, content, content_type), settings(tmp_path), "test-exercise")
 
     assert list(tmp_path.iterdir()) == []
 
 
 def test_empty_file_is_rejected(tmp_path: Path) -> None:
     with pytest.raises(MediaValidationError, match="empty"):
-        store_upload(
-            upload("empty.gif", b"", "image/gif"), settings(tmp_path), "test-exercise"
-        )
+        store_upload(upload("empty.gif", b"", "image/gif"), settings(tmp_path), "test-exercise")
 
 
 def test_oversized_file_is_rejected_and_cleaned_up(tmp_path: Path) -> None:
@@ -255,9 +251,7 @@ def test_excessive_video_duration_is_rejected(
 @pytest.mark.parametrize("filename", ["../demo.gif", "folder/demo.gif", "folder\\demo.gif"])
 def test_path_traversal_filename_is_rejected(tmp_path: Path, filename: str) -> None:
     with pytest.raises(MediaValidationError, match="filename"):
-        store_upload(
-            upload(filename, GIF_BYTES, "image/gif"), settings(tmp_path), "test-exercise"
-        )
+        store_upload(upload(filename, GIF_BYTES, "image/gif"), settings(tmp_path), "test-exercise")
 
     assert list(tmp_path.iterdir()) == []
 

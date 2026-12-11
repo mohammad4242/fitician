@@ -72,9 +72,7 @@ def mask_proxy_url(value: str | None) -> str | None:
         host = f"[{hostname}]" if ":" in hostname and not hostname.startswith("[") else hostname
         port = f":{parsed.port}" if parsed.port is not None else ""
         credentials = (
-            "****:****@"
-            if parsed.username is not None or parsed.password is not None
-            else ""
+            "****:****@" if parsed.username is not None or parsed.password is not None else ""
         )
         return f"{parsed.scheme.lower()}://{credentials}{host}{port}"
     except (TypeError, ValueError):

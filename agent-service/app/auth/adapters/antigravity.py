@@ -18,9 +18,7 @@ _OAUTH_FAILURE_PATTERN = re.compile(r"(?i)\btoken\s+exchange\s+failed\b")
 class AntigravityAuthAdapter:
     agent = AgentName.ANTIGRAVITY
     manual_auth_only = False
-    _AUTH_RELATIVE_PATH = (
-        Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
-    )
+    _AUTH_RELATIVE_PATH = Path(".gemini") / "antigravity-cli" / "antigravity-oauth-token"
     _BACKUP_NAME = ".antigravity-oauth-token.fitician-backup"
 
     def __init__(self, executable: str = "agy") -> None:

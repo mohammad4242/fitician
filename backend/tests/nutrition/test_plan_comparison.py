@@ -210,4 +210,3 @@ def test_compare_plans_includes_target_values() -> None:
     assert report.protein_gap.ideal_value == 131.0
     assert report.protein_gap.difference == 16.0
     assert report.protein_gap.target_value == 131.0
-

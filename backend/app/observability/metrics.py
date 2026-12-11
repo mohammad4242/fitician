@@ -67,9 +67,7 @@ class MetricsRegistry:
             self._gauges[name] = value
 
     def set_labeled_gauge(self, name: str, labels: dict[str, str], value: float) -> None:
-        safe_labels = tuple(
-            sorted((key[:32], _safe_label(value)) for key, value in labels.items())
-        )
+        safe_labels = tuple(sorted((key[:32], _safe_label(value)) for key, value in labels.items()))
         with self._lock:
             self._labeled_gauges[(name, safe_labels)] = value
 
@@ -121,9 +119,7 @@ class MetricsRegistry:
             labels = _labels(method=method, route=route, status=str(status))
             lines.append(f"fitician_http_requests_total{{{labels}}} {count}")
             duration = durations[(method, route, status)]
-            lines.append(
-                f"fitician_http_request_duration_seconds{{{labels}}} {duration:.6f}"
-            )
+            lines.append(f"fitician_http_request_duration_seconds{{{labels}}} {duration:.6f}")
         lines.append(f"fitician_http_requests_in_flight {in_flight}")
         lines.extend(
             [

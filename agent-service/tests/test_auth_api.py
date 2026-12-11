@@ -266,9 +266,7 @@ def test_auth_telemetry_uses_only_non_sensitive_fields(
         client.delete(f"/v1/auth/{session_id}", headers=headers)
 
         auth_records = [
-            record
-            for record in records
-            if str(record.get("endpoint", "")).startswith("/v1/auth/")
+            record for record in records if str(record.get("endpoint", "")).startswith("/v1/auth/")
         ]
         assert auth_records
         allowed = {

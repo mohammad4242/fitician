@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { createNutritionProgressApi, formatPersianDate, nutritionProgressCopy, type NutritionProgressReview as Review, type NutritionProgressRequest } from "@fitician/core";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -9,7 +10,7 @@ const api = createNutritionProgressApi(transport);
 export function NutritionProgressReview() {
   const identity = useAuthIdentity();
   const en = useTranslation().i18n.resolvedLanguage === "en";
-  const l = (fa: string, english: string) => en ? english : fa;
+  const l = bilingualCopy(en);
   const [review, setReview] = useState<Review | null>(null);
   const [owner, setOwner] = useState<string | null>(null);
   const [agreed, setAgreed] = useState(false);

@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { NutritionProgressReview } from "./NutritionProgressReview";
 import { WeightTrend } from "./WeightTrend";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -89,7 +90,7 @@ export function NutritionTrackingPage() {
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const fa = i18n.language === "fa";
   const canAnalyzeFoodPhoto = hasEntitlement("nutrition.food_photo.analyze");
-  const l = useCallback((persian: string, english: string) => (fa ? persian : english), [fa]);
+  const l = bilingualCopy(!fa);
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const freeMealId = searchParams.get("freeMealId");

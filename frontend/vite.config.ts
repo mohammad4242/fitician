@@ -93,7 +93,7 @@ export default defineConfig({
           "**/exercises/**",
           "**/image&videos/**",
           "**/mediapipe/**",
-          "**/heic-*.js",
+          "**/heic-*.js", "**/registry-*.js",
           "**/api/**",
           "**/media/**",
         ],

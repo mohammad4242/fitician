@@ -5,6 +5,9 @@
 !.env.example
 .codex-tmp
 .codex-debug
+.codex-*
+*.dump
+*.age
 .superpowers
 .superpowers/
 var/

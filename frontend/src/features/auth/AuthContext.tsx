@@ -71,9 +71,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const cancelStartupRequest = () => {
     clearWebClientDiagnostics();
-    requestGeneration.current += 1;
+    const generation = ++requestGeneration.current;
     setLoading(false);
     setStartupError(null);
+    return generation;
   };
 
   const value = useMemo<AuthContextValue>(
@@ -83,20 +84,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       startupError,
       retryStartup: () => setStartupAttempt((attempt) => attempt + 1),
       register: async (credentials) => {
-        cancelStartupRequest();
-        setUser(await api.register(credentials));
+        const generation = cancelStartupRequest();
+        const nextUser = await api.register(credentials);
+        if (generation === requestGeneration.current) setUser(nextUser);
       },
       login: async (credentials) => {
-        cancelStartupRequest();
-        setUser(await api.login(credentials));
+        const generation = cancelStartupRequest();
+        const nextUser = await api.login(credentials);
+        if (generation === requestGeneration.current) setUser(nextUser);
       },
       loginWithPhone: async (phoneNumber, code) => {
-        cancelStartupRequest();
-        setUser(await api.verifyPhoneOtp(phoneNumber, code));
+        const generation = cancelStartupRequest();
+        const nextUser = await api.verifyPhoneOtp(phoneNumber, code);
+        if (generation === requestGeneration.current) setUser(nextUser);
       },
       loginWithGoogle: async (credential) => {
-        cancelStartupRequest();
-        setUser(await api.loginWithGoogle(credential));
+        const generation = cancelStartupRequest();
+        const nextUser = await api.loginWithGoogle(credential);
+        if (generation === requestGeneration.current) setUser(nextUser);
       },
       refreshCurrentUser: async () => {
         const generation = requestGeneration.current;
@@ -104,9 +109,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (generation === requestGeneration.current) setUser(currentUser);
       },
       logout: async () => {
-        cancelStartupRequest();
+        const generation = cancelStartupRequest();
         await api.logout();
-        setUser(null);
+        if (generation === requestGeneration.current) setUser(null);
       },
     }),
     [loading, startupError, user],

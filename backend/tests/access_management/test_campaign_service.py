@@ -104,12 +104,15 @@ def test_active_signup_campaign_provisions_one_package_and_is_idempotent(db: Ses
     assert first[0].grant.package_code is AccessPackageCode.COMPLETE
     assert first[0].grant.source is GrantSource.PROMOTION
     assert first[0].grant.ends_at == now + timedelta(days=28)
-    assert db.scalar(
-        select(AccessCampaignRedemption).where(
-            AccessCampaignRedemption.campaign_id == campaign.id,
-            AccessCampaignRedemption.user_id == user.id,
+    assert (
+        db.scalar(
+            select(AccessCampaignRedemption).where(
+                AccessCampaignRedemption.campaign_id == campaign.id,
+                AccessCampaignRedemption.user_id == user.id,
+            )
         )
-    ) is not None
+        is not None
+    )
     assert (
         len(db.scalars(select(UserAccessGrant).where(UserAccessGrant.user_id == user.id)).all())
         == 1
@@ -185,7 +188,7 @@ def test_campaign_cap_cannot_be_reduced_below_existing_redemptions(db: Session) 
     )
     now = datetime(2026, 9, 20, tzinfo=UTC)
     redeem_campaign(db, campaign.id, make_user(db, "cap-one").id, now=now)
-    redeem_campaign(db, campaign.id, make_user(db, "cap-two" ).id, now=now)
+    redeem_campaign(db, campaign.id, make_user(db, "cap-two").id, now=now)
 
     with pytest.raises(CampaignValidationError, match="redemptions"):
         update_campaign(

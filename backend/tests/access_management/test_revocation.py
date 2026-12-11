@@ -109,11 +109,14 @@ def test_restore_requires_a_new_grant_and_unrevoke_is_not_available(
         json={"reason": "access correction"},
     )
     assert revoke.status_code == 200
-    assert client.post(
-        f"/api/v1/admin/access/grants/{first.json()['id']}/unrevoke",
-        headers=ORIGIN,
-        json={"reason": "restore"},
-    ).status_code == 404
+    assert (
+        client.post(
+            f"/api/v1/admin/access/grants/{first.json()['id']}/unrevoke",
+            headers=ORIGIN,
+            json={"reason": "restore"},
+        ).status_code
+        == 404
+    )
     second = client.post(
         f"/api/v1/admin/access/users/{member_id}/grants",
         headers=ORIGIN,

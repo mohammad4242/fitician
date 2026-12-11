@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -1054,7 +1055,7 @@ function PostAccountNutritionDetails(props: {
   onBack?: () => void;
   onSave: () => void;
 }) {
-  const l = (fa: string, en: string) => props.language === "en" ? en : fa;
+  const l = bilingualCopy(props.language === "en");
   const isLoss = props.fitnessGoal === "lose_weight" || props.fitnessGoal === "fat_loss";
   const isGain = props.fitnessGoal === "gain_weight" || props.fitnessGoal === "build_muscle";
   const isRecomp = props.fitnessGoal === "body_recomposition";

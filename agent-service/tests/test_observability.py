@@ -16,18 +16,37 @@ from app.schemas import AgentName, AuthState, RunnerCapabilities, RunnerModelCap
 
 def test_log_record_redacts_sensitive_runner_data() -> None:
     record = build_log_record(
-        request_id="req-1", agent="codex", model="gpt-test", endpoint="/v1/generate",
-        duration_ms=12.5, status="error", error_code="provider_unavailable",
-        input_bytes=42, image_count=1, input_tokens=3, output_tokens=5,
-        prompt="do not log this prompt", input_payload={"secret": "do not log this payload"},
-        image_paths=["/private/image.jpg"], authorization="Bearer secret",
-        token="secret-token", credentials={"password": "secret"}, stderr="private stderr",
+        request_id="req-1",
+        agent="codex",
+        model="gpt-test",
+        endpoint="/v1/generate",
+        duration_ms=12.5,
+        status="error",
+        error_code="provider_unavailable",
+        input_bytes=42,
+        image_count=1,
+        input_tokens=3,
+        output_tokens=5,
+        prompt="do not log this prompt",
+        input_payload={"secret": "do not log this payload"},
+        image_paths=["/private/image.jpg"],
+        authorization="Bearer secret",
+        token="secret-token",
+        credentials={"password": "secret"},
+        stderr="private stderr",
     )
     assert record == {
-        "request_id": "req-1", "agent": "codex", "model": "gpt-test",
-        "endpoint": "/v1/generate", "duration_ms": 12.5, "status": "error",
-        "error_code": "provider_unavailable", "input_bytes": 42, "image_count": 1,
-        "input_tokens": 3, "output_tokens": 5,
+        "request_id": "req-1",
+        "agent": "codex",
+        "model": "gpt-test",
+        "endpoint": "/v1/generate",
+        "duration_ms": 12.5,
+        "status": "error",
+        "error_code": "provider_unavailable",
+        "input_bytes": 42,
+        "image_count": 1,
+        "input_tokens": 3,
+        "output_tokens": 5,
     }
 
 
@@ -48,9 +67,21 @@ def test_http_logging_is_json_and_contains_only_request_metrics(caplog: LogCaptu
     assert record["endpoint"] == "/healthz"
     assert record["status"] == 200
     assert set(record) <= {
-        "trace_id", "span_id", "parent_span_id",
-        "request_id", "agent", "model", "endpoint", "task_kind", "duration_ms",
-        "status", "error_code", "input_bytes", "image_count", "input_tokens", "output_tokens",
+        "trace_id",
+        "span_id",
+        "parent_span_id",
+        "request_id",
+        "agent",
+        "model",
+        "endpoint",
+        "task_kind",
+        "duration_ms",
+        "status",
+        "error_code",
+        "input_bytes",
+        "image_count",
+        "input_tokens",
+        "output_tokens",
     }
 
 

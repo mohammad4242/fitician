@@ -165,7 +165,8 @@ def _persona(
             "home_setup": HomeTrainingSetup.DUMBBELLS_AVAILABLE,
             "available_equipment_override": equipment_for_home_training_setup(
                 HomeTrainingSetup.DUMBBELLS_AVAILABLE
-            ) | {Equipment.BENCH},
+            )
+            | {Equipment.BENCH},
             "blocked_movement_patterns": (MovementPattern.VERTICAL_PULL,),
             "sleep_quality": RecoveryRating.GOOD,
         },

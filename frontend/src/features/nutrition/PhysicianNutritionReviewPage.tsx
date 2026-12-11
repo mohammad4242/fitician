@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
@@ -37,7 +38,7 @@ const emptyOrder: PhysicianOrderForm = {
 export function PhysicianNutritionReviewPage() {
   const { i18n } = useTranslation();
   const fa = i18n.resolvedLanguage !== "en";
-  const l = useCallback((faText: string, enText: string) => (fa ? faText : enText), [fa]);
+  const l = bilingualCopy(!fa);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const activeSection = readSection(searchParams.get("section"));

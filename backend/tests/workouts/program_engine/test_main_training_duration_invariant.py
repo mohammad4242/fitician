@@ -337,9 +337,10 @@ def test_underfill_repair_does_not_add_main_work_when_count_is_valid() -> None:
     assert calculate_main_training_minutes(repaired) == original_main
     assert calculate_core_addon_minutes(repaired) == original_core
     assert tuple(item.rest_seconds for item in repaired.exercises) == original_rests
-    assert tuple(
-        (item.exercise_id, item.sets, item.estimated_minutes) for item in repaired.exercises
-    ) == original_shape
+    assert (
+        tuple((item.exercise_id, item.sets, item.estimated_minutes) for item in repaired.exercises)
+        == original_shape
+    )
 
 
 def test_template_core_reason_cannot_excuse_main_training_overfill() -> None:

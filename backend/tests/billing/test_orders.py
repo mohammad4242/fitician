@@ -98,9 +98,7 @@ def test_client_cannot_override_backend_amount(client, db: Session) -> None:
 def test_unavailable_offer_cannot_create_order(client, db: Session) -> None:
     register(client, "billing-unavailable@example.com")
     add_config(db, price=9_000_000)
-    db.scalar(
-        select(User).where(User.email == "billing-unavailable@example.com")
-    )
+    db.scalar(select(User).where(User.email == "billing-unavailable@example.com"))
     config = db.get(BillingOfferConfig, BillingOfferCode.TRAINING_4W)
     assert config is not None
     config.is_active = False

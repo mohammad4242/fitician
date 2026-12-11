@@ -39,9 +39,9 @@ def test_version_is_sanitized_and_cached_without_auth_status_call(tmp_path: Path
         workspace=tmp_path,
         environment={"PATH": "/usr/bin"},
         auth_status_args=("login", "status"),
-        auth_status_parser=lambda result: AuthState.UNAUTHENTICATED
-        if "Not logged in" in result.stdout
-        else AuthState.UNKNOWN,
+        auth_status_parser=lambda result: (
+            AuthState.UNAUTHENTICATED if "Not logged in" in result.stdout else AuthState.UNKNOWN
+        ),
     )
 
     assert run(probe.version()) == "fake-cli 1.2.3"
@@ -58,9 +58,9 @@ def test_auth_status_probe_is_separate_from_version_and_has_no_model_input(
         workspace=tmp_path,
         environment={"PATH": "/usr/bin"},
         auth_status_args=("login", "status"),
-        auth_status_parser=lambda result: AuthState.UNAUTHENTICATED
-        if "Not logged in" in result.stdout
-        else AuthState.UNKNOWN,
+        auth_status_parser=lambda result: (
+            AuthState.UNAUTHENTICATED if "Not logged in" in result.stdout else AuthState.UNKNOWN
+        ),
     )
 
     assert run(probe.auth_state()) is AuthState.UNAUTHENTICATED

@@ -172,6 +172,7 @@ from app.observability.diagnostics_runtime import (
     set_stage,
     stage,
 )
+from app.observability.diagnostics_schemas import Category, Severity
 from app.observability.tracing import current_context
 from app.profile.models import UserProfile
 from app.profile.review_summary import ReviewProfileSummary
@@ -2015,6 +2016,8 @@ def _emit_generation_outcome(
 ) -> None:
     """Record a persisted nutrition result using its domain outcome."""
     result = NutritionPlanGenerationOutcome(outcome)
+    category: Category
+    severity: Severity
     if pending_review and result is NutritionPlanGenerationOutcome.SUCCESS:
         diagnostic_outcome = "pending_review"
         category = "unknown"

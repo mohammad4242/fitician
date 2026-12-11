@@ -387,6 +387,7 @@ def profile_to_request(
     profile_stub = SimpleNamespace(
         user_id=UUID(profile.profile_id),
         birth_date=date(1992, 4, 15),
+        timezone=None,
         sex=profile.sex or Sex.OTHER,
         height_cm=175,
         fitness_goal=_PROFILE_GOALS[profile.goal],

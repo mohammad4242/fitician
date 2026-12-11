@@ -141,7 +141,7 @@ def build_bodyweight_template_program(
     )
     estimated_weekly_duration = sum(day.estimated_duration_minutes for day in days)
     direct_metrics = dict(sorted(direct_sets.items()))
-    decision_trace = (
+    decision_trace: tuple[dict[str, object], ...] = (
         {
             "stage": "bodyweight_template_route",
             "status": "selected",
@@ -222,6 +222,12 @@ def _programmed_exercise(
 ) -> ProgrammedExercise:
     is_duration = slot.duration_min_seconds is not None
     execution_seconds = slot.duration_max_seconds if is_duration else 45
+    if execution_seconds is None:
+        raise BodyweightTemplateBuildError(
+            "INVALID_TEMPLATE_DURATION",
+            template_slug=template_slug,
+            exercise_slug=candidate.slug,
+        )
     return ProgrammedExercise(
         exercise_id=candidate.id,
         exercise_name=candidate.name,

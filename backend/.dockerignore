@@ -18,3 +18,6 @@ artifacts
 *.apk
 .codex-tmp
 .codex-debug
+.codex-*
+*.dump
+*.age

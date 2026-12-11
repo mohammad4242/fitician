@@ -186,25 +186,25 @@ def test_profile_create_rejects_invalid_text_lengths(field: str, value: object) 
         ProfileCreate.model_validate(payload)
 
 
-@pytest.mark.parametrize(
-    ("birth_date", "is_valid"),
-    [
-        (date.today().replace(year=date.today().year - 18), True),
-        (date.today().replace(year=date.today().year - 100), True),
-        (date.today().replace(year=date.today().year - 18) + timedelta(days=1), False),
-        (date.today().replace(year=date.today().year - 101), False),
-        (date.today() + timedelta(days=1), False),
-    ],
-)
-def test_profile_create_validates_age_range(birth_date: date, is_valid: bool) -> None:
-    payload = valid_payload()
-    payload["birth_date"] = birth_date
+def test_profile_create_validates_age_range() -> None:
+    from app.time_context import member_today
 
-    if is_valid:
-        assert ProfileCreate.model_validate(payload).birth_date == birth_date
-    else:
-        with pytest.raises(ValidationError):
-            ProfileCreate.model_validate(payload)
+    today = member_today()
+    cases = [
+        (today.replace(year=today.year - 18), True),
+        (today.replace(year=today.year - 100), True),
+        (today.replace(year=today.year - 18) + timedelta(days=1), False),
+        (today.replace(year=today.year - 101), False),
+        (today + timedelta(days=1), False),
+    ]
+    for birth_date, is_valid in cases:
+        payload = valid_payload()
+        payload["birth_date"] = birth_date
+        if is_valid:
+            assert ProfileCreate.model_validate(payload).birth_date == birth_date
+        else:
+            with pytest.raises(ValidationError):
+                ProfileCreate.model_validate(payload)
 
 
 def test_profile_update_rejects_empty_body_and_null_required_field() -> None:

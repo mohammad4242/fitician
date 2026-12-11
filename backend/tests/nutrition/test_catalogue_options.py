@@ -158,14 +158,18 @@ def test_catalogue_options_excludes_draft_and_retired_rows_and_honors_limit(
     assert str(seeded_catalogue_options["retired_food"]) not in returned_ids
     assert str(seeded_catalogue_options["draft_meal"]) not in returned_ids
     assert str(seeded_catalogue_options["retired_meal"]) not in returned_ids
-    assert all(set(item) == {
-        "target_type",
-        "target_id",
-        "name_fa",
-        "name_en",
-        "category",
-        "image_url",
-    } for item in items)
+    assert all(
+        set(item)
+        == {
+            "target_type",
+            "target_id",
+            "name_fa",
+            "name_en",
+            "category",
+            "image_url",
+        }
+        for item in items
+    )
 
 
 def test_catalogue_options_prefix_ordering_is_stable(
@@ -189,6 +193,4 @@ def test_catalogue_options_prefix_ordering_is_stable(
     assert first.status_code == 200
     assert second.status_code == 200
     assert first.json() == second.json()
-    assert first.json()["items"][0]["target_id"] == str(
-        seeded_catalogue_options["verified_food"]
-    )
+    assert first.json()["items"][0]["target_id"] == str(seeded_catalogue_options["verified_food"])

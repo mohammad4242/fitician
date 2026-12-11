@@ -129,8 +129,7 @@ def test_member_can_read_diff_and_accept_coach_proposal(
     mine = client.get("/api/v1/coach/workout-reviews?view=mine")
     assert mine.status_code == 200, mine.text
     assert any(
-        item["id"] == str(review.id)
-        and item["status"] == "awaiting_member_acceptance"
+        item["id"] == str(review.id) and item["status"] == "awaiting_member_acceptance"
         for item in mine.json()
     )
 
@@ -170,15 +169,21 @@ def test_member_action_is_owner_scoped_and_rejection_requires_explanation(
     coach_id = _register(client, f"coach-owner-api-{uuid4()}@example.com")
     db.add(UserSpecialistRole(user_id=coach_id, role=SpecialistRole.COACH))
     db.commit()
-    assert client.post(
-        f"/api/v1/coach/workout-reviews/{review.id}/claim",
-        headers=ORIGIN,
-    ).status_code == 200
-    assert client.post(
-        f"/api/v1/coach/workout-reviews/{review.id}/submit",
-        headers=ORIGIN,
-        json={"expected_revision": 1},
-    ).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/coach/workout-reviews/{review.id}/claim",
+            headers=ORIGIN,
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            f"/api/v1/coach/workout-reviews/{review.id}/submit",
+            headers=ORIGIN,
+            json={"expected_revision": 1},
+        ).status_code
+        == 200
+    )
 
     client.post("/api/v1/auth/logout", headers=ORIGIN)
     other_email = f"other-api-{uuid4()}@example.com"

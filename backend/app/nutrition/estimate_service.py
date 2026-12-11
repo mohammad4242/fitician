@@ -1,6 +1,5 @@
 import json
 from dataclasses import dataclass
-from datetime import date
 from decimal import Decimal
 from hashlib import sha256
 from typing import Literal
@@ -344,7 +343,10 @@ def _estimate_context(db: Session, user_id: UUID) -> EstimateContext:
     assert profile.birth_date is not None
     assert profile.height_cm is not None
     assert profile.fitness_goal is not None
-    age = calculate_age(profile.birth_date, date.today())
+    from app.time_context import member_today
+
+    calculation_date = member_today(profile.timezone)
+    age = calculate_age(profile.birth_date, calculation_date)
     metabolic_basis = _metabolic_basis(profile, nutrition_profile)
     scientific_exercise = _scientific_exercise(age, exercise)
     inputs = ScientificInputs(
@@ -369,7 +371,7 @@ def _estimate_context(db: Session, user_id: UUID) -> EstimateContext:
     snapshot: dict[str, object] = {
         "product_mode": profile.product_mode.value,
         "birth_date": profile.birth_date.isoformat(),
-        "calculation_date": date.today().isoformat(),
+        "calculation_date": calculation_date.isoformat(),
         "age": age,
         "height_cm": profile.height_cm,
         "weight_kg": str(measurement.weight_kg),

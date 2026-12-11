@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../shared/useBilingualCopy";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Link, useNavigate } from "react-router-dom";
@@ -28,7 +29,7 @@ export function MorePage() {
   const [isCoach, setIsCoach] = useState(false);
   const [isPhysician, setIsPhysician] = useState(false);
   const english = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => english ? en : fa;
+  const l = bilingualCopy(english);
   const hasTraining = productMode === undefined || productMode === null
     || productMode === "training" || productMode === "both";
   const hasNutrition = productMode === "nutrition" || productMode === "both";

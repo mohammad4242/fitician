@@ -7,22 +7,24 @@ consented food-photo estimation.
 
 ## Local development
 
+Run these commands from the repository root.
+
 ```bash
 cp .env.example backend/.env
+npm ci
+npm run build:core
 docker compose up --build
 ```
 
-The compose stack starts PostgreSQL, runs Alembic to head, and starts the backend. Run the frontend
-separately:
+The Compose stack starts PostgreSQL, migrates to Alembic head, and starts the Backend. In a separate
+terminal, run `npm run dev --workspace frontend`. Vite serves the frontend on port 5173 and proxies
+`/api` and `/media` to the backend on port 8001.
 
-```bash
-cd frontend
-npm install
-npm run dev
-```
+The repository also includes the Expo mobile app, the shared client package, the provider execution
+service, and operational tooling. See the [engineering guide](docs/engineering/guide.md) for module
+boundaries, environment isolation, and the quality gates for each workspace.
 
-The frontend is available at `http://localhost:5173`; Vite proxies `/api` and `/media` to the
-backend. Do not commit `backend/.env`, provider keys, encryption keys, or private-file signing keys.
+Keep local environment files, provider credentials, encryption keys, and signing keys out of Git.
 
 ## Nutrition Core
 

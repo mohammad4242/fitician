@@ -1,4 +1,5 @@
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { bilingualCopy } from "../../shared/useBilingualCopy";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { formatTehranDateTimeForLocale } from "@fitician/core";
@@ -45,7 +46,7 @@ export function AccountDeletionPage() {
   const [confirmation, setConfirmation] = useState("");
   const [password, setPassword] = useState("");
 
-  const l = useCallback((fa: string, en: string) => english ? en : fa, [english]);
+  const l = bilingualCopy(english);
 
   useEffect(() => {
     const observer = new MutationObserver(() => {

@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -90,7 +91,7 @@ export function NutritionLabsPage() {
   const { loading: entitlementsLoading, hasEntitlement } = useEntitlements();
   const fa = i18n.language === "fa";
   const canManageLabs = hasEntitlement("nutrition.labs.manage");
-  const l = (persian: string, english: string) => fa ? persian : english;
+  const l = bilingualCopy(!fa);
   const navigate = useNavigate();
   const [labs, setLabs] = useState<Lab[]>([]);
   const [requests, setRequests] = useState<Awaited<ReturnType<typeof api.listLabRequests>>>([]);

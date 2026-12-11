@@ -64,9 +64,7 @@ def test_production_settings_reject_local_fake_provider() -> None:
 
 
 def test_local_fake_provider_returns_deterministic_v4_payload() -> None:
-    provider = LocalFakeBodyAnalysisProvider.from_model_id(
-        "local-fake-v1-delay-1"
-    )
+    provider = LocalFakeBodyAnalysisProvider.from_model_id("local-fake-v1-delay-1")
     request = object()
     response = asyncio.run(provider.analyze_images(request, images=()))
     assert response.model_id == "local-fake-v1-delay-1"
@@ -86,6 +84,7 @@ def test_fixture_job_is_durable_and_finalized_once(db, test_settings: Settings) 
     test_settings.body_analysis_local_fake_provider_enabled = True
     seeded = seed_body_jobs(db, test_settings, count=1, delay_seconds=0)
     analysis_id = UUID(seeded["analysis_ids"][0])
+
     async def run() -> int:
         async with httpx.AsyncClient() as client:
             return await run_body_analysis_once(

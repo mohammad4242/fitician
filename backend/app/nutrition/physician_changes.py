@@ -188,42 +188,49 @@ def _resolve_baseline_plan(
     if not _plan_has_physician_edit_marker(approved_plan):
         return approved_plan if approved_plan.days else None
 
-    #    Otherwise walk backward across invalidated physician-edit revisions in the same lineage.
-    curr = approved_plan
-    visited: set[UUID] = {approved_plan.id}
-    for _ in range(64):
-        if curr.supersedes_plan_id is None or curr.supersedes_plan_id in visited:
-            # Marked as physician-edited, yet predecessor is missing -> unavailable.
-            return None
-        prev = db.scalar(
-            _plan_tree_query().where(
-                NutritionWeeklyPlan.id == curr.supersedes_plan_id,
+    # Load revision metadata in one batch. Only the selected baseline needs the full tree.
+    lineage = {
+        plan.id: (plan, has_days)
+        for plan, has_days in db.execute(
+            select(NutritionWeeklyPlan, NutritionWeeklyPlan.days.any())
+            .options(selectinload(NutritionWeeklyPlan.review))
+            .where(
                 NutritionWeeklyPlan.user_id == approved_plan.user_id,
                 NutritionWeeklyPlan.lineage_id == approved_plan.lineage_id,
             )
         )
-        if prev is None or not prev.days:
+    }
+    curr = approved_plan
+    visited: set[UUID] = {approved_plan.id}
+    for _ in range(64):
+        parent_id = curr.supersedes_plan_id
+        if parent_id is None or parent_id in visited or parent_id not in lineage:
             return None
-        visited.add(prev.id)
+        prev, has_days = lineage[parent_id]
+        if not has_days:
+            return None
+        visited.add(parent_id)
         if prev.review is not None and prev.review.baseline_plan_id is not None:
-            if prev.review.baseline_plan_id == prev.id:
-                return prev
-            pinned = db.scalar(
-                _plan_tree_query().where(
-                    NutritionWeeklyPlan.id == prev.review.baseline_plan_id,
-                    NutritionWeeklyPlan.user_id == approved_plan.user_id,
-                )
-            )
-            return pinned if (pinned is not None and pinned.days) else None
-        if not _plan_has_physician_edit_marker(prev):
-            return prev
+            baseline_id = prev.review.baseline_plan_id
+            break
         if (
-            prev.review is None
+            not _plan_has_physician_edit_marker(prev)
+            or prev.review is None
             or prev.review.status != NutritionPlanReviewStatus.INVALIDATED_BY_REVISION
         ):
-            return prev
+            baseline_id = prev.id
+            break
         curr = prev
-    return None
+    else:
+        return None
+
+    baseline = db.scalar(
+        _plan_tree_query().where(
+            NutritionWeeklyPlan.id == baseline_id,
+            NutritionWeeklyPlan.user_id == approved_plan.user_id,
+        )
+    )
+    return baseline if baseline is not None and baseline.days else None
 
 
 def compute_physician_plan_changes(

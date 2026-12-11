@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { usePlanPicker, usePlanReturn } from "../billing/PlanPicker";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -114,7 +115,7 @@ export function WeeklyNutritionPlan({ plan, language, isReferencePlan = false, t
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [busyAction?.action, plan.id, preview, selector]);
-  const l = (fa: string, en: string) => language === "en" ? en : fa;
+  const l = bilingualCopy(language === "en");
   const number = new Intl.NumberFormat(language === "en" ? "en-US" : "fa-IR", {
     maximumFractionDigits: 1,
   });
@@ -604,7 +605,7 @@ function mealTitle(
 }
 
 function FreeMealCard({ meal, entryDate, language }: { meal: WeeklyPlan["days"][number]["meals"][number]; entryDate: string; language: "fa" | "en" }) {
-  const l = (fa: string, en: string) => language === "en" ? en : fa;
+  const l = bilingualCopy(language === "en");
   const stored = sessionStorage.getItem(`fitician-free-meal:${meal.id}`) ?? sessionStorage.getItem(`fitsho-free-meal:${meal.id}`);
   const initial = stored ? JSON.parse(stored) as api.FreeMealMacros : null;
   const [values, setValues] = useState({

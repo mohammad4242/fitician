@@ -4,14 +4,13 @@ import socket
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import UTC, datetime
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from sqlalchemy import func, select, text
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -240,6 +239,12 @@ def create_app(
             content={"status": "ok" if ready else "not_ready", "checks": checks},
         )
 
+    def refresh_queue_metrics() -> None:
+        from app.observability.queue_metrics import collect_queue_metrics
+
+        with Session(get_engine(active_settings)) as db:
+            collect_queue_metrics(db, metrics)
+
     @app.get("/metrics", include_in_schema=False)
     async def metrics_endpoint() -> Response:
         pool = get_engine(active_settings).pool
@@ -257,95 +262,11 @@ def create_app(
         if redis_result.latency_ms is not None:
             metrics.set_gauge("fitician_redis_ping_latency_ms", redis_result.latency_ms)
         try:
-            from app.body_analysis.models import BodyAnalysis
-            from app.notifications.models import NotificationEventDelivery
-            from app.nutrition.models import NutritionFoodPhotoAnalysisJob
-
-            with Session(get_engine(active_settings)) as db:
-                queue_specs = (
-                    (
-                        "body_analysis",
-                        BodyAnalysis,
-                        "queued",
-                        "analyzing",
-                        "failed",
-                        BodyAnalysis.attempt_count,
-                    ),
-                    (
-                        "food_photo",
-                        NutritionFoodPhotoAnalysisJob,
-                        "queued",
-                        "processing",
-                        "failed",
-                        NutritionFoodPhotoAnalysisJob.attempt_count,
-                    ),
-                    (
-                        "notification_delivery",
-                        NotificationEventDelivery,
-                        "pending",
-                        "processing",
-                        "dead_letter",
-                        NotificationEventDelivery.attempt_count,
-                    ),
-                )
-                now = datetime.now(UTC)
-                for queue_spec in queue_specs:
-                    (
-                        queue,
-                        model,
-                        queued_status,
-                        processing_status,
-                        failed_status,
-                        attempts_column,
-                    ) = queue_spec
-                    queued = db.scalar(
-                        select(func.count()).select_from(model).where(model.status == queued_status)
-                    )
-                    processing = db.scalar(
-                        select(func.count())
-                        .select_from(model)
-                        .where(model.status == processing_status)
-                    )
-                    failed = db.scalar(
-                        select(func.count()).select_from(model).where(model.status == failed_status)
-                    )
-                    oldest = db.scalar(
-                        select(func.min(model.created_at)).where(
-                            model.status.in_((queued_status, processing_status))
-                        )
-                    )
-                    retries = (
-                        db.scalar(
-                            select(func.coalesce(func.sum(attempts_column), 0)).where(
-                                model.status.in_((queued_status, processing_status, failed_status))
-                            )
-                        )
-                        if attempts_column is not None
-                        else 0
-                    )
-                    labels = {"queue": queue}
-                    depth = (queued or 0) + (processing or 0)
-                    metrics.set_labeled_gauge("fitician_queue_depth", labels, float(depth))
-                    metrics.set_labeled_gauge(
-                        "fitician_queue_queued_jobs", labels, float(queued or 0)
-                    )
-                    metrics.set_labeled_gauge(
-                        "fitician_queue_processing_jobs", labels, float(processing or 0)
-                    )
-                    metrics.set_labeled_gauge(
-                        "fitician_queue_failed_jobs", labels, float(failed or 0)
-                    )
-                    metrics.set_labeled_gauge(
-                        "fitician_queue_retry_attempts", labels, float(retries or 0)
-                    )
-                    age_seconds = (
-                        max(0.0, (now - oldest).total_seconds()) if oldest is not None else 0.0
-                    )
-                    metrics.set_labeled_gauge(
-                        "fitician_queue_oldest_job_age_seconds", labels, age_seconds
-                    )
+            await run_in_threadpool(refresh_queue_metrics)
         except SQLAlchemyError:
             metrics.set_gauge("fitician_queue_metrics_available", 0)
+        else:
+            metrics.set_gauge("fitician_queue_metrics_available", 1)
         return Response(metrics.render(), media_type="text/plain; version=0.0.4")
 
     app.add_middleware(

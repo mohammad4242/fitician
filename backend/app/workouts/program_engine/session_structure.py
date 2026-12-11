@@ -134,8 +134,7 @@ def main_session_title(
         dict.fromkeys(
             item.primary_muscle
             for item in exercises
-            if item.primary_muscle is not None
-            and not is_core_or_supplemental_exercise(item)
+            if item.primary_muscle is not None and not is_core_or_supplemental_exercise(item)
         )
     )
     return english_session_title_for_targets(day_index, targets)
@@ -192,11 +191,7 @@ def session_structure_errors(
         phases_by_block[block_rank] = max(prior_phase, phase)
 
     if goal is Goal.STRENGTH:
-        main_units = tuple(
-            unit
-            for unit in units
-            if not unit.is_core_or_supplemental
-        )
+        main_units = tuple(unit for unit in units if not unit.is_core_or_supplemental)
         if block is None:
             opener_units = main_units
         else:
@@ -255,8 +250,7 @@ def _unit_sort_key(
     main_muscles = tuple(
         item.primary_muscle
         for item in unit.exercises
-        if item.primary_muscle is not None
-        and not is_core_or_supplemental_exercise(item)
+        if item.primary_muscle is not None and not is_core_or_supplemental_exercise(item)
     )
     priority = min(
         (policy.precedence_key(muscle) for muscle in main_muscles),
@@ -317,12 +311,9 @@ def _is_required_semantic_opener(
     all_units: tuple[_ExerciseUnit, ...],
     request: ProgramGenerationRequest | NormalizedProgramRequest | None,
 ) -> bool:
-    return (
-        _semantic_opener_family(all_units, request) in _semantic_opener_families(unit)
-        or (
-            _has_safe_leg_extension_primer(all_units, request)
-            and any(is_leg_extension_primer(item) for item in unit.exercises)
-        )
+    return _semantic_opener_family(all_units, request) in _semantic_opener_families(unit) or (
+        _has_safe_leg_extension_primer(all_units, request)
+        and any(is_leg_extension_primer(item) for item in unit.exercises)
     )
 
 
@@ -462,9 +453,7 @@ def _semantic_ordering_errors(
     units: tuple[_ExerciseUnit, ...],
     request: ProgramGenerationRequest | NormalizedProgramRequest | None,
 ) -> list[str]:
-    main_units = tuple(
-        unit for unit in units if not unit.is_core_or_supplemental
-    )
+    main_units = tuple(unit for unit in units if not unit.is_core_or_supplemental)
     if not main_units:
         return []
     errors: list[str] = []
@@ -573,9 +562,7 @@ def _unit_block_rank(
 
 def _strict_block(day: WorkoutDay) -> tuple[frozenset[MuscleGroup], ...] | None:
     focus = (
-        day.template_structure_focus
-        if day.focus.startswith("template_reference")
-        else day.focus
+        day.template_structure_focus if day.focus.startswith("template_reference") else day.focus
     )
     if not hierarchy_for_focus(focus):
         return None

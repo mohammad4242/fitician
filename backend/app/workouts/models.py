@@ -255,7 +255,7 @@ class WorkoutPlanExercise(Base):
         ForeignKey("workout_days.id", ondelete="CASCADE"), nullable=False
     )
     exercise_id: Mapped[UUID] = mapped_column(
-        ForeignKey("exercises.id", ondelete="RESTRICT"), nullable=False
+        ForeignKey("exercises.id", ondelete="RESTRICT"), nullable=False, index=True
     )
     order_index: Mapped[int] = mapped_column(SmallInteger, nullable=False)
     sets: Mapped[int] = mapped_column(SmallInteger, nullable=False)
@@ -343,7 +343,7 @@ class WorkoutPlanGeneration(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     workout_plan_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("workout_plans.id", ondelete="SET NULL")
+        ForeignKey("workout_plans.id", ondelete="SET NULL"), index=True
     )
     request_key_hash: Mapped[str | None] = mapped_column(String(64))
     provider: Mapped[str] = mapped_column(String(50), nullable=False)

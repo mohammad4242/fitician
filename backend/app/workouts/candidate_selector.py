@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from collections.abc import Iterable
-from datetime import date
 from uuid import UUID
 
 from sqlalchemy import select
@@ -21,6 +20,7 @@ from app.exercises.substitution_groups import effective_substitution_group
 from app.profile.enums import ExperienceLevel, TrainingCaution
 from app.profile.schemas import calculate_age
 from app.profile.service import ProfileSnapshot, get_profile
+from app.time_context import member_today
 from app.workouts.program_engine.equipment import (
     effective_required_equipment,
     resolve_available_equipment,
@@ -75,7 +75,7 @@ def generation_profile_from_snapshot(source: ProfileSnapshot) -> WorkoutGenerati
         training_cautions=tuple(sorted(cautions, key=lambda item: item.value)),
         physical_limitations=None,
         current_weight_kg=source.measurement.weight_kg,
-        age=calculate_age(profile.birth_date, date.today()),
+        age=calculate_age(profile.birth_date, member_today(profile.timezone)),
         sex=profile.sex,
         height_cm=profile.height_cm,
         available_equipment=resolve_available_equipment(

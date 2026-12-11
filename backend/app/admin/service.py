@@ -145,17 +145,12 @@ def _prepare_primary_media_assets(
     assets = list(payload_assets)
     primary_key_prefix = (MediaPresentation.UNSPECIFIED, MediaRole.VIDEO)
     payload_primary = next(
-        (
-            asset
-            for asset in assets
-            if (asset.presentation, asset.role) == primary_key_prefix
-        ),
+        (asset for asset in assets if (asset.presentation, asset.role) == primary_key_prefix),
         None,
     )
     existing_by_id = {asset.id: asset for asset in exercise.media_assets}
     existing_by_key = {
-        (asset.presentation, asset.role, asset.sort_order): asset
-        for asset in exercise.media_assets
+        (asset.presentation, asset.role, asset.sort_order): asset for asset in exercise.media_assets
     }
     existing_same_path = next(
         (
@@ -229,9 +224,7 @@ def _prepare_primary_media_assets(
         if payload_primary is not None
         else None
     )
-    if payload_primary_existing is not None or (
-        payload_primary is None and exercise.media_assets
-    ):
+    if payload_primary_existing is not None or (payload_primary is None and exercise.media_assets):
         used_orders = [
             asset.sort_order
             for asset in exercise.media_assets

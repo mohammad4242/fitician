@@ -9,6 +9,8 @@ from app.time_context import (
     local_date_for_timezone,
     local_midnight_utc,
     member_timezone_or_default,
+    member_today,
+    utc_today,
     validate_timezone_name,
 )
 
@@ -65,3 +67,18 @@ def test_invalid_timezone_fails_validation(timezone_name: str) -> None:
 @pytest.mark.parametrize("timezone_name", ["Asia/Tehran", "Europe/Amsterdam", "UTC"])
 def test_valid_timezone_is_preserved(timezone_name: str) -> None:
     assert validate_timezone_name(timezone_name) == timezone_name
+
+
+def test_utc_today_and_member_today_stay_independent_of_host_timezone_at_midnight_skew() -> None:
+    # 2026-12-10 21:00 UTC == 2026-12-11 00:30 Asia/Tehran
+    skew_instant = datetime(2026, 12, 10, 21, 0, tzinfo=UTC)
+
+    assert utc_today(now=skew_instant) == date(2026, 12, 10)
+    assert member_today("UTC", now=skew_instant) == date(2026, 12, 10)
+    assert member_today("Asia/Tehran", now=skew_instant) == date(2026, 12, 11)
+    assert member_today(None, now=skew_instant) == date(2026, 12, 11)
+    assert member_today("Invalid/Zone", "UTC", now=skew_instant) == date(2026, 12, 10)
+
+    utc_midnight = datetime(2026, 12, 11, 0, 0, tzinfo=UTC)
+    assert utc_today(now=utc_midnight) == date(2026, 12, 11)
+    assert member_today("America/Los_Angeles", now=utc_midnight) == date(2026, 12, 10)

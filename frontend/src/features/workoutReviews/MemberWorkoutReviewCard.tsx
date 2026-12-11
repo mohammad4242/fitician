@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -46,7 +47,7 @@ export function MemberWorkoutReviewCard({
   const [explanation, setExplanation] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const canRespond = review.status === "awaiting_member_acceptance";
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
 
   function reject() {
     const normalized = explanation.trim();
@@ -184,7 +185,7 @@ export function MemberWorkoutReviewCard({
 }
 
 function PlanComparison({ review, isEnglish }: { review: WorkoutReviewMemberDetail; isEnglish: boolean }) {
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const current = firstExerciseName(review.source_plan, isEnglish);
   const proposed = review.proposed_plan === null ? null : firstExerciseName(review.proposed_plan, isEnglish);
   return (
@@ -214,7 +215,7 @@ export function ApprovedCoachChangesRow({
   const [summary, setSummary] = useState<ApprovedWorkoutPlanReviewSummary | null>(null);
   const [error, setError] = useState<unknown | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
 
   useEffect(() => {
     setOpen(false);
@@ -342,7 +343,7 @@ function DifferenceRow({
   targetPlan: WorkoutPlan | null;
   isEnglish: boolean;
 }) {
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const changeLabel = changeLabels[difference.change_type] ?? [difference.change_type, difference.change_type];
   const before = formatDifferenceValue(difference.generated, difference.change_type, sourcePlan, isEnglish);
   const after = formatDifferenceValue(difference.approved, difference.change_type, targetPlan, isEnglish);

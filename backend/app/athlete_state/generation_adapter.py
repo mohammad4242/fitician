@@ -21,9 +21,7 @@ class AthleteStateToGenerationOverridesAdapter:
             | set(state.unavailable_exercises)
             | set(state.uncomfortable_exercises)
         )
-        preference_exercises = (
-            set(state.persistent_disliked_exercises) - blocked_exercises
-        )
+        preference_exercises = set(state.persistent_disliked_exercises) - blocked_exercises
         recent_training_history = AthleteStateToGenerationOverridesAdapter._recent_history(state)
 
         return ProgramGenerationOverrides.model_validate(

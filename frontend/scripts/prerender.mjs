@@ -42,7 +42,7 @@ await writeFile("dist/nginx-member-routes.conf", `location ~ ^/(?:${memberRouteS
 const sw = await generateSW({
   globDirectory: "dist", swDest: "dist/sw.js", cleanupOutdatedCaches: true,
   globPatterns: ["**/*.{js,css,woff,woff2}", "index.html", "app.html"],
-  globIgnores: ["sw.js", "workbox-*.js", "**/mediapipe/**", "**/heic-*.js", "**/exercises/**", "**/api/**", "**/media/**"],
+  globIgnores: ["sw.js", "workbox-*.js", "**/mediapipe/**", "**/heic-*.js", "**/registry-*.js", "**/exercises/**", "**/api/**", "**/media/**"],
   additionalManifestEntries: ["/pwa/icon-192.png", "/pwa/icon-512.png", "/pwa/icon-maskable-512.png", "/pwa/apple-touch-icon.png"].map(url => ({ url, revision: null })),
   navigateFallback: "/app.html",
   navigateFallbackAllowlist: [new RegExp(`^/(?:${memberRouteSources.join("|")})/?(?:\\?.*)?$`)],

@@ -188,11 +188,15 @@ def backfill_exercise_video_posters(
 ) -> ExerciseVideoPosterBackfillReport:
     """Create missing posters for every managed exercise video and isolate bad files."""
     exercise_root = settings.media_root / "exercises"
-    video_paths = sorted(
-        path
-        for path in exercise_root.rglob("*")
-        if path.is_file() and path.suffix.lower() in VIDEO_POSTER_EXTENSIONS
-    ) if exercise_root.is_dir() else []
+    video_paths = (
+        sorted(
+            path
+            for path in exercise_root.rglob("*")
+            if path.is_file() and path.suffix.lower() in VIDEO_POSTER_EXTENSIONS
+        )
+        if exercise_root.is_dir()
+        else []
+    )
     created = 0
     reused = 0
     failures: list[str] = []

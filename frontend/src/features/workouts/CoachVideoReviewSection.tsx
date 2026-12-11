@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { createMessageRequestId } from "@fitician/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -17,7 +18,7 @@ type CoachVideoReviewSectionProps = {
 };
 
 export function CoachVideoReviewSection({ isEnglish, plan }: CoachVideoReviewSectionProps) {
-  const l = (fa: string, en: string) => isEnglish ? en : fa;
+  const l = bilingualCopy(isEnglish);
   const [listData, setListData] = useState<WorkoutReviewVideoList | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<unknown | null>(null);

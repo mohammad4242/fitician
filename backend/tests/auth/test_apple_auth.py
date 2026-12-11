@@ -79,8 +79,7 @@ def test_valid_apple_token_creates_user_and_opaque_mobile_session(
     user = db.scalar(select(User).where(User.apple_sub == "apple-sub-1"))
     assert user is not None
     assert (
-        db.scalar(select(MobileTokenFamily).where(MobileTokenFamily.user_id == user.id))
-        is not None
+        db.scalar(select(MobileTokenFamily).where(MobileTokenFamily.user_id == user.id)) is not None
     )
 
 

@@ -15,6 +15,8 @@ from app.workouts.program_engine.schemas import (
     TemplateReferenceSlot,
 )
 
+__all__ = ["TemplateReference", "load_template_references"]
+
 
 def load_template_references(db: Session) -> tuple[TemplateReference, ...]:
     templates = db.scalars(

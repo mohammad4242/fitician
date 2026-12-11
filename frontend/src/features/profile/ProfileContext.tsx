@@ -177,6 +177,8 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
       },
       selectProductMode: async (mode) => {
         const selected = await api.selectProductMode(mode);
+        requestGeneration.current += 1;
+        setProfileError(null);
         setProductMode(selected.product_mode);
         setCompletionState(selected.completion_state);
         setProfile(null);
@@ -189,12 +191,13 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
           const updatedProfile = await api.updateProfile(patch);
           if (generation === requestGeneration.current) {
             setProfile(updatedProfile);
+            setProfileError(null);
             setStatus("ready");
           }
           return updatedProfile;
         } catch (error) {
-          if (generation === requestGeneration.current) {
-            setStatus("ready");
+          if (generation === requestGeneration.current && status === "loading") {
+            setRetryAttempt(attempt => attempt + 1);
           }
           throw error;
         }

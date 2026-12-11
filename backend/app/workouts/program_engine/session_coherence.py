@@ -210,8 +210,7 @@ def _roles_for(
     primary = frozenset(hierarchy[0]).intersection(allowed) if hierarchy else frozenset()
     secondary = frozenset(hierarchy[1]).intersection(allowed) if len(hierarchy) > 1 else frozenset()
     accessory = (
-        frozenset(muscle for group in hierarchy[2:] for muscle in group)
-        .intersection(allowed)
+        frozenset(muscle for group in hierarchy[2:] for muscle in group).intersection(allowed)
         if len(hierarchy) > 2
         else frozenset()
     )
@@ -404,9 +403,7 @@ class SessionCoherence:
         counts: dict[str, int] = {}
         for muscle in direct:
             counts[muscle.value] = counts.get(muscle.value, 0) + 1
-        orphan = sorted(
-            {muscle.value for muscle in direct if not self.allows_direct(muscle)}
-        )
+        orphan = sorted({muscle.value for muscle in direct if not self.allows_direct(muscle)})
         return {
             "direct_groups": sorted(counts),
             "direct_exercise_counts": dict(sorted(counts.items())),

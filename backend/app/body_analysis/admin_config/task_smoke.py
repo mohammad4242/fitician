@@ -6,7 +6,7 @@ import base64
 import io
 import time
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
@@ -389,7 +389,7 @@ async def _smoke_food_price(provider: AIProvider, profile: AgentServiceModelProf
             promotional_price=quote.promotional_price,
             package_quantity=quote.package_quantity,
             package_unit=quote.package_unit,
-            observed_at=datetime.now(),
+            observed_at=datetime.now(UTC),
             region=quote.region,
         )
         normalized = normalize_observation(observation)

@@ -1606,7 +1606,7 @@ class WorkoutGenerationService:
             ) from error
         values: dict[str, object] = {
             "user_id": profile.user_id,
-            "age": self._age(profile.birth_date),
+            "age": self._age(profile.birth_date, profile.timezone),
             "biological_sex_optional": profile.sex.value,
             "height_cm": profile.height_cm,
             "weight_kg": float(source.measurement.weight_kg),
@@ -1994,13 +1994,11 @@ class WorkoutGenerationService:
             raise GenerationCooldownError(ceil(remaining))
 
     @staticmethod
-    def _age(birth_date: date) -> int:
-        today = date.today()
-        return (
-            today.year
-            - birth_date.year
-            - ((today.month, today.day) < (birth_date.month, birth_date.day))
-        )
+    def _age(birth_date: date, timezone_name: str | None = None) -> int:
+        from app.profile.schemas import calculate_age
+        from app.time_context import member_today
+
+        return calculate_age(birth_date, member_today(timezone_name))
 
     @staticmethod
     def plan_duration_weeks(plan: WorkoutPlan) -> int:

@@ -154,9 +154,7 @@ def test_admin_food_retirement_invalidates_member_catalogue_caches(
     client: TestClient, db: Session
 ) -> None:
     _register(client, db, "nutrition-food-invalidation@example.com")
-    user = db.scalar(
-        select(User).where(User.email == "nutrition-food-invalidation@example.com")
-    )
+    user = db.scalar(select(User).where(User.email == "nutrition-food-invalidation@example.com"))
     assert user is not None
     user.is_admin = True
     db.commit()

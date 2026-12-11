@@ -95,9 +95,7 @@ class AuthManager:
 
     async def start(self, agent: AgentName, *, force_reauth: bool = False) -> AuthSessionView:
         if not isinstance(agent, AgentName):
-            raise AuthManagerError(
-                "auth_unavailable", 422, AuthSafeErrorMessage.UNAVAILABLE
-            )
+            raise AuthManagerError("auth_unavailable", 422, AuthSafeErrorMessage.UNAVAILABLE)
         stale_process: AuthProcess | None = None
         stale_session: AuthSession | None = None
         async with self._lock:
@@ -119,13 +117,9 @@ class AuthManager:
 
             adapter = self.adapters.get(agent)
             if adapter is None:
-                raise AuthManagerError(
-                    "auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE
-                )
+                raise AuthManagerError("auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE)
             if adapter.manual_auth_only:
-                raise AuthManagerError(
-                    "auth_manual_only", 409, AuthSafeErrorMessage.UNAVAILABLE
-                )
+                raise AuthManagerError("auth_manual_only", 409, AuthSafeErrorMessage.UNAVAILABLE)
             if not force_reauth:
                 probe_auth_state = getattr(adapter, "probe_auth_state", None)
                 if callable(probe_auth_state):
@@ -313,14 +307,10 @@ class AuthManager:
 
     async def logout(self, agent: AgentName) -> None:
         if not isinstance(agent, AgentName):
-            raise AuthManagerError(
-                "auth_unavailable", 422, AuthSafeErrorMessage.UNAVAILABLE
-            )
+            raise AuthManagerError("auth_unavailable", 422, AuthSafeErrorMessage.UNAVAILABLE)
         adapter = self.adapters.get(agent)
         if adapter is None:
-            raise AuthManagerError(
-                "auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE
-            )
+            raise AuthManagerError("auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE)
 
         process: AuthProcess | None = None
         async with self._lock:
@@ -340,13 +330,9 @@ class AuthManager:
 
         clear_saved_credentials = getattr(adapter, "clear_saved_credentials", None)
         if not callable(clear_saved_credentials):
-            raise AuthManagerError(
-                "auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE
-            )
+            raise AuthManagerError("auth_unavailable", 503, AuthSafeErrorMessage.UNAVAILABLE)
         try:
-            cast(Callable[[Mapping[str, str]], None], clear_saved_credentials)(
-                self.environment
-            )
+            cast(Callable[[Mapping[str, str]], None], clear_saved_credentials)(self.environment)
             finalize_saved_credentials = getattr(adapter, "finalize_saved_credentials", None)
             if callable(finalize_saved_credentials):
                 cast(Callable[[Mapping[str, str]], None], finalize_saved_credentials)(
@@ -417,9 +403,7 @@ class AuthManager:
                 adapter = self.adapters.get(session.agent)
             if adapter is not None:
                 self._restore_saved_credentials(adapter)
-            raise AuthManagerError(
-                "auth_session_expired", 410, AuthSafeErrorMessage.EXPIRED
-            )
+            raise AuthManagerError("auth_session_expired", 410, AuthSafeErrorMessage.EXPIRED)
         if process is not None and process.is_running:
             try:
                 await process.send_input(validated.value)
@@ -455,9 +439,7 @@ class AuthManager:
             await process.terminate()
             if adapter is not None:
                 self._restore_saved_credentials(adapter)
-            raise AuthManagerError(
-                "auth_session_expired", 410, AuthSafeErrorMessage.EXPIRED
-            )
+            raise AuthManagerError("auth_session_expired", 410, AuthSafeErrorMessage.EXPIRED)
         return await self.get(session_id)
 
     async def _monitor_saved_credentials(
@@ -496,9 +478,7 @@ class AuthManager:
                 )
                 if credential_checker is not None:
                     try:
-                        credentials_ready = marker_changed and credential_checker(
-                            self.environment
-                        )
+                        credentials_ready = marker_changed and credential_checker(self.environment)
                     except (OSError, TypeError, ValueError):
                         credentials_ready = False
                 else:
@@ -653,15 +633,13 @@ class AuthManager:
     def _backup_saved_credentials(self, adapter: AgentAuthAdapter) -> None:
         backup_saved_credentials = getattr(adapter, "backup_saved_credentials", None)
         if callable(backup_saved_credentials):
-            cast(Callable[[Mapping[str, str]], None], backup_saved_credentials)(
-                self.environment
-            )
+            cast(Callable[[Mapping[str, str]], None], backup_saved_credentials)(self.environment)
 
     async def _probe_auth_state(self, probe: object) -> AuthState:
         try:
-            result = cast(
-                Callable[[Mapping[str, str]], AuthState | Awaitable[AuthState]], probe
-            )(self.environment)
+            result = cast(Callable[[Mapping[str, str]], AuthState | Awaitable[AuthState]], probe)(
+                self.environment
+            )
             if inspect.isawaitable(result):
                 result = await result
             return result if isinstance(result, AuthState) else AuthState.UNKNOWN
@@ -673,9 +651,7 @@ class AuthManager:
         if not callable(restore_saved_credentials):
             return
         try:
-            cast(Callable[[Mapping[str, str]], None], restore_saved_credentials)(
-                self.environment
-            )
+            cast(Callable[[Mapping[str, str]], None], restore_saved_credentials)(self.environment)
         except (OSError, TypeError, ValueError):
             # Restoration is best effort; status remains failed/canceled and a
             # later probe will not claim authentication without the credential.
@@ -718,9 +694,7 @@ class AuthManager:
         if callable(saved_credentials_marker):
             try:
                 return (
-                    cast(AuthCredentialMarkerReader, saved_credentials_marker)(
-                        self.environment
-                    )
+                    cast(AuthCredentialMarkerReader, saved_credentials_marker)(self.environment)
                     is not None
                 )
             except (OSError, TypeError, ValueError):

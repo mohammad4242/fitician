@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useTranslation } from "react-i18next";
 import { Link } from "react-router-dom";
 
@@ -7,7 +8,7 @@ import "./publicAccount.css";
 export function PrivacyPolicyPage() {
   const { i18n } = useTranslation();
   const english = i18n.resolvedLanguage === "en";
-  const l = (fa: string, en: string) => english ? en : fa;
+  const l = bilingualCopy(english);
 
   return (
     <PublicPageFrame>

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -17,14 +19,20 @@ class RedisComposeContractTests(unittest.TestCase):
     def _compose_config(self, compose_file: str, **values: str) -> dict[str, object]:
         environment = os.environ.copy()
         environment.update(values)
-        result = subprocess.run(
-            ["docker", "compose", "-f", compose_file, "config", "--format", "json"],
-            cwd=self.workspace,
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
+        with tempfile.TemporaryDirectory() as directory:
+            workspace = Path(directory)
+            shutil.copyfile(self.workspace / compose_file, workspace / compose_file)
+            (workspace / ".env").touch()
+            (workspace / "backend").mkdir()
+            (workspace / "backend/.env").touch()
+            result = subprocess.run(
+                ["docker", "compose", "-f", compose_file, "config", "--format", "json"],
+                cwd=workspace,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
         return json.loads(result.stdout)
 

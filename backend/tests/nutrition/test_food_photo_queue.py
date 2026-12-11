@@ -422,11 +422,14 @@ def test_agent_network_outage_preserves_photo_job_and_recovers_automatically(
     assert estimate.error_message is None
     assert estimate.raw_estimate["items"][0]["name_guess"] == "نان"
     assert job.last_error_code == ProviderErrorCode.AGENT_NETWORK_UNAVAILABLE.value
-    assert db.scalar(
-        select(NotificationOutboxEvent).where(
-            NotificationOutboxEvent.event_type == "food_photo_analysis_completed"
+    assert (
+        db.scalar(
+            select(NotificationOutboxEvent).where(
+                NotificationOutboxEvent.event_type == "food_photo_analysis_completed"
+            )
         )
-    ) is not None
+        is not None
+    )
 
 
 def test_food_photo_worker_reclaims_an_expired_lease(

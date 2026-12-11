@@ -419,9 +419,7 @@ def test_v4_comparison_uses_exact_snapshots_and_controlled_provenance(db: Sessio
     assert result["schema_version"] == "2.0"
     assert result["interval_days"] == 40
     deltas = {
-        item["measurement"]: item
-        for item in result["measurement_deltas"]
-        if isinstance(item, dict)
+        item["measurement"]: item for item in result["measurement_deltas"] if isinstance(item, dict)
     }
     assert deltas["waist_circumference_cm"] == {
         "measurement": "waist_circumference_cm",
@@ -446,9 +444,7 @@ def test_v4_comparison_uses_exact_snapshots_and_controlled_provenance(db: Sessio
         },
     }
     transitions = {
-        item["body_area"]: item
-        for item in result["visual_transitions"]
-        if isinstance(item, dict)
+        item["body_area"]: item for item in result["visual_transitions"] if isinstance(item, dict)
     }
     assert transitions["shoulders"]["state"] == "improved"
     assert "classification_changed" in transitions["shoulders"]["reason_codes"]

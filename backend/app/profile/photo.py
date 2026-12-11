@@ -45,9 +45,7 @@ PROFILE_PHOTO_SIGNATURES: dict[str, Callable[[bytes], bool]] = {
     "PNG": lambda data: data.startswith(b"\x89PNG\r\n\x1a\n"),
     "WEBP": lambda data: len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP",
 }
-_PROFILE_PHOTO_KEY_PATTERN = re.compile(
-    r"^[a-f0-9]{2}/[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|png|webp)$"
-)
+_PROFILE_PHOTO_KEY_PATTERN = re.compile(r"^[a-f0-9]{2}/[A-Za-z0-9][A-Za-z0-9_-]*\.(jpg|png|webp)$")
 
 
 def _profile_photo_mime(extension: str) -> str:
@@ -124,9 +122,9 @@ def validate_and_normalize_profile_photo(
                 if image_format not in PROFILE_PHOTO_FORMATS:
                     raise ProfilePhotoValidationError("unsupported_format")
                 mime_type, extension = PROFILE_PHOTO_FORMATS[image_format]
-                if upload.content_type != mime_type or not PROFILE_PHOTO_SIGNATURES[
-                    image_format
-                ](content):
+                if upload.content_type != mime_type or not PROFILE_PHOTO_SIGNATURES[image_format](
+                    content
+                ):
                     raise ProfilePhotoValidationError("invalid_image")
                 width, height = probe.size
                 if width != height or width < settings.profile_photo_min_dimension:
@@ -327,9 +325,7 @@ class ProfilePhotoService:
         return self._storage
 
     def get(self, owner_id: UUID) -> UserProfilePhoto:
-        row = self._db.scalar(
-            select(UserProfilePhoto).where(UserProfilePhoto.user_id == owner_id)
-        )
+        row = self._db.scalar(select(UserProfilePhoto).where(UserProfilePhoto.user_id == owner_id))
         if row is None:
             raise ProfilePhotoNotFoundError
         return row
@@ -379,9 +375,7 @@ class ProfilePhotoService:
 
     def delete(self, owner_id: UUID) -> None:
         row = self._db.scalar(
-            select(UserProfilePhoto)
-            .where(UserProfilePhoto.user_id == owner_id)
-            .with_for_update()
+            select(UserProfilePhoto).where(UserProfilePhoto.user_id == owner_id).with_for_update()
         )
         if row is None:
             raise ProfilePhotoNotFoundError

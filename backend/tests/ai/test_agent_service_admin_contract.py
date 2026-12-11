@@ -45,7 +45,5 @@ def test_capabilities_accept_runner_parameter_fields_from_agent_service() -> Non
     assert response.runners[0].models[0].model_id == "gemini-test"
     assert response.runners[0].auth_mode == "browser_link"
     assert "supports_temperature" not in response.runners[0].models[0].model_dump()
-    assert response.runners[0].profiles[0].profile_id == (
-        "antigravity-gemini-3.7-flash-high"
-    )
+    assert response.runners[0].profiles[0].profile_id == ("antigravity-gemini-3.7-flash-high")
     assert response.runners[0].profiles[0].supports_live_web is True

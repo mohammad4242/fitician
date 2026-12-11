@@ -32,9 +32,10 @@ def test_resolver_reads_body_and_food_files_from_their_scopes(tmp_path: Path) ->
     assert resolver.read("body", body_path.relative_to(body_root).as_posix(), "image/jpeg") == (
         b"body-image"
     )
-    assert resolver.resolve(
-        "food", food_path.relative_to(food_root).as_posix(), "image/jpeg"
-    ) == food_path.resolve()
+    assert (
+        resolver.resolve("food", food_path.relative_to(food_root).as_posix(), "image/jpeg")
+        == food_path.resolve()
+    )
 
 
 @pytest.mark.parametrize(

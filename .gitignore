@@ -1,15 +1,48 @@
+# Worktrees & AI / agent local workspaces
 .worktrees/
+.codex-worktrees/
+.codex-tmp/
+/.codex-tmp/
+.codex-debug/
+.codex-tetrapay/
+.codex-ci-debug/
+.codex-log/
+.codex-agent-pytest-*/
+**/.codex-*/
+.codex-*.json
 .superpowers/
+
+# Environment & secrets
 .env
+.env.*
+!.env.example
+!frontend/.env.example
+!mobile/.env.*.example
+
+# Python virtualenvs, caches & bytecode
 .venv/
 __pycache__/
+*.py[cod]
+*.egg-info/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
 .coverage
 htmlcov/
+
+# Node, frontend & build outputs
 node_modules/
 dist/
+frontend/dist-server/
+frontend/dist-standalone/
+frontend/standalone/dist-standalone/
+frontend/seo-*.log
+frontend/test-results/
+frontend/artifacts/
+frontend/.diag-*.json
+test-results/
+
+# Mobile / Expo / Native build outputs
 mobile/.expo/
 mobile/android/
 mobile/ios/
@@ -17,34 +50,34 @@ mobile/.codex-tmp/
 mobile/.local-tools/
 mobile/.local-*.gradle
 mobile/.runtime*.png
-mobile/artifacts/
+mobile/artifacts/*
+!mobile/artifacts/parity/
+!mobile/artifacts/parity/**
+!mobile/artifacts/quality/
+!mobile/artifacts/quality/**
 mobile/modules/**/android/.cxx/
 mobile/modules/**/android/build/
 mobile/*.deb
-*.egg-info/
-.codex-log/
-exercise-import/raw/
+
+# Local runtime storage, logs, backups, media & generated reports
+*.log
+*.dump
+*.dump.age
+*.sql.gz
+*.sqlite
+*.sqlite3
 /var/
 /image_videos/
-/artifacts/benchmark/
-/artifacts/scalability/
-*.log
-backend/uv.lock
+/artifacts/
+/reports/
+exercise-import/raw/
+**/var/benchmarks/
 backend/var/*
-!backend/var/benchmarks/
-backend/var/benchmarks/*
-!backend/var/benchmarks/phase11/
-!backend/var/benchmarks/phase11/**
 !backend/var/media/
 backend/var/media/*
 !backend/var/media/meal-catalogue/
 backend/var/media/meal-catalogue/*
 !backend/var/media/meal-catalogue/.gitkeep
-*.py[cod]
 
-frontend/dist-server/
-frontend/seo-*.log
-frontend/test-results/
-
-# Private operational credentials, debug workspaces and verification evidence.
-/.codex-tmp/
+# Local continuation report
+/fitician_hanover.md

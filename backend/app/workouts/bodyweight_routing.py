@@ -60,7 +60,9 @@ def resolve_fixed_bodyweight_route(
     - UNSUPPORTED_DAYS if effective training days are not 2, 3, or 4.
     - FIXED_TEMPLATE with the exact canonical template slug if supported.
     """
-    if training_location is None or not is_pure_bodyweight_home(training_location, resolved_equipment):
+    if training_location is None or not is_pure_bodyweight_home(
+        training_location, resolved_equipment
+    ):
         return BodyweightRouteDecision(status=BodyweightRoutingStatus.NOT_BODYWEIGHT_ROUTE)
 
     if experience_level not in {ExperienceLevel.FIRST_MONTH, ExperienceLevel.BEGINNER}:

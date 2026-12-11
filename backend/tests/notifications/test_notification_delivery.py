@@ -92,27 +92,33 @@ def test_retry_waits_then_succeeds_without_duplicate_delivery(db: Session) -> No
         FcmSendOutcome.sent("message-2"),
     )
 
-    assert run_delivery_once(
-        db,
-        provider=provider,
-        worker_id="sender-1",
-        now=first_now,
-        retry_base_seconds=10,
-        retry_max_seconds=60,
-    ) == 1
+    assert (
+        run_delivery_once(
+            db,
+            provider=provider,
+            worker_id="sender-1",
+            now=first_now,
+            retry_base_seconds=10,
+            retry_max_seconds=60,
+        )
+        == 1
+    )
     db.refresh(delivery)
     assert delivery.status == "pending"
     assert delivery.attempt_count == 1
     assert delivery.next_attempt_at == first_now + timedelta(seconds=10)
     assert run_delivery_once(db, provider=provider, worker_id="sender-2", now=first_now) == 0
-    assert run_delivery_once(
-        db,
-        provider=provider,
-        worker_id="sender-2",
-        now=first_now + timedelta(seconds=10),
-        retry_base_seconds=10,
-        retry_max_seconds=60,
-    ) == 1
+    assert (
+        run_delivery_once(
+            db,
+            provider=provider,
+            worker_id="sender-2",
+            now=first_now + timedelta(seconds=10),
+            retry_base_seconds=10,
+            retry_max_seconds=60,
+        )
+        == 1
+    )
 
     db.refresh(delivery)
     assert delivery.status == "sent"
@@ -143,24 +149,30 @@ def test_retry_exhaustion_moves_delivery_to_dead_letter(db: Session) -> None:
         FcmSendOutcome.retryable("UNAVAILABLE"),
     )
 
-    assert run_delivery_once(
-        db,
-        provider=provider,
-        worker_id="sender-1",
-        now=now,
-        max_attempts=2,
-        retry_base_seconds=1,
-        retry_max_seconds=1,
-    ) == 1
-    assert run_delivery_once(
-        db,
-        provider=provider,
-        worker_id="sender-1",
-        now=now + timedelta(seconds=1),
-        max_attempts=2,
-        retry_base_seconds=1,
-        retry_max_seconds=1,
-    ) == 1
+    assert (
+        run_delivery_once(
+            db,
+            provider=provider,
+            worker_id="sender-1",
+            now=now,
+            max_attempts=2,
+            retry_base_seconds=1,
+            retry_max_seconds=1,
+        )
+        == 1
+    )
+    assert (
+        run_delivery_once(
+            db,
+            provider=provider,
+            worker_id="sender-1",
+            now=now + timedelta(seconds=1),
+            max_attempts=2,
+            retry_base_seconds=1,
+            retry_max_seconds=1,
+        )
+        == 1
+    )
 
     db.refresh(delivery)
     assert delivery.status == "dead_letter"
@@ -175,11 +187,14 @@ def test_delivery_routes_each_token_to_its_provider(db: Session) -> None:
     db.commit()
     provider = FakeProvider(FcmSendOutcome.sent("apns-message"))
 
-    assert run_delivery_once(
-        db,
-        provider={"apns": provider},
-        worker_id="sender-apns",
-    ) == 1
+    assert (
+        run_delivery_once(
+            db,
+            provider={"apns": provider},
+            worker_id="sender-apns",
+        )
+        == 1
+    )
 
     db.refresh(delivery)
     assert delivery.status == "sent"
@@ -223,9 +238,7 @@ def test_old_delivery_is_dead_lettered_after_token_moves_to_another_user(db: Ses
     db.commit()
     assert run_outbox_once(db, worker_id="fanout-a") == 1
     delivery_a = db.scalar(
-        select(NotificationEventDelivery).where(
-            NotificationEventDelivery.event_id == event_a.id
-        )
+        select(NotificationEventDelivery).where(NotificationEventDelivery.event_id == event_a.id)
     )
     assert delivery_a is not None and delivery_a.token_id == token.id
 
@@ -254,9 +267,7 @@ def test_old_delivery_is_dead_lettered_after_token_moves_to_another_user(db: Ses
     db.commit()
     assert run_outbox_once(db, worker_id="fanout-b") == 1
     delivery_b = db.scalar(
-        select(NotificationEventDelivery).where(
-            NotificationEventDelivery.event_id == event_b.id
-        )
+        select(NotificationEventDelivery).where(NotificationEventDelivery.event_id == event_b.id)
     )
     assert delivery_b is not None and delivery_b.token_id == token.id
 

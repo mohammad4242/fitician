@@ -1,3 +1,4 @@
+import { bilingualCopy } from "../../shared/useBilingualCopy";
 import { useEffect, useId, useRef, useState } from "react";
 import { createMessageRequestId, mergeConversationLatest, type Conversation, type ConversationKind } from "@fitician/core";
 import { useTranslation } from "react-i18next";
@@ -25,7 +26,7 @@ export function ConversationPanel({
   const panelId = useId();
   const identity = useAuthIdentity();
   const en = useTranslation().i18n.resolvedLanguage === "en";
-  const l = (fa: string, english: string) => en ? english : fa;
+  const l = bilingualCopy(en);
   const [data, setData] = useState<Conversation | null>(null);
   const [open, setOpen] = useState(embedded || initiallyOpen);
   const [draft, setDraft] = useState("");

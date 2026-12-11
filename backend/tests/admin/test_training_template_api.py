@@ -294,9 +294,9 @@ def test_admin_updates_only_the_requested_training_template_slot(
 ) -> None:
     _seed_library(db)
     _make_current_user_admin(client, db)
-    template = client.get(
-        "/api/v1/admin/training-program-templates?days_per_week=4"
-    ).json()["items"][0]
+    template = client.get("/api/v1/admin/training-program-templates?days_per_week=4").json()[
+        "items"
+    ][0]
     target_day = template["days"][0]
     target_slot = target_day["slots"][0]
     before = {
@@ -387,9 +387,9 @@ def test_admin_slot_update_rejects_incomplete_superset(
 ) -> None:
     _seed_library(db)
     _make_current_user_admin(client, db)
-    template = client.get(
-        "/api/v1/admin/training-program-templates?days_per_week=4"
-    ).json()["items"][0]
+    template = client.get("/api/v1/admin/training-program-templates?days_per_week=4").json()[
+        "items"
+    ][0]
     target_day = template["days"][0]
     target_slot = target_day["slots"][0]
 
@@ -413,9 +413,9 @@ def test_admin_deletes_only_the_requested_training_template_slot(
 ) -> None:
     _seed_library(db)
     _make_current_user_admin(client, db)
-    templates = client.get(
-        "/api/v1/admin/training-program-templates?days_per_week=3"
-    ).json()["items"]
+    templates = client.get("/api/v1/admin/training-program-templates?days_per_week=3").json()[
+        "items"
+    ]
     template = next(
         item for item in templates if item["slug"] == "p04-3-day-upper-lower-full-first-month"
     )
@@ -630,12 +630,9 @@ def test_admin_accepts_safe_advanced_methods(client: TestClient, db: Session) ->
         intensity_method="superset",
         adaptation_priority="accessory",
         superset_exercise_id=str(pushdown_id),
-        
-        
-        
     )
     payload["days"][0]["slots"].pop(1)  # Remove second slot, since it's merged into first
-    
+
     third.update(
         exercise_id=str(lateral_raise_id),
         target_muscles=["shoulders"],
@@ -819,9 +816,7 @@ def _slot_payload(slot: dict[str, object], **overrides: object) -> dict[str, obj
         "adaptation_priority": "core",
         "superset_group": slot.get("superset_group"),
         "superset_exercise_id": (
-            slot.get("superset_exercise", {}).get("id")
-            if slot.get("superset_exercise")
-            else None
+            slot.get("superset_exercise", {}).get("id") if slot.get("superset_exercise") else None
         ),
         "sets": slot["sets"],
         "rep_min": slot["rep_min"],

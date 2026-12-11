@@ -131,9 +131,7 @@ class BodyProgressHistoryService:
         version = versions_by_analysis.get(analysis.id) if analysis is not None else None
         reviews = reviews_by_version.get(version.id, {}) if version is not None else {}
         review_state = self._review_state(version, reviews)
-        stored_comparison = (
-            comparisons_by_version.get(version.id) if version is not None else None
-        )
+        stored_comparison = comparisons_by_version.get(version.id) if version is not None else None
         return BodyProgressTimelineItem(
             session=BodyProgressTimelineSession(
                 id=session.id,
@@ -173,8 +171,7 @@ class BodyProgressHistoryService:
                 width=photo.width,
                 height=photo.height,
                 content_url=(
-                    f"/api/v1/body-photo-sessions/{session.id}/photos/"
-                    f"{photo.view.value}/content"
+                    f"/api/v1/body-photo-sessions/{session.id}/photos/{photo.view.value}/content"
                 ),
                 created_at=photo.created_at,
                 updated_at=photo.updated_at,
@@ -294,10 +291,8 @@ class BodyProgressHistoryService:
                 normalized_result=normalized,
                 evidence=evidence,
                 snapshot=snapshot,
-                coach_approved=review_state.coach.decision
-                is BodyAnalysisReviewDecision.APPROVED,
-                doctor_approved=review_state.doctor.decision
-                is BodyAnalysisReviewDecision.APPROVED,
+                coach_approved=review_state.coach.decision is BodyAnalysisReviewDecision.APPROVED,
+                doctor_approved=review_state.doctor.decision is BodyAnalysisReviewDecision.APPROVED,
             )
         except (TypeError, ValueError):
             return None

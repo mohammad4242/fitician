@@ -33,8 +33,7 @@ def test_paid_catalog_contains_exactly_the_eighteen_stable_offers() -> None:
 def test_offer_definitions_only_use_four_six_or_eight_weeks() -> None:
     assert {definition.duration_weeks for definition in PAID_OFFER_CATALOG.values()} == {4, 6, 8}
     assert all(
-        definition.package_code
-        not in {AccessPackageCode.FREE, AccessPackageCode.LAUNCH_TRIAL}
+        definition.package_code not in {AccessPackageCode.FREE, AccessPackageCode.LAUNCH_TRIAL}
         for definition in PAID_OFFER_CATALOG.values()
     )
 

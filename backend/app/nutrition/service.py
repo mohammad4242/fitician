@@ -538,17 +538,21 @@ def _food_items(
     food_rows = {
         row.id: row
         for row in db.scalars(
-            select(NutritionCatalogueFood).where(NutritionCatalogueFood.id.in_(
-                [item.target_id for item in explicit_inputs if item.target_type == "food"]
-            ))
+            select(NutritionCatalogueFood).where(
+                NutritionCatalogueFood.id.in_(
+                    [item.target_id for item in explicit_inputs if item.target_type == "food"]
+                )
+            )
         ).all()
     }
     meal_rows = {
         row.id: row
         for row in db.scalars(
-            select(NutritionCatalogueMeal).where(NutritionCatalogueMeal.id.in_(
-                [item.target_id for item in explicit_inputs if item.target_type == "meal"]
-            ))
+            select(NutritionCatalogueMeal).where(
+                NutritionCatalogueMeal.id.in_(
+                    [item.target_id for item in explicit_inputs if item.target_type == "meal"]
+                )
+            )
         ).all()
     }
     all_legacy_values = [
@@ -599,11 +603,6 @@ def _food_items(
             )
         return resolved
 
-    string_collections = {
-        FoodItemKind.FAVOURITE: payload.favourite_foods,
-        FoodItemKind.DISLIKED: payload.disliked_foods,
-        FoodItemKind.RELIGIOUS_CULTURAL_EXCLUSION: payload.religious_cultural_exclusions,
-    }
     favourite = resolve(payload.favourite_catalogue_items, payload.favourite_foods)
     disliked = resolve(payload.disliked_catalogue_items, payload.disliked_foods)
     allergy = resolve(
@@ -616,8 +615,10 @@ def _food_items(
         [item.name for item in payload.intolerances],
         details=[item.details for item in payload.intolerances],
     )
-    _reject_preference_conflicts((*favourite, *disliked, *allergy, *intolerance),
-        (len(favourite), len(disliked), len(allergy), len(intolerance)))
+    _reject_preference_conflicts(
+        (*favourite, *disliked, *allergy, *intolerance),
+        (len(favourite), len(disliked), len(allergy), len(intolerance)),
+    )
     for kind, targets in (
         (FoodItemKind.FAVOURITE, favourite),
         (FoodItemKind.DISLIKED, disliked),
@@ -653,9 +654,13 @@ def _food_items(
                     catalogue_meal_id=target.target_id if target.target_type == "meal" else None,
                 )
             )
-    for kind, names in string_collections.items():
-        if kind is FoodItemKind.RELIGIOUS_CULTURAL_EXCLUSION:
-            items.extend(_named_items(user_id, kind, names))
+    items.extend(
+        _named_items(
+            user_id,
+            FoodItemKind.RELIGIOUS_CULTURAL_EXCLUSION,
+            payload.religious_cultural_exclusions,
+        )
+    )
     return items
 
 

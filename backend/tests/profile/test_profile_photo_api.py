@@ -52,11 +52,14 @@ def _use_private_root(test_settings: Settings) -> Path:
 
 def test_profile_photo_requires_authentication(client: TestClient) -> None:
     assert client.get("/api/v1/profile/photo").status_code == 401
-    assert client.put(
-        "/api/v1/profile/photo",
-        headers=ORIGIN,
-        files={"file": ("profile.png", _image(), "image/png")},
-    ).status_code == 401
+    assert (
+        client.put(
+            "/api/v1/profile/photo",
+            headers=ORIGIN,
+            files={"file": ("profile.png", _image(), "image/png")},
+        ).status_code
+        == 401
+    )
     assert client.delete("/api/v1/profile/photo", headers=ORIGIN).status_code == 401
 
 

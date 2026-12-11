@@ -58,8 +58,7 @@ class AccessCampaign(Base):
             name="ck_access_campaigns_launch_trial_term",
         ),
         CheckConstraint(
-            "kind <> 'manual_promotion' "
-            "OR package_code NOT IN ('free', 'launch_trial')",
+            "kind <> 'manual_promotion' OR package_code NOT IN ('free', 'launch_trial')",
             name="ck_access_campaigns_manual_promotion_package",
         ),
         CheckConstraint(
@@ -130,12 +129,8 @@ class AccessCampaign(Base):
     )
     duration_days: Mapped[int] = mapped_column(Integer, nullable=False)
     term_weeks: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
-    available_from: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
-    available_until: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
-    )
+    available_from: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    available_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     is_active: Mapped[bool] = mapped_column(
         Boolean, default=False, server_default="false", nullable=False
     )
@@ -183,7 +178,7 @@ class AccessCampaignRedemption(Base):
         ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
     access_grant_id: Mapped[UUID | None] = mapped_column(
-        ForeignKey("user_access_grants.id", ondelete="SET NULL"), nullable=True
+        ForeignKey("user_access_grants.id", ondelete="SET NULL"), nullable=True, index=True
     )
     package_code_snapshot: Mapped[AccessPackageCode] = mapped_column(
         Enum(

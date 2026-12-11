@@ -1,9 +1,6 @@
 import "./i18n";
 import { SeoHead } from "./seo/SeoHead";
-import { resolveSeo } from "./seo/registry";
-import { NotFound } from "./seo/PublicPage";
-import { NotificationsPage } from "./features/communication/NotificationsPage";
-import { ConversationPage } from "./features/communication/ConversationPage";
+import { resolveAppSeo } from "./seo/appSeo";
 import { lazy, Suspense, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
@@ -26,6 +23,9 @@ import { AppShell } from "./shared/AppShell";
 import { ThemeProvider } from "./theme/ThemeProvider";
 import { PwaUpdatePrompt } from "./pwa/PwaUpdatePrompt";
 
+const NotFound = lazy(() => import("./seo/NotFound").then(({ NotFound }) => ({ default: NotFound })));
+const NotificationsPage = lazy(() => import("./features/communication/NotificationsPage").then(({ NotificationsPage }) => ({ default: NotificationsPage })));
+const ConversationPage = lazy(() => import("./features/communication/ConversationPage").then(({ ConversationPage }) => ({ default: ConversationPage })));
 const AdminAiSettingsPage = lazy(() => import("./features/admin/AdminAiSettingsPage").then(({ AdminAiSettingsPage }) => ({ default: AdminAiSettingsPage })));
 const AdminDiagnosticsPage = lazy(() => import("./features/diagnostics/DiagnosticsPage").then(({ DiagnosticsPage }) => ({ default: DiagnosticsPage })));
 const AdminAccessAuditPage = lazy(() => import("./features/accessManagement/AdminAccessAuditPage").then(({ AdminAccessAuditPage }) => ({ default: AdminAccessAuditPage })));
@@ -95,7 +95,7 @@ function ThemedAppRoutes() {
   const location = useLocation();
   return (
     <>
-    <SeoHead seo={resolveSeo(location.pathname)} />
+    <SeoHead seo={resolveAppSeo(location.pathname)} />
     <Routes>
       <Route path="/delete-account" element={deferred(<AccountDeletionPage />)} />
       <Route path="/support" element={deferred(<HelpCenterPage />)} />
@@ -113,8 +113,8 @@ function ThemedAppRoutes() {
         <Route path="/support/new" element={deferred(<NewTicketPage />)} />
         <Route path="/support/tickets/:ticketId" element={deferred(<SupportTicketPage />)} />
         <Route element={<CompletedAppShellRoute />}>
-        <Route path="/notifications" element={<NotificationsPage />} />
-        <Route path="/conversation/:kind/:reviewId" element={<ConversationPage />} />
+        <Route path="/notifications" element={deferred(<NotificationsPage />)} />
+        <Route path="/conversation/:kind/:reviewId" element={deferred(<ConversationPage />)} />
           <Route path="/plans" element={deferred(<PlansPage />)} />
           <Route path="/billing/checkout/:offerCode" element={deferred(<CheckoutPage />)} />
           <Route path="/billing/checkout-result" element={deferred(<CheckoutResultPage />)} />
@@ -198,7 +198,7 @@ function ThemedAppRoutes() {
       </Route>
       <Route path="/" element={deferred(<PublicLandingRoute />)} />
       <Route path="/get-started" element={deferred(<PublicOnboardingPage />)} />
-      <Route path="*" element={<NotFound />} />
+      <Route path="*" element={deferred(<NotFound />)} />
     </Routes>
     </>
   );

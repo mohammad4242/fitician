@@ -1,16 +1,29 @@
+from collections.abc import Collection
+from typing import Protocol
+
 from app.exercises.enums import Equipment, ExerciseCautionTag, MovementPattern, MuscleGroup
 from app.workouts.program_engine.enums import SafetyStatus
 from app.workouts.program_engine.schemas import (
-    ExerciseCandidate,
     NormalizedProgramRequest,
-    ProgrammedExercise,
     SafetyAssessment,
 )
 
 
-def effective_caution_tags(
-    exercise: ExerciseCandidate | ProgrammedExercise,
-) -> frozenset[ExerciseCautionTag]:
+class ExerciseCautionMetadata(Protocol):
+    @property
+    def caution_tags(self) -> Collection[ExerciseCautionTag]: ...
+
+    @property
+    def equipment(self) -> Collection[Equipment]: ...
+
+    @property
+    def movement_pattern(self) -> MovementPattern: ...
+
+    @property
+    def primary_muscle(self) -> MuscleGroup | None: ...
+
+
+def effective_caution_tags(exercise: ExerciseCautionMetadata) -> frozenset[ExerciseCautionTag]:
     """Return explicit and conservative caution tags from catalog metadata."""
 
     tags = set(exercise.caution_tags)

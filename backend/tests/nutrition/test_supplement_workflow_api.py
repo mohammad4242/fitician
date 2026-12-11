@@ -1,4 +1,6 @@
+from datetime import UTC, datetime
 from decimal import Decimal
+from functools import partial
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -15,6 +17,8 @@ from app.nutrition.models import (
     NutritionWeeklyPlan,
     NutritionWeeklyPlanNutrient,
 )
+from app.profile.models import UserProfile
+from app.time_context import member_today
 from tests.nutrition.test_weekly_plan_api import (
     ORIGIN,
     _register_and_estimate,
@@ -84,9 +88,16 @@ def _payload(supplement_id: str, *, nutrient_code: str = "calcium") -> dict[str,
 
 
 def test_only_assigned_physician_can_prescribe_and_activate_with_audit(
-    client: TestClient, db: Session
+    client: TestClient, db: Session, monkeypatch
 ) -> None:
     plan, _physician = _setup(client, db)
+    profile = db.get(UserProfile, plan.user_id)
+    assert profile is not None
+    profile.timezone = "America/Los_Angeles"
+    monkeypatch.setattr(
+        "app.nutrition.supplement_service.member_today",
+        partial(member_today, now=datetime(2026, 12, 11, 0, 30, tzinfo=UTC)),
+    )
     supplement = _catalogue(db, amount=100)
     prescribed = client.post(
         f"/api/v1/nutrition/physician/plans/{plan.id}/supplement-orders",
@@ -95,6 +106,8 @@ def test_only_assigned_physician_can_prescribe_and_activate_with_audit(
     )
     assert prescribed.status_code == 201, prescribed.text
     assert prescribed.json()["status"] == "prescribed"
+    assert prescribed.json()["starts_on"] == "2026-12-10"
+    assert prescribed.json()["ends_on"] == "2027-01-08"
     assert prescribed.json()["food_nutrient_contribution"] == {}
     assert float(prescribed.json()["supplement_nutrient_contribution"]["calcium_mg"]) == 100
 

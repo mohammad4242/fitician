@@ -116,8 +116,7 @@ def test_agent_auth_routes_proxy_through_backend_and_require_admin_origin(
     assert submitted.status_code == 200, submitted.text
     assert canceled.status_code == 200, canceled.text
     assert all(
-        "token" not in response.text.lower()
-        for response in (started, current, submitted, canceled)
+        "token" not in response.text.lower() for response in (started, current, submitted, canceled)
     )
     assert [method for method, _path, _body in seen] == ["POST", "GET", "POST", "DELETE"]
 

@@ -66,9 +66,7 @@ def _seed_active_chest_training_catalog(db: Session) -> None:
         curated = get_curated_safety_notes(slug)
         assert curated is not None, slug
         exercise_type = (
-            ExerciseType.ISOLATION
-            if "fly" in slug or "pec-deck" in slug
-            else ExerciseType.COMPOUND
+            ExerciseType.ISOLATION if "fly" in slug or "pec-deck" in slug else ExerciseType.COMPOUND
         )
         db.add(
             Exercise(

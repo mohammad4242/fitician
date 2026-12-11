@@ -268,9 +268,7 @@ def test_private_media_resolver_enforces_image_count_limit(tmp_path: Path) -> No
     root = tmp_path / "shared"
     _write(root, "body", BODY_KEY)
     references = tuple(
-        StoredImageReference.model_validate(
-            _stored_reference(key=BODY_KEY, label=f"image-{index}")
-        )
+        StoredImageReference.model_validate(_stored_reference(key=BODY_KEY, label=f"image-{index}"))
         for index in range(2)
     )
 
